@@ -11,6 +11,8 @@ copies of the same version taken between releases.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-25
+
 ### Added
 - First public release: a rework of transport, towns and pollution from
   1900 to the 2030s. Every feature below can be switched on or off in the
