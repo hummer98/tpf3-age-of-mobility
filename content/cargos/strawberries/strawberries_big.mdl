@@ -1,0 +1,85 @@
+-- Strawberries on a vehicle (strawberries.cargo, features/strawberries.lua):
+-- vanilla's vegetables_big.mdl with its meshes and materials referenced
+-- in base (no copies shipped), and the cargo type set to strawberries; the
+-- relative "strawberries.cargo" resolves next to this file, as vanilla's
+-- "vegetables.cargo" does next to its own.
+function data()
+return { 
+		boundingInfo = { 
+			bbMax = { 4.95227, 1.96502, 2.81644, },
+			bbMin = { -4.96652, -1.96913, -0.0008113, },
+		},
+		collider = { 
+			params = { 
+				halfExtents = { 4.9594, 1.96707, 1.40863, },
+			},
+			transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+			type = "BOX",
+		},
+		lods = {
+			{ 
+				node = { 
+					children = {
+						{ 
+							materials = { "::/cargos/shared/mat/cargos_mtl_2.mtl", "::/cargos/shared/mat/cargos_pallet.mtl", },
+							mesh = "::/cargos/vegetables/msh/vegetables_big_lod0.msh",
+							name = "strawberries_big",
+							transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+						},
+					},
+					name = "RootNode",
+					transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+				},
+				visibleFrom = 0,
+				visibleTo = 131.252,
+			},
+			{ 
+				node = { 
+					children = {
+						{ 
+							materials = { "::/cargos/shared/mat/cargos_mtl_2.mtl", "::/cargos/shared/mat/cargos_pallet.mtl", },
+							mesh = "::/cargos/vegetables/msh/vegetables_big_lod1.msh",
+							name = "strawberries_big",
+							transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+						},
+					},
+					name = "RootNode",
+					transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+				},
+				visibleFrom = 131.252,
+				visibleTo = 393.757,
+			},
+			{ 
+				node = { 
+					children = {
+						{ 
+							materials = { "::/cargos/shared/mat/cargos_mtl_2.mtl", },
+							mesh = "::/cargos/vegetables/msh/vegetables_big_lod2.msh",
+							name = "strawberries_big",
+							transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+						},
+					},
+					name = "RootNode",
+					transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+				},
+				visibleFrom = 393.757,
+				visibleTo = 1181.27,
+			},
+		},
+		metadata = { 
+			cargoModel = { 
+				cargoTypeSet = { 
+					cargoClassesExcluded = { },
+					cargoClassesIncluded = { },
+					cargoTypesExcluded = { },
+					cargoTypesIncluded = { "strawberries.cargo", },
+				},
+				formats = { "BIG", },
+			},
+			categoryList = { 
+				categories = { },
+			},
+		},
+		version = 2,
+	}
+end

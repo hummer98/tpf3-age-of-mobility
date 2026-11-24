@@ -1,0 +1,33 @@
+-- Invisible carrier of the retired buffer green's negative pollution (the
+-- engine sums the models' metadata.emissions into a construction's
+-- emitter; AoM's loadModel modifier wrote the value here until decision
+-- D-20261119-02). Kept so that a green in an old save still loads; it
+-- carries nothing now. No mesh, a 2 cm box.
+function data()
+	return {
+		boundingInfo = {
+			bbMax = { 1, 1, 1, },
+			bbMin = { -1, -1, 0, },
+		},
+		collider = {
+			params = {
+				halfExtents = { 0.01, 0.01, 0.01, },
+			},
+			transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0.01, 1, },
+			type = "BOX",
+		},
+		lods = {
+			{
+				node = {
+					children = { { }, },
+					name = "RootNode",
+					transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+				},
+				visibleFrom = 0,
+				visibleTo = 1,
+			},
+		},
+		metadata = { },
+		version = 2,
+	}
+end

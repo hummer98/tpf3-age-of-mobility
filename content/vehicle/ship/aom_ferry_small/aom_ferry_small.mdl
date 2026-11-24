@@ -1,0 +1,551 @@
+-- Copy of vanilla's vehicle/ship/british_columbia/british_columbia.mdl (definition only; meshes, materials, icons and sounds are base's, by "::/"), changed: availability -1/-1, description (name, desc, icons), cargo UNIVERSAL 40 -> PASSENGERS 48 (12 shown, loadIndicator ""), loadSpeed 10 -> 15, availPower 150000 -> 200000, topSpeed 9.7222 -> 10.5556 (38 km/h); store years 1850-1960 come from ship_rework's table when on.
+function data()
+return { 
+		boundingInfo = { 
+			bbMax = { 4.56875, 1.68731, 6.14603, },
+			bbMin = { -4.77822, -1.68753, -1.04449, },
+		},
+		collider = { 
+			params = { 
+				halfExtents = { 4.67348, 1.68742, 3.59526, },
+			},
+			transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.104737, -0.000114441, 2.55077, 1, },
+			type = "BOX",
+		},
+		lods = {
+			{ 
+				node = { 
+					children = {
+						{ 
+							materials = { "::/vehicle/ship/british_columbia/mat/british_columbia_e.mtl", "::/vehicle/ship/british_columbia/mat/british_columbia.mtl", },
+							mesh = "::/vehicle/ship/british_columbia/msh/body_lod0.msh",
+							name = "body",
+							transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+						},
+						{ 
+							materials = { "::/vehicle/ship/british_columbia/mat/british_columbia_tr.mtl", },
+							mesh = "::/vehicle/ship/british_columbia/msh/body_tr_lod0.msh",
+							name = "body_tr",
+							transf = { 1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, },
+						},
+						{ 
+							children = {
+								{ 
+									materials = { "::/vehicle/ship/british_columbia/mat/british_columbia_glass.mtl", },
+									mesh = "::/vehicle/ship/british_columbia/msh/glass_2_lod0.msh",
+									name = "glass_2",
+									transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.822602, 0.787688, 2.02582, 1, },
+								},
+								{ 
+									materials = { "::/vehicle/ship/british_columbia/mat/british_columbia_glass.mtl", },
+									mesh = "::/vehicle/ship/british_columbia/msh/glass_3_lod0.msh",
+									name = "glass_3",
+									transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1.21827, 0.736873, 2.07593, 1, },
+								},
+								{ 
+									materials = { "::/vehicle/ship/british_columbia/mat/british_columbia_glass.mtl", },
+									mesh = "::/vehicle/ship/british_columbia/msh/glass_4_lod0.msh",
+									name = "glass_4",
+									transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1.53329, 0.545801, 2.117, 1, },
+								},
+								{ 
+									materials = { "::/vehicle/ship/british_columbia/mat/british_columbia_glass.mtl", },
+									mesh = "::/vehicle/ship/british_columbia/msh/glass_5_lod0.msh",
+									name = "glass_5",
+									transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1.70005, 0.225854, 2.13565, 1, },
+								},
+								{ 
+									materials = { "::/vehicle/ship/british_columbia/mat/british_columbia_glass.mtl", },
+									mesh = "::/vehicle/ship/british_columbia/msh/glass_6_lod0.msh",
+									name = "glass_6",
+									transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1.70005, -0.22174, 2.13565, 1, },
+								},
+								{ 
+									materials = { "::/vehicle/ship/british_columbia/mat/british_columbia_glass.mtl", },
+									mesh = "::/vehicle/ship/british_columbia/msh/glass_7_lod0.msh",
+									name = "glass_7",
+									transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1.53329, -0.541686, 2.117, 1, },
+								},
+								{ 
+									materials = { "::/vehicle/ship/british_columbia/mat/british_columbia_glass.mtl", },
+									mesh = "::/vehicle/ship/british_columbia/msh/glass_8_lod0.msh",
+									name = "glass_8",
+									transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1.21827, -0.732758, 2.07593, 1, },
+								},
+								{ 
+									materials = { "::/vehicle/ship/british_columbia/mat/british_columbia_glass.mtl", },
+									mesh = "::/vehicle/ship/british_columbia/msh/glass_9_lod0.msh",
+									name = "glass_9",
+									transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.822602, -0.783573, 2.02582, 1, },
+								},
+								{ 
+									materials = { "::/vehicle/ship/british_columbia/mat/british_columbia_glass.mtl", },
+									mesh = "::/vehicle/ship/british_columbia/msh/glass_10_lod0.msh",
+									name = "glass_10",
+									transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.128036, -0.398258, 1.6598, 1, },
+								},
+							},
+							name = "glass_grp",
+							transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+						},
+						{ 
+							materials = { "::/vehicle/ship/british_columbia/mat/british_columbia_int.mtl", "::/vehicle/ship/british_columbia/mat/british_columbia.mtl", },
+							mesh = "::/vehicle/ship/british_columbia/msh/interior_lod0.msh",
+							name = "interior",
+							transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+						},
+						{ 
+							animations = { 
+								rudder = { 
+									params = { 
+										id = "::/vehicle/shared/ani/rudder.ani",
+									},
+									type = "FILE_REF",
+								},
+							},
+							materials = { "::/vehicle/ship/british_columbia/mat/british_columbia.mtl", },
+							mesh = "::/vehicle/ship/british_columbia/msh/rudder_lod0.msh",
+							name = "rudder",
+							transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -3.7392, -9.26852e-05, -0.474264, 1, },
+						},
+						{ 
+							animations = { 
+								paddles = { 
+									params = { 
+										id = "::/vehicle/shared/ani/paddles.ani",
+									},
+									type = "FILE_REF",
+								},
+							},
+							materials = { "::/vehicle/ship/british_columbia/mat/british_columbia.mtl", },
+							mesh = "::/vehicle/ship/british_columbia/msh/rotor_lod0.msh",
+							name = "rotor",
+							transf = { 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, -3.40016, -9.26852e-05, -0.612257, 1, },
+						},
+						{ 
+							materials = { "::/vehicle/ship/emissive/ship_add_lights.mtl", },
+							mesh = "::/vehicle/ship/british_columbia/msh/positionlights_lod0.msh",
+							name = "positionlights",
+							transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+						},
+						{ 
+							name = "comp_grp",
+							transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+						},
+					},
+					name = "RootNode",
+					transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+				},
+				visibleFrom = 0,
+				visibleTo = 195.977,
+			},
+			{ 
+				node = { 
+					children = {
+						{ 
+							materials = { "::/vehicle/ship/british_columbia/mat/british_columbia_e.mtl", "::/vehicle/ship/british_columbia/mat/british_columbia.mtl", },
+							mesh = "::/vehicle/ship/british_columbia/msh/body_lod1.msh",
+							name = "body",
+							transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+						},
+						{ 
+							materials = { "::/vehicle/ship/british_columbia/mat/british_columbia_tr.mtl", },
+							mesh = "::/vehicle/ship/british_columbia/msh/body_tr_lod1.msh",
+							name = "body_tr",
+							transf = { 1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, },
+						},
+						{ 
+							children = {
+								{ 
+									materials = { "::/vehicle/ship/british_columbia/mat/british_columbia_glass_lod.mtl", },
+									mesh = "::/vehicle/ship/british_columbia/msh/glass1_lod1.msh",
+									name = "glass1",
+									transf = { 1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, },
+								},
+							},
+							name = "glass_grp",
+							transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+						},
+						{ 
+							materials = { "::/vehicle/ship/british_columbia/mat/british_columbia_int.mtl", "::/vehicle/ship/british_columbia/mat/british_columbia.mtl", },
+							mesh = "::/vehicle/ship/british_columbia/msh/interior_lod1.msh",
+							name = "interior",
+							transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+						},
+						{ 
+							animations = { 
+								rudder = { 
+									params = { 
+										id = "::/vehicle/shared/ani/rudder.ani",
+									},
+									type = "FILE_REF",
+								},
+							},
+							materials = { "::/vehicle/ship/british_columbia/mat/british_columbia.mtl", },
+							mesh = "::/vehicle/ship/british_columbia/msh/rudder_lod1.msh",
+							name = "rudder",
+							transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -3.7392, -9.26852e-05, -0.474264, 1, },
+						},
+						{ 
+							animations = { 
+								paddles = { 
+									params = { 
+										id = "::/vehicle/shared/ani/paddles.ani",
+									},
+									type = "FILE_REF",
+								},
+							},
+							materials = { "::/vehicle/ship/british_columbia/mat/british_columbia.mtl", },
+							mesh = "::/vehicle/ship/british_columbia/msh/rotor_lod1.msh",
+							name = "rotor",
+							transf = { 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, -3.40016, -9.26852e-05, -0.612257, 1, },
+						},
+						{ 
+							materials = { "::/vehicle/ship/emissive/ship_add_lights.mtl", },
+							mesh = "::/vehicle/ship/british_columbia/msh/positionlights_lod1.msh",
+							name = "positionlights",
+							transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+						},
+					},
+					name = "RootNode",
+					transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+				},
+				visibleFrom = 195.977,
+				visibleTo = 587.93,
+			},
+			{ 
+				node = { 
+					children = {
+						{ 
+							materials = { "::/vehicle/ship/british_columbia/mat/british_columbia.mtl", },
+							mesh = "::/vehicle/ship/british_columbia/msh/body_lod2.msh",
+							name = "body",
+							transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+						},
+					},
+					name = "RootNode",
+					transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+				},
+				visibleFrom = 587.93,
+				visibleTo = 1763.79,
+			},
+		},
+		metadata = { 
+			availability = { 
+				yearFrom = -1,
+				yearTo = -1,
+			},
+			cost = { 
+				price = -1,
+			},
+			description = { 
+				description = _("hummer_age_of_mobility_ship_rework__s__ferry_small_desc"),
+				icon20 = "::/vehicle/ship/british_columbia/icons/british_columbia_icon20.tga",
+				icon20cblend = "::/vehicle/ship/british_columbia/icons/british_columbia_icon20_cblend.tga",
+				icon3d = "::/vehicle/ship/british_columbia/icons/british_columbia_store.tga",
+				iconSmall = "::/vehicle/ship/british_columbia/icons/british_columbia_icon_small.tga",
+				iconSmallCblend = "::/vehicle/ship/british_columbia/icons/british_columbia_icon_small_cblend.tga",
+				name = _("hummer_age_of_mobility_ship_rework__s__ferry_small_name"),
+			},
+			emissions = { 
+				noise = { 
+					score = 20,
+				},
+				pollution = { 
+					score = 10,
+				},
+			},
+			lightSourceList = { 
+				lights = {
+					{ 
+						angleMax = 35,
+						angleMin = 5,
+						color = { 0.368627, 0.320784, 0.096855, },
+						invertMask = true,
+						lightId = "",
+						mask = 0,
+						meshId = "body",
+						mode = "LIGHT",
+						radius = 12,
+						strength = 1,
+						transf = { 0.965926, 0, -0.258819, 0, 0, 1, 0, 0, 0.258819, 0, 0.965926, 0, 1.8, 0, 2.8, 1, },
+						type = "SPOT",
+						visibleFrom = -1,
+						visibleTo = -1,
+					},
+					{ 
+						angleMax = 35,
+						angleMin = 5,
+						color = { 0.960784, 0.922314, 0.742253, },
+						invertMask = true,
+						lightId = "",
+						mask = 32,
+						meshId = "body",
+						mode = "LIGHT",
+						radius = 4,
+						strength = 0.5,
+						transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -2, -0.5, 2.5, 1, },
+						type = "POINT",
+						visibleFrom = -1,
+						visibleTo = -1,
+					},
+					{ 
+						angleMax = 35,
+						angleMin = 5,
+						color = { 0.886275, 0.0139023, 0.0139023, },
+						invertMask = true,
+						lightId = "",
+						mask = 0,
+						meshId = "body",
+						mode = "LIGHT",
+						radius = 3,
+						strength = 1,
+						transf = { 0.965926, 0, -0.258819, 0, 0, 1, 0, 0, 0.258819, 0, 0.965926, 0, -0.1, 1, 2.4, 1, },
+						type = "POINT",
+						visibleFrom = -1,
+						visibleTo = -1,
+					},
+					{ 
+						angleMax = 35,
+						angleMin = 5,
+						color = { 0, 0.47451, 0, },
+						invertMask = true,
+						lightId = "",
+						mask = 0,
+						meshId = "body",
+						mode = "LIGHT",
+						radius = 3,
+						strength = 1,
+						transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.1, -1, 2.4, 1, },
+						type = "POINT",
+						visibleFrom = -1,
+						visibleTo = -1,
+					},
+					{ 
+						backFaceLit = true,
+						color = { 0.890196, 0.800471, 0.380515, },
+						invertMask = false,
+						lightId = "",
+						mask = 32,
+						meshId = "body",
+						mode = "LIGHT",
+						radius = 2,
+						strength = 2,
+						transf = { 0.984807, 0, -0.173648, 0, 0, 1, 0, 0, 0.173648, 0, 0.984807, 0, 1, 0, 2, 1, },
+						type = "POINT",
+						visibleFrom = -1,
+						visibleTo = 500,
+					},
+				},
+			},
+			loadIndicator = { 
+				configs = { 
+					bay_0 = { 
+						cargoBay = { 
+							bbMax = { -2.2, 0.9, 1.5, },
+							bbMin = { -3.75, -0.9, 0.4, },
+							cargoFormats = { "SMALL", },
+							childId = "RootNode",
+							gridSize = { },
+							sizePolicy = "BEST_FIT",
+							type = "DISCRETE",
+						},
+					},
+				},
+				slots = { },
+			},
+			maintenance = { 
+				lifespan = 36525,
+				runningCosts = -1,
+			},
+			particleSystem = { 
+				emitters = {
+					{ 
+						alphaOverLifeTime = { 
+							curve = {
+								{ 
+									easing = "EaseInQuart",
+									time = 0,
+									value = 0.8,
+								},
+								{ 
+									easing = "EaseOutQuad",
+									time = 1,
+									value = 0,
+								},
+							},
+						},
+						child = "body",
+						colorOverLifeTime = { 
+							curve = {
+								{ 
+									easing = "EaseInQuad",
+									time = 0,
+									value = { 0.264706, 0.254325, 0.254325, },
+								},
+								{ 
+									easing = "Linear",
+									time = 0.8,
+									value = { 0.466667, 0.466667, 0.466667, },
+								},
+							},
+						},
+						emissiveScale = { 
+							curve = {
+								{ 
+									easing = "Linear",
+									time = 2,
+									value = 1,
+								},
+							},
+						},
+						frameSpeedByLifetime = { 
+							value = 1,
+						},
+						frequency = { 
+							value = 30,
+						},
+						lifeTime = { 
+							value = 3,
+						},
+						numFrames = { 0, 2, },
+						particleId = "exhaust|emitter_smoke",
+						position = { -0.574, 0.349, 3.111, },
+						rotation = { 
+							value = 10,
+						},
+						shape = { 
+							point = { 
+								maxDir = 0.8,
+							},
+						},
+						sizeOverLifeTime = { 
+							curve = {
+								{ 
+									easing = "EaseInCubic",
+									time = 0,
+									value = { 
+										value = 0.1,
+									},
+								},
+								{ 
+									easing = "Linear",
+									time = 0.3,
+									value = { 
+										value = 0.5,
+									},
+								},
+								{ 
+									easing = "EaseOutBounce",
+									time = 1.5,
+									value = { 
+										value = 1,
+									},
+								},
+							},
+						},
+						velocity = { 
+							value = { -0.02, 0, 0.4, },
+						},
+						velocityByDirection = { 
+							value = 0,
+						},
+						velocityDampingFactor = 1,
+						velocityOverLifeTime = { 
+							curve = {
+								{ 
+									easing = "Linear",
+									time = 1,
+									value = { -0.02, 0, 0, },
+								},
+							},
+						},
+					},
+				},
+			},
+			seatProvider = { 
+				crewModels = { },
+				drivingLicense = "WATER",
+				seats = {
+					{ 
+						animation = "idle",
+						crew = true,
+						group = "comp_grp",
+						transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.46, -0.08, 0.41, 1, },
+					},
+				},
+			},
+			soundConfig = { 
+				soundSet = { 
+					name = "::/vehicle/ship/shared/sound/ship_diesel_old.snd",
+				},
+			},
+			transformatorConfig = { 
+				skipFromLod = 2,
+				transformator = { 
+					name = "::/vehicle/ship/shared/default_ship.trf",
+				},
+			},
+			transportVehicle = { 
+				carrier = "WATER",
+				comfortFactor = 0.6,
+				compartments = {
+					{ 
+						loadConfigs = {
+							{ 
+								cargoEntry = { 
+									capacity = 48,
+									cargoTypeSet = { 
+										cargoClassesExcluded = { },
+										cargoClassesIncluded = { "PASSENGERS", },
+										cargoTypesExcluded = { },
+										cargoTypesIncluded = { },
+									},
+									loadIndicator = "",
+									seats = { },
+								},
+								toHide = { },
+							},
+						},
+					},
+				},
+				engineTransportModes = { "SMALL_SHIP", },
+				filterTags = { "default", },
+				loadSpeed = 15,
+				transportModes = { "SMALL_SHIP", },
+			},
+			versioning = { 
+				__version = "_v08",
+			},
+			waterVehicle = { 
+				area = 1.5,
+				availPower = 200000,
+				maxRpm = 133,
+				topSpeed = 10.5556,
+				waterLine = {
+					{ 4.45, 0, },
+					{ 4.45, 0.05, },
+					{ 4.35, 0.05, },
+					{ 4.05, 0.3, },
+					{ 3.7, 0.6, },
+					{ 3.3, 0.85, },
+					{ 2.8, 1.04, },
+					{ 1.25, 1.29, },
+					{ 0, 1.35, },
+					{ -0.9, 1.32, },
+					{ -1.44, 1.28, },
+					{ -2.05, 1.22, },
+					{ -2.86, 1.06, },
+					{ -3.1, 0.92, },
+					{ -3.5, 0.55, },
+					{ -3.7, 0.05, },
+					{ -3.8, 0.05, },
+					{ -3.8, 0, },
+				},
+				weightEmpty = 50000,
+				weightMaxPayload = 12000,
+			},
+		},
+		version = 2,
+	}
+end

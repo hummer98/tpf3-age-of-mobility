@@ -1,0 +1,159 @@
+-- An original 3D model made for Age of Mobility (meshes, materials, textures and icons in this folder). Changed for ship_rework: availability -1/-1 (store years from 1930 come from ship_rework's table when on), name and description from ship_rework's string keys, loadSpeed 20, comfortFactor 0.6, availPower 600 kW, seatProvider: a second seat (sitting, on the forward cushion) besides the helm.
+function data()
+return { 
+		boundingInfo = { 
+			bbMax = { 5.79, 1.48499, 2.6256, },
+			bbMin = { -5.79, -1.48499, -0.79, },
+		},
+		collider = { 
+			params = { 
+				halfExtents = { 5.79, 1.48499, 1.7078, },
+			},
+			transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.19209e-07, 0.917798, 1, },
+			type = "BOX",
+		},
+		lods = {
+			{ 
+				node = { 
+					children = {
+						{ 
+							name = "comp_grp",
+							transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+						},
+						{ 
+							materials = { "mat/aom_planing_launch_hull.mtl", "mat/aom_planing_launch_deck.mtl", "mat/aom_planing_launch_roof.mtl", "mat/aom_planing_launch_glass.mtl", "mat/aom_planing_launch_chrome.mtl", "mat/aom_planing_launch_screen.mtl", "mat/aom_planing_launch_wood.mtl", "mat/aom_planing_launch_seat.mtl", },
+							mesh = "msh/aom_planing_launch_lod0.msh",
+							name = "aom_planing_launch",
+							transf = { 1, 0, 0, 0, 0, 1, -1.62921e-07, 0, 0, 1.62921e-07, 1, 0, 0, 0, 0, 1, },
+						},
+					},
+					name = "RootNode",
+					transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+				},
+				visibleFrom = 0,
+				visibleTo = 389.384,
+			},
+			{ 
+				node = { 
+					children = {
+						{ 
+							name = "comp_grp",
+							transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+						},
+						{ 
+							materials = { "mat/aom_planing_launch_hull.mtl", "mat/aom_planing_launch_deck.mtl", "mat/aom_planing_launch_roof.mtl", "mat/aom_planing_launch_glass.mtl", "mat/aom_planing_launch_screen.mtl", "mat/aom_planing_launch_wood.mtl", },
+							mesh = "msh/aom_planing_launch_lod1.msh",
+							name = "aom_planing_launch",
+							transf = { 1, 0, 0, 0, 0, 1, -1.62921e-07, 0, 0, 1.62921e-07, 1, 0, 0, 0, 0, 1, },
+						},
+					},
+					name = "RootNode",
+					transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, },
+				},
+				visibleFrom = 389.384,
+				visibleTo = 3000,
+			},
+		},
+		metadata = { 
+			availability = { 
+				yearFrom = -1,
+				yearTo = -1,
+			},
+			cost = { 
+				price = -1,
+			},
+			description = { 
+				description = _("hummer_age_of_mobility_ship_rework__s__planing_launch_desc"),
+				name = _("hummer_age_of_mobility_ship_rework__s__planing_launch_name"),
+			},
+			emissions = { 
+				noise = { 
+					score = 50,
+				},
+				pollution = { 
+					score = 30,
+				},
+			},
+			maintenance = { 
+				lifespan = 36525,
+				runningCosts = -1,
+			},
+			seatProvider = { 
+				crewModels = { },
+				drivingLicense = "WATER",
+				seats = {
+					{ 
+						animation = "idle",
+						crew = true,
+						group = "comp_grp",
+						transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -2.2, 0.4, 0.61, 1, },
+					},
+					{ 
+						animation = "sitting",
+						group = "comp_grp",
+						transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2.3, 0, 0.97, 1, },
+					},
+				},
+			},
+			soundConfig = { 
+				soundSet = { 
+					name = "::/vehicle/ship/shared/sound/ship_diesel_old.snd",
+				},
+			},
+			transformatorConfig = { 
+				skipFromLod = 2,
+				transformator = { 
+					name = "::/vehicle/ship/shared/default_ship.trf",
+				},
+			},
+			transportVehicle = { 
+				carrier = "WATER",
+				comfortFactor = 0.6,
+				compartments = {
+					{ 
+						loadConfigs = {
+							{ 
+								cargoEntry = { 
+									capacity = 64,
+									cargoTypeSet = { 
+										cargoClassesExcluded = { },
+										cargoClassesIncluded = { "PASSENGERS", },
+										cargoTypesExcluded = { },
+										cargoTypesIncluded = { },
+									},
+									loadIndicator = "",
+									seats = { },
+								},
+								toHide = { },
+							},
+						},
+					},
+				},
+				engineTransportModes = { "SMALL_SHIP", },
+				filterTags = { "default", },
+				loadSpeed = 20,
+				transportModes = { "SMALL_SHIP", },
+			},
+			waterVehicle = { 
+				area = 2,
+				availPower = 600000,
+				maxRpm = 133,
+				topSpeed = 13.889,
+				waterLine = {
+					{ 5.4, 0, },
+					{ 4.7, 0.19, },
+					{ 3.5, 0.6, },
+					{ 2, 1.16, },
+					{ 0, 1.315, },
+					{ -3, 1.31, },
+					{ -5, 1.24, },
+					{ -5.79, 1.08, },
+					{ -5.79, 0, },
+				},
+				weightEmpty = 8000,
+				weightMaxPayload = 4800,
+			},
+		},
+		version = 2,
+	}
+end

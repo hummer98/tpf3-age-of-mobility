@@ -1,0 +1,664 @@
+{
+	"modId": "hummer_age_of_mobility",
+	"revision": 900,
+	"severityAdd": "None",
+	"severityRemove": "Critical",
+	"visible": true,
+	"cosmetic": false,
+	"dependencies": null,
+	"incompatibilities": null,
+	"options": null,
+	"preRunScript": { "fileName": "hummer_age_of_mobility::/mod.script@preRunFn" },
+	"runScript": { "fileName": "hummer_age_of_mobility::/mod.script@runFn" },
+	"postRunScript": { "fileName": "hummer_age_of_mobility::/mod.script@postRunFn" },
+	"params": [
+		{
+			"key": "industry_auto_extend_off",
+			"name": "hummer_age_of_mobility_industry_auto_extend_off_name",
+			"tooltip": "hummer_age_of_mobility_industry_auto_extend_off_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "industry_auto_extend_off__speed",
+			"name": "hummer_age_of_mobility_industry_auto_extend_off__speed_name",
+			"tooltip": "hummer_age_of_mobility_industry_auto_extend_off__speed_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_industry_auto_extend_off__speed_v1", "hummer_age_of_mobility_industry_auto_extend_off__speed_v2", "hummer_age_of_mobility_industry_auto_extend_off__speed_v3", "hummer_age_of_mobility_industry_auto_extend_off__speed_v4"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "greenify_off",
+			"name": "hummer_age_of_mobility_greenify_off_name",
+			"tooltip": "hummer_age_of_mobility_greenify_off_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "cleaning_plant_off",
+			"name": "hummer_age_of_mobility_cleaning_plant_off_name",
+			"tooltip": "hummer_age_of_mobility_cleaning_plant_off_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "rank_fare_off",
+			"name": "hummer_age_of_mobility_rank_fare_off_name",
+			"tooltip": "hummer_age_of_mobility_rank_fare_off_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "late_level_demands",
+			"name": "hummer_age_of_mobility_late_level_demands_name",
+			"tooltip": "hummer_age_of_mobility_late_level_demands_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "late_level_demands__first",
+			"name": "hummer_age_of_mobility_late_level_demands__first_name",
+			"tooltip": "hummer_age_of_mobility_late_level_demands__first_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_late_level_demands__first_v1", "hummer_age_of_mobility_late_level_demands__first_v2", "hummer_age_of_mobility_late_level_demands__first_v3", "hummer_age_of_mobility_late_level_demands__first_v4"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "late_level_demands__step",
+			"name": "hummer_age_of_mobility_late_level_demands__step_name",
+			"tooltip": "hummer_age_of_mobility_late_level_demands__step_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_late_level_demands__step_v1", "hummer_age_of_mobility_late_level_demands__step_v2", "hummer_age_of_mobility_late_level_demands__step_v3", "hummer_age_of_mobility_late_level_demands__step_v4"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "late_level_demands__last",
+			"name": "hummer_age_of_mobility_late_level_demands__last_name",
+			"tooltip": "hummer_age_of_mobility_late_level_demands__last_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_late_level_demands__last_v1", "hummer_age_of_mobility_late_level_demands__last_v2", "hummer_age_of_mobility_late_level_demands__last_v3", "hummer_age_of_mobility_late_level_demands__last_v4"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "era_and_region",
+			"name": "hummer_age_of_mobility_era_and_region_name",
+			"tooltip": "hummer_age_of_mobility_era_and_region_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "era_and_region__region",
+			"name": "hummer_age_of_mobility_era_and_region__region_name",
+			"tooltip": "hummer_age_of_mobility_era_and_region__region_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_era_and_region__region_v1", "hummer_age_of_mobility_era_and_region__region_v2", "hummer_age_of_mobility_era_and_region__region_v3", "hummer_age_of_mobility_era_and_region__region_v4"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "era_and_region__notices",
+			"name": "hummer_age_of_mobility_era_and_region__notices_name",
+			"tooltip": "hummer_age_of_mobility_era_and_region__notices_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_era_and_region__notices_v1", "hummer_age_of_mobility_era_and_region__notices_v2", "hummer_age_of_mobility_era_and_region__notices_v3", "hummer_age_of_mobility_era_and_region__notices_v4"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "exposure_pollution_rating",
+			"name": "hummer_age_of_mobility_exposure_pollution_rating_name",
+			"tooltip": "hummer_age_of_mobility_exposure_pollution_rating_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "passenger_speed_xp",
+			"name": "hummer_age_of_mobility_passenger_speed_xp_name",
+			"tooltip": "hummer_age_of_mobility_passenger_speed_xp_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "passenger_speed_xp__method",
+			"name": "hummer_age_of_mobility_passenger_speed_xp__method_name",
+			"tooltip": "hummer_age_of_mobility_passenger_speed_xp__method_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_passenger_speed_xp__method_v1", "hummer_age_of_mobility_passenger_speed_xp__method_v2"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "aom_window",
+			"name": "hummer_age_of_mobility_aom_window_name",
+			"tooltip": "hummer_age_of_mobility_aom_window_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "aom_window__hints",
+			"name": "hummer_age_of_mobility_aom_window__hints_name",
+			"tooltip": "hummer_age_of_mobility_aom_window__hints_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_aom_window__hints_v1", "hummer_age_of_mobility_aom_window__hints_v2"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "city_flat_fare",
+			"name": "hummer_age_of_mobility_city_flat_fare_name",
+			"tooltip": "hummer_age_of_mobility_city_flat_fare_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "city_flat_fare__min_distance",
+			"name": "hummer_age_of_mobility_city_flat_fare__min_distance_name",
+			"tooltip": "hummer_age_of_mobility_city_flat_fare__min_distance_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_city_flat_fare__min_distance_v1", "hummer_age_of_mobility_city_flat_fare__min_distance_v2", "hummer_age_of_mobility_city_flat_fare__min_distance_v3", "hummer_age_of_mobility_city_flat_fare__min_distance_v4", "hummer_age_of_mobility_city_flat_fare__min_distance_v5"],
+			"defaultIndex": 2
+		},
+		{
+			"key": "price_index",
+			"name": "hummer_age_of_mobility_price_index_name",
+			"tooltip": "hummer_age_of_mobility_price_index_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "price_index__fixed_cost",
+			"name": "hummer_age_of_mobility_price_index__fixed_cost_name",
+			"tooltip": "hummer_age_of_mobility_price_index__fixed_cost_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_price_index__fixed_cost_v1", "hummer_age_of_mobility_price_index__fixed_cost_v2", "hummer_age_of_mobility_price_index__fixed_cost_v3", "hummer_age_of_mobility_price_index__fixed_cost_v4", "hummer_age_of_mobility_price_index__fixed_cost_v5"],
+			"defaultIndex": 2
+		},
+		{
+			"key": "emission_factors",
+			"name": "hummer_age_of_mobility_emission_factors_name",
+			"tooltip": "hummer_age_of_mobility_emission_factors_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "emission_factors__test_factor",
+			"name": "hummer_age_of_mobility_emission_factors__test_factor_name",
+			"tooltip": "hummer_age_of_mobility_emission_factors__test_factor_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_emission_factors__test_factor_v1", "hummer_age_of_mobility_emission_factors__test_factor_v2", "hummer_age_of_mobility_emission_factors__test_factor_v3"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "emission_factors__test_d6",
+			"name": "hummer_age_of_mobility_emission_factors__test_d6_name",
+			"tooltip": "hummer_age_of_mobility_emission_factors__test_d6_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_emission_factors__test_d6_v1", "hummer_age_of_mobility_emission_factors__test_d6_v2", "hummer_age_of_mobility_emission_factors__test_d6_v3", "hummer_age_of_mobility_emission_factors__test_d6_v4", "hummer_age_of_mobility_emission_factors__test_d6_v5", "hummer_age_of_mobility_emission_factors__test_d6_v6", "hummer_age_of_mobility_emission_factors__test_d6_v7", "hummer_age_of_mobility_emission_factors__test_d6_v8", "hummer_age_of_mobility_emission_factors__test_d6_v9", "hummer_age_of_mobility_emission_factors__test_d6_v10"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "emission_factors__test_d5",
+			"name": "hummer_age_of_mobility_emission_factors__test_d5_name",
+			"tooltip": "hummer_age_of_mobility_emission_factors__test_d5_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_emission_factors__test_d5_v1", "hummer_age_of_mobility_emission_factors__test_d5_v2", "hummer_age_of_mobility_emission_factors__test_d5_v3", "hummer_age_of_mobility_emission_factors__test_d5_v4", "hummer_age_of_mobility_emission_factors__test_d5_v5", "hummer_age_of_mobility_emission_factors__test_d5_v6", "hummer_age_of_mobility_emission_factors__test_d5_v7", "hummer_age_of_mobility_emission_factors__test_d5_v8", "hummer_age_of_mobility_emission_factors__test_d5_v9", "hummer_age_of_mobility_emission_factors__test_d5_v10"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "emission_factors__test_d4",
+			"name": "hummer_age_of_mobility_emission_factors__test_d4_name",
+			"tooltip": "hummer_age_of_mobility_emission_factors__test_d4_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_emission_factors__test_d4_v1", "hummer_age_of_mobility_emission_factors__test_d4_v2", "hummer_age_of_mobility_emission_factors__test_d4_v3", "hummer_age_of_mobility_emission_factors__test_d4_v4", "hummer_age_of_mobility_emission_factors__test_d4_v5", "hummer_age_of_mobility_emission_factors__test_d4_v6", "hummer_age_of_mobility_emission_factors__test_d4_v7", "hummer_age_of_mobility_emission_factors__test_d4_v8", "hummer_age_of_mobility_emission_factors__test_d4_v9", "hummer_age_of_mobility_emission_factors__test_d4_v10"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "emission_factors__test_d3",
+			"name": "hummer_age_of_mobility_emission_factors__test_d3_name",
+			"tooltip": "hummer_age_of_mobility_emission_factors__test_d3_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_emission_factors__test_d3_v1", "hummer_age_of_mobility_emission_factors__test_d3_v2", "hummer_age_of_mobility_emission_factors__test_d3_v3", "hummer_age_of_mobility_emission_factors__test_d3_v4", "hummer_age_of_mobility_emission_factors__test_d3_v5", "hummer_age_of_mobility_emission_factors__test_d3_v6", "hummer_age_of_mobility_emission_factors__test_d3_v7", "hummer_age_of_mobility_emission_factors__test_d3_v8", "hummer_age_of_mobility_emission_factors__test_d3_v9", "hummer_age_of_mobility_emission_factors__test_d3_v10"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "emission_factors__test_d2",
+			"name": "hummer_age_of_mobility_emission_factors__test_d2_name",
+			"tooltip": "hummer_age_of_mobility_emission_factors__test_d2_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_emission_factors__test_d2_v1", "hummer_age_of_mobility_emission_factors__test_d2_v2", "hummer_age_of_mobility_emission_factors__test_d2_v3", "hummer_age_of_mobility_emission_factors__test_d2_v4", "hummer_age_of_mobility_emission_factors__test_d2_v5", "hummer_age_of_mobility_emission_factors__test_d2_v6", "hummer_age_of_mobility_emission_factors__test_d2_v7", "hummer_age_of_mobility_emission_factors__test_d2_v8", "hummer_age_of_mobility_emission_factors__test_d2_v9", "hummer_age_of_mobility_emission_factors__test_d2_v10"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "emission_factors__test_d1",
+			"name": "hummer_age_of_mobility_emission_factors__test_d1_name",
+			"tooltip": "hummer_age_of_mobility_emission_factors__test_d1_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_emission_factors__test_d1_v1", "hummer_age_of_mobility_emission_factors__test_d1_v2", "hummer_age_of_mobility_emission_factors__test_d1_v3", "hummer_age_of_mobility_emission_factors__test_d1_v4", "hummer_age_of_mobility_emission_factors__test_d1_v5", "hummer_age_of_mobility_emission_factors__test_d1_v6", "hummer_age_of_mobility_emission_factors__test_d1_v7", "hummer_age_of_mobility_emission_factors__test_d1_v8", "hummer_age_of_mobility_emission_factors__test_d1_v9", "hummer_age_of_mobility_emission_factors__test_d1_v10"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "emission_factors__test_d0",
+			"name": "hummer_age_of_mobility_emission_factors__test_d0_name",
+			"tooltip": "hummer_age_of_mobility_emission_factors__test_d0_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_emission_factors__test_d0_v1", "hummer_age_of_mobility_emission_factors__test_d0_v2", "hummer_age_of_mobility_emission_factors__test_d0_v3", "hummer_age_of_mobility_emission_factors__test_d0_v4", "hummer_age_of_mobility_emission_factors__test_d0_v5", "hummer_age_of_mobility_emission_factors__test_d0_v6", "hummer_age_of_mobility_emission_factors__test_d0_v7", "hummer_age_of_mobility_emission_factors__test_d0_v8", "hummer_age_of_mobility_emission_factors__test_d0_v9", "hummer_age_of_mobility_emission_factors__test_d0_v10"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "clean_maintenance",
+			"name": "hummer_age_of_mobility_clean_maintenance_name",
+			"tooltip": "hummer_age_of_mobility_clean_maintenance_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "clean_maintenance__emissions",
+			"name": "hummer_age_of_mobility_clean_maintenance__emissions_name",
+			"tooltip": "hummer_age_of_mobility_clean_maintenance__emissions_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_clean_maintenance__emissions_v1", "hummer_age_of_mobility_clean_maintenance__emissions_v2", "hummer_age_of_mobility_clean_maintenance__emissions_v3", "hummer_age_of_mobility_clean_maintenance__emissions_v4"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "clean_maintenance__maintenance",
+			"name": "hummer_age_of_mobility_clean_maintenance__maintenance_name",
+			"tooltip": "hummer_age_of_mobility_clean_maintenance__maintenance_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_clean_maintenance__maintenance_v1", "hummer_age_of_mobility_clean_maintenance__maintenance_v2", "hummer_age_of_mobility_clean_maintenance__maintenance_v3"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "trade_record",
+			"name": "hummer_age_of_mobility_trade_record_name",
+			"tooltip": "hummer_age_of_mobility_trade_record_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "trade_record__threshold",
+			"name": "hummer_age_of_mobility_trade_record__threshold_name",
+			"tooltip": "hummer_age_of_mobility_trade_record__threshold_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_trade_record__threshold_v1", "hummer_age_of_mobility_trade_record__threshold_v2", "hummer_age_of_mobility_trade_record__threshold_v3"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "trade_record__window",
+			"name": "hummer_age_of_mobility_trade_record__window_name",
+			"tooltip": "hummer_age_of_mobility_trade_record__window_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_trade_record__window_v1", "hummer_age_of_mobility_trade_record__window_v2", "hummer_age_of_mobility_trade_record__window_v3"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "industry_closure",
+			"name": "hummer_age_of_mobility_industry_closure_name",
+			"tooltip": "hummer_age_of_mobility_industry_closure_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "industry_closure__close_cost",
+			"name": "hummer_age_of_mobility_industry_closure__close_cost_name",
+			"tooltip": "hummer_age_of_mobility_industry_closure__close_cost_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_industry_closure__close_cost_v1", "hummer_age_of_mobility_industry_closure__close_cost_v2", "hummer_age_of_mobility_industry_closure__close_cost_v3"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "industry_closure__attract_share",
+			"name": "hummer_age_of_mobility_industry_closure__attract_share_name",
+			"tooltip": "hummer_age_of_mobility_industry_closure__attract_share_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_industry_closure__attract_share_v1", "hummer_age_of_mobility_industry_closure__attract_share_v2"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "industry_closure__attract_cooldown",
+			"name": "hummer_age_of_mobility_industry_closure__attract_cooldown_name",
+			"tooltip": "hummer_age_of_mobility_industry_closure__attract_cooldown_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_industry_closure__attract_cooldown_v1", "hummer_age_of_mobility_industry_closure__attract_cooldown_v2", "hummer_age_of_mobility_industry_closure__attract_cooldown_v3", "hummer_age_of_mobility_industry_closure__attract_cooldown_v4"],
+			"defaultIndex": 2
+		},
+		{
+			"key": "industry_upgrades",
+			"name": "hummer_age_of_mobility_industry_upgrades_name",
+			"tooltip": "hummer_age_of_mobility_industry_upgrades_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "vehicle_emissions",
+			"name": "hummer_age_of_mobility_vehicle_emissions_name",
+			"tooltip": "hummer_age_of_mobility_vehicle_emissions_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "vehicle_emissions__scale",
+			"name": "hummer_age_of_mobility_vehicle_emissions__scale_name",
+			"tooltip": "hummer_age_of_mobility_vehicle_emissions__scale_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_vehicle_emissions__scale_v1", "hummer_age_of_mobility_vehicle_emissions__scale_v2", "hummer_age_of_mobility_vehicle_emissions__scale_v3", "hummer_age_of_mobility_vehicle_emissions__scale_v4"],
+			"defaultIndex": 2
+		},
+		{
+			"key": "vehicle_emissions__other_mods",
+			"name": "hummer_age_of_mobility_vehicle_emissions__other_mods_name",
+			"tooltip": "hummer_age_of_mobility_vehicle_emissions__other_mods_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_vehicle_emissions__other_mods_v1", "hummer_age_of_mobility_vehicle_emissions__other_mods_v2"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "vehicle_emissions__dust",
+			"name": "hummer_age_of_mobility_vehicle_emissions__dust_name",
+			"tooltip": "hummer_age_of_mobility_vehicle_emissions__dust_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_vehicle_emissions__dust_v1", "hummer_age_of_mobility_vehicle_emissions__dust_v2", "hummer_age_of_mobility_vehicle_emissions__dust_v3", "hummer_age_of_mobility_vehicle_emissions__dust_v4"],
+			"defaultIndex": 2
+		},
+		{
+			"key": "express_fare",
+			"name": "hummer_age_of_mobility_express_fare_name",
+			"tooltip": "hummer_age_of_mobility_express_fare_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "express_fare__coef",
+			"name": "hummer_age_of_mobility_express_fare__coef_name",
+			"tooltip": "hummer_age_of_mobility_express_fare__coef_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_express_fare__coef_v1", "hummer_age_of_mobility_express_fare__coef_v2", "hummer_age_of_mobility_express_fare__coef_v3", "hummer_age_of_mobility_express_fare__coef_v4", "hummer_age_of_mobility_express_fare__coef_v5"],
+			"defaultIndex": 2
+		},
+		{
+			"key": "express_fare__modes",
+			"name": "hummer_age_of_mobility_express_fare__modes_name",
+			"tooltip": "hummer_age_of_mobility_express_fare__modes_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_express_fare__modes_v1", "hummer_age_of_mobility_express_fare__modes_v2", "hummer_age_of_mobility_express_fare__modes_v3"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "vehicle_aging",
+			"name": "hummer_age_of_mobility_vehicle_aging_name",
+			"tooltip": "hummer_age_of_mobility_vehicle_aging_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "vehicle_aging__maintenance",
+			"name": "hummer_age_of_mobility_vehicle_aging__maintenance_name",
+			"tooltip": "hummer_age_of_mobility_vehicle_aging__maintenance_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_vehicle_aging__maintenance_v1", "hummer_age_of_mobility_vehicle_aging__maintenance_v2", "hummer_age_of_mobility_vehicle_aging__maintenance_v3"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "vehicle_aging__emissions",
+			"name": "hummer_age_of_mobility_vehicle_aging__emissions_name",
+			"tooltip": "hummer_age_of_mobility_vehicle_aging__emissions_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_vehicle_aging__emissions_v1", "hummer_age_of_mobility_vehicle_aging__emissions_v2", "hummer_age_of_mobility_vehicle_aging__emissions_v3"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "vehicle_aging__ramp_years",
+			"name": "hummer_age_of_mobility_vehicle_aging__ramp_years_name",
+			"tooltip": "hummer_age_of_mobility_vehicle_aging__ramp_years_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_vehicle_aging__ramp_years_v1", "hummer_age_of_mobility_vehicle_aging__ramp_years_v2", "hummer_age_of_mobility_vehicle_aging__ramp_years_v3"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "vehicle_lifespans",
+			"name": "hummer_age_of_mobility_vehicle_lifespans_name",
+			"tooltip": "hummer_age_of_mobility_vehicle_lifespans_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "vehicle_lifespans__rail_years",
+			"name": "hummer_age_of_mobility_vehicle_lifespans__rail_years_name",
+			"tooltip": "hummer_age_of_mobility_vehicle_lifespans__rail_years_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_vehicle_lifespans__rail_years_v1", "hummer_age_of_mobility_vehicle_lifespans__rail_years_v2", "hummer_age_of_mobility_vehicle_lifespans__rail_years_v3"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "vehicle_lifespans__other_mods",
+			"name": "hummer_age_of_mobility_vehicle_lifespans__other_mods_name",
+			"tooltip": "hummer_age_of_mobility_vehicle_lifespans__other_mods_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_vehicle_lifespans__other_mods_v1", "hummer_age_of_mobility_vehicle_lifespans__other_mods_v2"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "prosperity_xp",
+			"name": "hummer_age_of_mobility_prosperity_xp_name",
+			"tooltip": "hummer_age_of_mobility_prosperity_xp_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "station_emissions",
+			"name": "hummer_age_of_mobility_station_emissions_name",
+			"tooltip": "hummer_age_of_mobility_station_emissions_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "station_emissions__pollution",
+			"name": "hummer_age_of_mobility_station_emissions__pollution_name",
+			"tooltip": "hummer_age_of_mobility_station_emissions__pollution_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_station_emissions__pollution_v1", "hummer_age_of_mobility_station_emissions__pollution_v2", "hummer_age_of_mobility_station_emissions__pollution_v3", "hummer_age_of_mobility_station_emissions__pollution_v4"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "station_emissions__noise",
+			"name": "hummer_age_of_mobility_station_emissions__noise_name",
+			"tooltip": "hummer_age_of_mobility_station_emissions__noise_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_station_emissions__noise_v1", "hummer_age_of_mobility_station_emissions__noise_v2", "hummer_age_of_mobility_station_emissions__noise_v3"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "transit_subsidy",
+			"name": "hummer_age_of_mobility_transit_subsidy_name",
+			"tooltip": "hummer_age_of_mobility_transit_subsidy_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "transit_subsidy__mult",
+			"name": "hummer_age_of_mobility_transit_subsidy__mult_name",
+			"tooltip": "hummer_age_of_mobility_transit_subsidy__mult_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_transit_subsidy__mult_v1", "hummer_age_of_mobility_transit_subsidy__mult_v2", "hummer_age_of_mobility_transit_subsidy__mult_v3", "hummer_age_of_mobility_transit_subsidy__mult_v4"],
+			"defaultIndex": 2
+		},
+		{
+			"key": "cargo_freshness",
+			"name": "hummer_age_of_mobility_cargo_freshness_name",
+			"tooltip": "hummer_age_of_mobility_cargo_freshness_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "cargo_freshness__fare_max",
+			"name": "hummer_age_of_mobility_cargo_freshness__fare_max_name",
+			"tooltip": "hummer_age_of_mobility_cargo_freshness__fare_max_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_cargo_freshness__fare_max_v1", "hummer_age_of_mobility_cargo_freshness__fare_max_v2", "hummer_age_of_mobility_cargo_freshness__fare_max_v3", "hummer_age_of_mobility_cargo_freshness__fare_max_v4", "hummer_age_of_mobility_cargo_freshness__fare_max_v5"],
+			"defaultIndex": 3
+		},
+		{
+			"key": "cargo_freshness__xp_max",
+			"name": "hummer_age_of_mobility_cargo_freshness__xp_max_name",
+			"tooltip": "hummer_age_of_mobility_cargo_freshness__xp_max_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_cargo_freshness__xp_max_v1", "hummer_age_of_mobility_cargo_freshness__xp_max_v2", "hummer_age_of_mobility_cargo_freshness__xp_max_v3", "hummer_age_of_mobility_cargo_freshness__xp_max_v4", "hummer_age_of_mobility_cargo_freshness__xp_max_v5"],
+			"defaultIndex": 3
+		},
+		{
+			"key": "cargo_freshness__full_at",
+			"name": "hummer_age_of_mobility_cargo_freshness__full_at_name",
+			"tooltip": "hummer_age_of_mobility_cargo_freshness__full_at_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_cargo_freshness__full_at_v1", "hummer_age_of_mobility_cargo_freshness__full_at_v2", "hummer_age_of_mobility_cargo_freshness__full_at_v3", "hummer_age_of_mobility_cargo_freshness__full_at_v4"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "cargo_freshness__cap",
+			"name": "hummer_age_of_mobility_cargo_freshness__cap_name",
+			"tooltip": "hummer_age_of_mobility_cargo_freshness__cap_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_cargo_freshness__cap_v1", "hummer_age_of_mobility_cargo_freshness__cap_v2", "hummer_age_of_mobility_cargo_freshness__cap_v3"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "strawberries",
+			"name": "hummer_age_of_mobility_strawberries_name",
+			"tooltip": "hummer_age_of_mobility_strawberries_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "strawberries__min_km",
+			"name": "hummer_age_of_mobility_strawberries__min_km_name",
+			"tooltip": "hummer_age_of_mobility_strawberries__min_km_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_strawberries__min_km_v1", "hummer_age_of_mobility_strawberries__min_km_v2", "hummer_age_of_mobility_strawberries__min_km_v3", "hummer_age_of_mobility_strawberries__min_km_v4"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "strawberries__dev_card",
+			"name": "hummer_age_of_mobility_strawberries__dev_card_name",
+			"tooltip": "hummer_age_of_mobility_strawberries__dev_card_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_strawberries__dev_card_v1", "hummer_age_of_mobility_strawberries__dev_card_v2"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "era_bgm",
+			"name": "hummer_age_of_mobility_era_bgm_name",
+			"tooltip": "hummer_age_of_mobility_era_bgm_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "era_bgm__follow",
+			"name": "hummer_age_of_mobility_era_bgm__follow_name",
+			"tooltip": "hummer_age_of_mobility_era_bgm__follow_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_era_bgm__follow_v1", "hummer_age_of_mobility_era_bgm__follow_v2"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "dev_tests",
+			"name": "hummer_age_of_mobility_dev_tests_name",
+			"tooltip": "hummer_age_of_mobility_dev_tests_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "perf_meter",
+			"name": "hummer_age_of_mobility_perf_meter_name",
+			"tooltip": "hummer_age_of_mobility_perf_meter_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "perf_meter__detail",
+			"name": "hummer_age_of_mobility_perf_meter__detail_name",
+			"tooltip": "hummer_age_of_mobility_perf_meter__detail_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_perf_meter__detail_v1", "hummer_age_of_mobility_perf_meter__detail_v2"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "industry_spawn_weights",
+			"name": "hummer_age_of_mobility_industry_spawn_weights_name",
+			"tooltip": "hummer_age_of_mobility_industry_spawn_weights_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "industry_spawn_weights__weights",
+			"name": "hummer_age_of_mobility_industry_spawn_weights__weights_name",
+			"tooltip": "hummer_age_of_mobility_industry_spawn_weights__weights_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_industry_spawn_weights__weights_v1", "hummer_age_of_mobility_industry_spawn_weights__weights_v2", "hummer_age_of_mobility_industry_spawn_weights__weights_v3"],
+			"defaultIndex": 0
+		},
+		{
+			"key": "clean_depot",
+			"name": "hummer_age_of_mobility_clean_depot_name",
+			"tooltip": "hummer_age_of_mobility_clean_depot_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "clean_depot__emissions",
+			"name": "hummer_age_of_mobility_clean_depot__emissions_name",
+			"tooltip": "hummer_age_of_mobility_clean_depot__emissions_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_clean_depot__emissions_v1", "hummer_age_of_mobility_clean_depot__emissions_v2", "hummer_age_of_mobility_clean_depot__emissions_v3", "hummer_age_of_mobility_clean_depot__emissions_v4"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "clean_depot__maintenance",
+			"name": "hummer_age_of_mobility_clean_depot__maintenance_name",
+			"tooltip": "hummer_age_of_mobility_clean_depot__maintenance_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_clean_depot__maintenance_v1", "hummer_age_of_mobility_clean_depot__maintenance_v2", "hummer_age_of_mobility_clean_depot__maintenance_v3"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "prospecting_off",
+			"name": "hummer_age_of_mobility_prospecting_off_name",
+			"tooltip": "hummer_age_of_mobility_prospecting_off_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "ship_rework",
+			"name": "hummer_age_of_mobility_ship_rework_name",
+			"tooltip": "hummer_age_of_mobility_ship_rework_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		}
+	]
+}

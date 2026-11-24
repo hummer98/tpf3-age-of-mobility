@@ -1,0 +1,3 @@
+content/features/index.lua merge=union
+*.ogg binary
+*.wav binary

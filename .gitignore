@@ -1,0 +1,7 @@
+# release zips built by tools/package.py
+dist/
+__pycache__/
+# development notes kept beside the public repository, never published
+CLAUDE.local.md
+# scratch folders of the tests when TMPDIR is not set
+tests/tmp/

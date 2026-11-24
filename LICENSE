@@ -1,0 +1,70 @@
+MIT License
+
+Copyright (c) 2026 hummer
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+The pictures in content/features/era_and_region/art/ and the event pictures
+(content/features/strawberries/event_art.tga,
+content/features/express_fare/event_art.tga and
+content/features/ship_rework/event_art.tga) are not under the MIT licence
+above. Each keeps its own licence (public domain, CC0, CC BY or CC BY-SA,
+cropped and resized; changed copies of CC BY-SA photos are shared under the
+same licence), or is marked as AI-generated. The super express event's picture
+sets three photos side by side; each of the three keeps its own licence. The
+container event's picture sets two photos side by side, both CC0. The
+list with each picture's author, licence and source is in
+docs/era_image_credits.md. Licence texts: CC0
+<https://creativecommons.org/publicdomain/zero/1.0/>, CC BY 2.0
+<https://creativecommons.org/licenses/by/2.0/>, CC BY 4.0
+<https://creativecommons.org/licenses/by/4.0/>, CC BY-SA 2.0
+<https://creativecommons.org/licenses/by-sa/2.0/>, CC BY-SA 3.0
+<https://creativecommons.org/licenses/by-sa/3.0/>, CC BY-SA 4.0
+<https://creativecommons.org/licenses/by-sa/4.0/>.
+
+The following files are copies or edits of Transport Fever 3 assets by
+Urban Games and are not under the MIT licence above. They belong to Urban
+Games and are included only so that the mod works in the game:
+
+- content/industries/strawberry_farm/strawberry_farm.con.lua
+  (from the base game's farm)
+- content/cargos/strawberries/strawberries_small.mdl and
+  strawberries_big.mdl (from the base game's vegetables)
+- content/industries/strawberry_farm/strawberry_farm@2x.tga and
+  strawberry_farm_preview@2x.tga (the base game's farm pictures, recoloured)
+- content/industries/strawberry_farm/strawberry_farm_locked@2x.tga
+  (the base game's, unchanged)
+- content/vehicle/ship/aom_ferry_small/aom_ferry_small.mdl
+  (from the base game's british_columbia ship)
+- content/stations/water/aom_container_yard.module.lua
+  (from the base game's medium pier module)
+- content/stations/water/aom_container_yard@2x.tga
+  (the container yard icon: the anchor of the base game's medium pier
+  icon, made smaller, beside a container stack)
+- content/features/clean_depot/road_depot_clean@2x.tga,
+  tram_depot_clean@2x.tga, rail_depot_clean@2x.tga and
+  water_depot_clean@2x.tga (the base game's depot icons, with a leaf badge
+  added)
+- content/features/clean_maintenance/road_maint_station_clean@2x.tga,
+  rail_maint_station_clean@2x.tga and water_maint_station_clean@2x.tga
+  (the base game's maintenance building icons, with a leaf badge added)
+- content/features/industry_closure/attract_category@2x.tga
+  (the base game's prospecting tab icon, with a plus in place of the eye)

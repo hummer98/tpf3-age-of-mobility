@@ -1,0 +1,39 @@
+function data()
+return { 
+		__version = "",
+		order = 0,
+		params = { 
+			light_receiver = { 
+				fragmentProperties = {
+					{ 
+						isLegacyMaterial = false,
+						lightMask = 2,
+					},
+				},
+			},
+			map_albedo = { 
+				fragmentSamplers = { 
+					albedoTex = { 
+						fileName = "tex/aom_planing_launch_wood_alb.dds",
+						maxDegreeOfAnisotropy = nil,
+						type = "TWOD",
+						wrapS = "REPEAT",
+						wrapT = "REPEAT",
+					},
+				},
+			},
+			map_metal_gloss_ao = { 
+				fragmentSamplers = { 
+					metalGlossAoTex = { 
+						fileName = "::/placeholders/mat/tex/default_metal_gloss_ao.dds",
+						maxDegreeOfAnisotropy = nil,
+						type = "TWOD",
+						wrapS = "REPEAT",
+						wrapT = "REPEAT",
+					},
+				},
+			},
+		},
+		type = "PHYSICAL",
+	}
+end
