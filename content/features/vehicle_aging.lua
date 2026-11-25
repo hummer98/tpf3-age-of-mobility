@@ -2,27 +2,41 @@
 -- vehicle costs the same and pollutes the same after a hundred years as on
 -- its first day. Here nothing changes until its lifespan is over; then,
 -- over about ten years (a setting), its running cost rises to at most x2
--- (a monthly surcharge) and its noise and pollution to at most x1.5
--- (makeVehicleSetModifiersCmd). Speed and comfort stay as they are. The
--- numbers are provisional (settings).
+-- (a monthly surcharge) and its noise and pollution to at most x1.5 (an
+-- entry in vanilla's vehicle modifier table). Speed and comfort stay as
+-- they are. The numbers are provisional (settings).
 --
 -- How (vehicle_aging/model.lua has the arithmetic):
 -- 1. Once a game month (game time / (default year duration / 12), as
 --    passenger_speed_xp counts months) every transport vehicle is looked
 --    at. Each part's factor is its time past the lifespan / the ramp (0..1);
 --    the consist's factor is the mean of its parts', rounded up to 0.05, so
---    a vehicle's modifiers change 20 times over the ramp at most (twice a
---    year at 10 years) and only the
---    vehicles whose factor changed get a command (at most MAX_SENDS per
---    update; the rest in the next updates of the month).
--- 2. Noise and pollution scales: the vehicle's scale = base x (1 + 0.5 f),
---    base being whatever else set the scale (1 in vanilla). What this
---    feature multiplied in is kept per vehicle in the save, so the base is
---    the scale divided by it while the scale is the one written last; a
---    scale written by someone else since is taken as the base as it is
---    (model.plan). topSpeedScale and comfortScale are sent back as they are.
---    Switched off, each vehicle whose scales are still ours gets them
---    divided back (onDisable).
+--    a vehicle's entry changes 20 times over the ramp at most (twice a
+--    year at 10 years) and only the vehicles whose value changed get an
+--    event (at most MAX_SENDS per update; the rest in the next updates of
+--    the month).
+-- 2. Noise and pollution: not written here. Vanilla's vehicle_modifier
+--    script (base content/vehicle/vehicle_modifier.script.tl) keeps per
+--    vehicle one entry per sender and writes the vehicle's four scales from
+--    its entries alone (1 + sum(value - 1)) whenever one changes; it does so
+--    for the landmarks (landmarks.script: when a landmark's effect changes
+--    and whenever a vehicle's closest town changes, the C++ event
+--    OnVehicleClosestTownChanged) and for missions. A scale written by
+--    anyone else is gone at its next write, as this feature's own writes
+--    were: in game 2026-11-16 4 to 10 ships a month were back at 1 / 1,
+--    which ships passing lighthouse towns (WATER speed x1.2) would explain
+--    (not measured).
+--    So the value 1 + (max - 1) f goes in as this feature's entry
+--    (model.MODIFIER_ID, the event "VehicleModifier" / "ChangeModifier"),
+--    Noise and Pollution only; vanilla adds it to the others (a landmark's
+--    -20 % and ours +25 % make +5 %, not x1.25 x0.8). f back at 0
+--    (replaced parts), or the feature switched off (onDisable): an empty
+--    entry, which takes ours out. Vehicles sold or gone: vanilla's script
+--    drops their entries itself (its update). s.veh holds the value sent
+--    per vehicle, so a value is sent once, not every month; vanilla's
+--    script also skips an entry equal to the one it has (deepEquals).
+--    Vanilla's script subscribes to the event at initNewGame: a new game
+--    (AoM's target) has it.
 -- 3. Running cost: getRunningCost (a year, what the engine charges) x
 --    (maintenance scale - 1) / 12 a month, booked in MAINTENANCE / VEHICLE
 --    of the vehicle's carrier, the row of vanilla's running costs.
@@ -39,17 +53,9 @@
 --    Nothing was found that makes them depend on age; the first months'
 --    log lines compare new and old vehicles' maintenanceState to check it
 --    in game. The two multiply.
--- 5. Between two month passes the vehicles with this feature's scales are
---    looked at CHECKS_A_MONTH - 1 more times (by game time). A vehicle
---    whose scales are no longer the ones written gets them again then,
---    not only at the next month: in game (2046-11 .. 2047-03, 2026-11-16)
---    4 to 10 ships a month, a different few each month, were back at 1 / 1
---    by the next pass, and nothing else (no other carrier, no other mod's
---    command, no base Lua: base's vehicle_modifier script writes only for
---    missions). What resets them is in C++ and not known; these looks put
---    the scales back within a few game days and their log line says what
---    the vehicle was doing when it was found (state, load state, stop,
---    depot), to find the moment in game.
+-- 5. The month line counts the vehicles with our entry whose scales read
+--    1 / 1 at the next month (an entry not in effect: vanilla's script not
+--    subscribed, or the event not taken), with a few ids.
 -- Commands go from update only, without a callback, and not between a
 -- build's pre and post event (price_index.lua).
 local engine = require "hummer_age_of_mobility::/core/engine.lua"
@@ -138,7 +144,7 @@ local POST_BUILD = "onPostBuildProposal"
 local EV_READ = model.EV_READ
 local EV_TICK = model.EV_TICK
 
--- commands a single update may send (the rest go in the next updates)
+-- events a single update may send (the rest go in the next updates)
 local MAX_SENDS = 200
 -- months (passes) after switching on with the measurement lines
 local MEASURE_MONTHS = 3
@@ -150,19 +156,11 @@ local BUILD_HOLD_SECONDS = 30
 local NEW_SHARE = 0.25
 -- the month's pass: a line when it takes longer (s, os.time)
 local SLOW_PASS_SECONDS = 1
--- the month line: vehicles shown by id when their scales were changed
--- by someone else, at most this many; ids kept to tell the same ones
--- next month, at most this many
-local FOREIGN_EXAMPLES = 5
-local FOREIGN_KEEP = 50
+-- the month line: vehicles with our entry but at 1 / 1, shown by id, at
+-- most this many
+local UNSCALED_EXAMPLES = 5
 -- the lifespan line: distinct lifespans shown, at most this many
 local SPAN_VALUES = 12
--- looks a month at the vehicles with our scales, the month pass being the
--- first (6: about every 5 game days)
-local CHECKS_A_MONTH = 6
--- a scale written less than this many days ago (of the default year) is
--- not looked at between the passes: its command may not be in yet
-local HOLD_DAYS = 2
 -- GUI: seconds between two ticks of the vehicle window
 local TICK_SECONDS = 2
 local TICK_FRAMES = 120
@@ -228,7 +226,7 @@ local isPlaceholder = lifespansModel.isPlaceholder
 -- its stand-in's 1 s, which is not the player's doing), so it is left out
 -- of the consist's factor like a model without a lifespan: no surcharge
 -- and no scale from it, and a vehicle of placeholders only has factor 0
--- (the scales written before are put back by model.plan). A model whose
+-- (an entry sent before is taken out). A model whose
 -- name cannot be read is taken as a real one: it ages by its lifespan.
 local function ageLifespanMs(modelId)
 	if isPlaceholder(modelName(modelId)) then return nil end
@@ -254,6 +252,7 @@ local function partsOf(tv)
 	return out
 end
 
+-- the vehicle's scales now (the month line's check of our entries)
 local function scalesOf(tv)
 	local m = field(tv, "modifiers")
 	return m, {
@@ -287,25 +286,13 @@ end
 -- commands
 ------------------------------------------------------------------------
 
--- The vehicle's modifiers with new noise and pollution scales; speed and
--- comfort as the vehicle has them now (copied, then set again in case the
--- copy did not take them).
-local function sendScales(vehicle, mods, pollution, noise)
+-- This feature's entry in vanilla's vehicle modifier table: value m on
+-- noise and pollution, or (m nil) taken out (model.changer). Vanilla's
+-- vehicle_modifier script writes the scales.
+local function sendEntry(vehicle, m)
 	return pcall(function()
-		local Mod = field(field(api.type, "TransportVehicle"), "Modifiers")
-		local m
-		if Mod and mods ~= nil then
-			local ok, c = pcall(Mod.new, mods)
-			if ok then m = c end
-		end
-		if m == nil and Mod then m = Mod.new() end
-		if m == nil then m = api.type.Modifiers.new() end
-		m.topSpeedScale = tonumber(field(mods, "topSpeedScale")) or 1
-		m.comfortScale = tonumber(field(mods, "comfortScale")) or 1
-		m.pollutionScale = pollution
-		m.noiseScale = noise
 		-- no callback: not allowed from a game script's update
-		api.cmd.sendCommand(api.cmd.makeVehicleSetModifiersCmd(vehicle, m))
+		api.cmd.sendCommand(api.cmd.makeScriptingSendEventCmd("", "VehicleModifier", "ChangeModifier", model.changer(vehicle, m)))
 	end)
 end
 
@@ -410,37 +397,9 @@ local function measureLines(ctx, s, month, st, yMs, prevBill)
 end
 
 local function newStats()
-	return { total = 0, aged = 0, buckets = { 0, 0, 0, 0 }, sent = 0, failed = 0, firstErr = nil, foreign = 0,
-		kept = 0, recs = 0, more = false, bill = {}, billTotal = 0, rcAll = 0, rcCount = 0, rcFail = 0,
-		stNew = { sum = 0, n = 0 }, stOld = { sum = 0, n = 0 }, models = {}, foreignIds = {}, foreignEx = {}, foreignAgain = 0 }
-end
-
--- A vehicle whose scales are not the ones this feature wrote last: its id
--- for the month line (docs/vehicle_aging_ingame.md 4: every month 9-10 of
--- them, in game 2026-11-16) with what it has and what was written, its
--- state, line and models, to tell a reset (1, 1), another writer, a
--- command the engine did not take, or a missing model; and whether it was
--- one last month too.
-local function foreignNote(s, st, key, tv, parts, cur, rec)
-	if #st.foreignIds < FOREIGN_KEEP then st.foreignIds[#st.foreignIds + 1] = key end
-	local last = type(s.foreign) == "table" and s.foreign or {}
-	for _, k in ipairs(last) do
-		if k == key then
-			st.foreignAgain = st.foreignAgain + 1
-			break
-		end
-	end
-	if #st.foreignEx >= FOREIGN_EXAMPLES then return end
-	local first, place = nil, false
-	for _, p in ipairs(parts) do
-		local n = modelName(p.model)
-		first = first or n
-		if isPlaceholder(n) then place = true end
-	end
-	local function f4(v) return tonumber(v) and string.format("%.4f", tonumber(v)) or tostring(v) end
-	st.foreignEx[#st.foreignEx + 1] = string.format("%s (now p %s n %s, written p %s n %s x%s in month %s; state %s, line %s, %d parts, %s%s)",
-		key, f4(cur.pollutionScale), f4(cur.noiseScale), f4(rec and rec.p), f4(rec and rec.n), f4(rec and rec.k), tostring(rec and rec.m),
-		tostring(field(tv, "state")), tostring(field(tv, "line")), #parts, tostring(first), place and ", placeholder model" or "")
+	return { total = 0, aged = 0, buckets = { 0, 0, 0, 0 }, sent = 0, removed = 0, failed = 0, firstErr = nil,
+		entries = 0, unscaled = 0, unscaledEx = {}, more = false, bill = {}, billTotal = 0, rcAll = 0, rcCount = 0, rcFail = 0,
+		stNew = { sum = 0, n = 0 }, stOld = { sum = 0, n = 0 }, models = {} }
 end
 
 -- what this pass does with one vehicle
@@ -452,18 +411,32 @@ local function vehicleStep(ctx, s, v, month, now, rampMs, first, measure, st)
 	st.total = st.total + 1
 	local parts = partsOf(tv)
 	local f = model.vehicleFactor(parts, now, rampMs)
-	local rec = s.veh[key]
-	local mods, cur = scalesOf(tv)
+	local rec = tonumber(s.veh[key])
 	if f > 0 then
 		st.aged = st.aged + 1
 		local b = model.bucket(f)
 		st.buckets[b] = st.buckets[b] + 1
 	end
 	if first then
-		-- did the scales written in an earlier month stay (a load between)?
-		if rec and tonumber(rec.m) and tonumber(rec.m) < month then
-			st.recs = st.recs + 1
-			if model.same(cur.pollutionScale, tonumber(rec.p)) and model.same(cur.noiseScale, tonumber(rec.n)) then st.kept = st.kept + 1 end
+		-- our entry, sent in an earlier pass: does the vehicle show it? 1 / 1
+		-- with an entry above 1 means it is not in effect (vanilla's landmarks
+		-- each change one scale, none cancels both). It is sent again below:
+		-- the record alone would keep it from ever going again, and vanilla's
+		-- script skips an entry it already has
+		if rec then
+			st.entries = st.entries + 1
+			local _, cur = scalesOf(tv)
+			-- one vehicle's entry and scales as they are, for the in-game check
+			-- (vanilla adds the entries: a landmark's 0.8 and ours 1.25 read 1.05)
+			st.sample = st.sample or string.format("%s %s: entry x%.4f, now p %.4f n %.4f",
+				carrierName(field(tv, "carrier")), key, rec, cur.pollutionScale, cur.noiseScale)
+			if model.same(cur.pollutionScale, 1) and model.same(cur.noiseScale, 1) then
+				st.unscaled = st.unscaled + 1
+				if #st.unscaledEx < UNSCALED_EXAMPLES then
+					st.unscaledEx[#st.unscaledEx + 1] = string.format("%s (entry x%s, %s)", key, string.format("%.4f", rec), carrierName(field(tv, "carrier")))
+				end
+				rec = nil
+			end
 		end
 		local rc
 		if f > 0 or measure then
@@ -495,28 +468,18 @@ local function vehicleStep(ctx, s, v, month, now, rampMs, first, measure, st)
 			end
 		end
 	end
-	-- a vehicle written this month waits: its command may not be in yet
-	if rec and tonumber(rec.m) == month then return end
-	local plan = model.plan(rec, cur, f, o.emissions, month)
-	if not plan then return end
-	if plan.foreign then
-		st.foreign = st.foreign + 1
-		foreignNote(s, st, key, tv, parts, cur, rec)
-	end
-	-- t: when it was written (game ms), for the looks between the passes
-	if plan.rec then plan.rec.t = now end
-	if plan.pollution == nil then
-		s.veh[key] = plan.rec
-		return
-	end
+	-- the entry: sent when its value changes (nil: taken out)
+	local m = model.target(f, o.emissions)
+	if (m == nil and rec == nil) or (m ~= nil and rec ~= nil and model.same(m, rec)) then return end
 	if st.sent >= MAX_SENDS then
 		st.more = true
 		return
 	end
-	local ok, err = sendScales(v, mods, plan.pollution, plan.noise)
+	local ok, err = sendEntry(v, m)
 	if ok then
 		st.sent = st.sent + 1
-		s.veh[key] = plan.rec
+		if m == nil then st.removed = st.removed + 1 end
+		s.veh[key] = m
 	else
 		st.failed = st.failed + 1
 		st.firstErr = st.firstErr or err
@@ -528,16 +491,14 @@ local function summary(ctx, month, st, yMs, o)
 	for _, c in ipairs(CARRIERS) do
 		if st.bill[c] then per[#per + 1] = c .. " " .. money(st.bill[c]) end
 	end
-	ctx.log.info(string.format("month %d (%s): %d vehicles, %d past their lifespan (factor <=0.25: %d, <=0.5: %d, <=0.75: %d, <=1: %d) | modifiers: %d sent%s%s, %d of %d kept since they were written, %d changed by someone else%s | ageing bill %s%s (%s) | x%s running cost, x%s emissions over %s years (%d ms a year)",
+	ctx.log.info(string.format("month %d (%s): %d vehicles, %d past their lifespan (factor <=0.25: %d, <=0.5: %d, <=0.75: %d, <=1: %d) | modifier entries: %d sent (%d of them taken out)%s%s, %d of %d entries from earlier months at 1 / 1 (sent again)%s%s | ageing bill %s%s (%s) | x%s running cost, x%s emissions over %s years (%d ms a year)",
 		month, tostring(gameYear() or "?"), st.total, st.aged, st.buckets[1], st.buckets[2], st.buckets[3], st.buckets[4],
-		st.sent, st.more and " (more in the next updates)" or "", st.failed > 0 and (", " .. st.failed .. " failed: " .. tostring(st.firstErr)) or "",
-		st.kept, st.recs, st.foreign, (tonumber(st.between) or 0) > 0 and (" (and " .. st.between .. " found and put back between last month's passes)") or "", money(st.billTotal), #per > 0 and (" = " .. table.concat(per, ", ")) or "",
+		st.sent, st.removed, st.more and " (more in the next updates)" or "", st.failed > 0 and (", " .. st.failed .. " failed: " .. tostring(st.firstErr)) or "",
+		st.unscaled, st.entries, #st.unscaledEx > 0 and (" (e.g. " .. table.concat(st.unscaledEx, ", ") .. ")") or "",
+		st.sample and ("; " .. st.sample) or "",
+		money(st.billTotal), #per > 0 and (" = " .. table.concat(per, ", ")) or "",
 		ctx.isOn("price_index") == true and "price index in it: getRunningCost holds it, price_index writes it into the models" or "nominal",
 		tostring(o.maintenance), tostring(o.emissions), tostring(o.ramp_years), yMs))
-	if st.foreign > 0 then
-		ctx.log.info(string.format("month %d: changed by someone else: %d (%d of them last month too), e.g. %s",
-			month, st.foreign, st.foreignAgain, table.concat(st.foreignEx, "; ")))
-	end
 end
 
 local function pass(ctx, s, now, month, yMs)
@@ -562,17 +523,15 @@ local function pass(ctx, s, now, month, yMs)
 			st.firstErr = st.firstErr or err
 		end
 	end
-	-- vehicles sold or gone: nothing to put back. Only those not listed (or
-	-- no longer there): a vehicle that could not be read this once keeps its
-	-- record, else next month its scale would count as the base and ours
-	-- would be multiplied in twice
+	-- vehicles sold or gone: vanilla's script drops their entries (its
+	-- update), the records go here. Only those not listed (or no longer
+	-- there): a vehicle that could not be read this once keeps its record
+	-- (its entry is still in vanilla's table)
 	for key in pairs(s.veh) do
 		if not listed[key] and not engine.exists(tonumber(key)) then s.veh[key] = nil end
 	end
 	local prevBill = type(s.last) == "table" and s.last.bill or nil
 	if first then
-		st.between = tonumber(s.between)
-		s.between = nil
 		s.last = { month = month, year = gameYear(), total = st.total, aged = st.aged, bill = st.billTotal }
 		-- the month line's numbers for the telemetry recorder (the same st
 		-- as summary() logs below); a later pass of the month (the rest of
@@ -580,13 +539,11 @@ local function pass(ctx, s, now, month, yMs)
 		local v = {}
 		for k, x in pairs({ vehicles = st.total, past_life = st.aged, f025 = st.buckets[1], f050 = st.buckets[2],
 			f075 = st.buckets[3], f100 = st.buckets[4], bill = st.billTotal, maintenance_x = o.maintenance,
-			emissions_x = o.emissions, ramp_years = o.ramp_years, sent = st.sent, failed = st.failed, foreign = st.foreign }) do
+			emissions_x = o.emissions, ramp_years = o.ramp_years, sent = st.sent, failed = st.failed, entries = st.entries, unscaled = st.unscaled }) do
 			x = tonumber(x)
 			if x ~= nil and x == x then v[k] = x end
 		end
 		s.month_summary = { month = month, v = v }
-		-- for next month's "last month too" (ids only, at most FOREIGN_KEEP)
-		s.foreign = #st.foreignIds > 0 and st.foreignIds or nil
 		if measure then s.measured = (tonumber(s.measured) or 0) + 1 end
 	end
 	s.month = month
@@ -607,159 +564,34 @@ local function pass(ctx, s, now, month, yMs)
 		summary(ctx, month, st, yMs, o)
 		if measure then measureLines(ctx, s, month, st, yMs, prevBill) end
 	elseif not st.more then
-		ctx.log.info(string.format("month %d: the rest of the modifier commands sent (%d)", month, st.sent))
+		ctx.log.info(string.format("month %d: the rest of the modifier entries sent (%d)", month, st.sent))
 	end
 	ctx.log.over("month pass seconds", os.time() - t0, SLOW_PASS_SECONDS, st.total .. " vehicles")
 end
 
--- a field as it is (false stays false, unlike field); "?" when unreadable
-local function raw(t, k)
-	if t == nil then return "?" end
-	local ok, v = pcall(function() return t[k] end)
-	return ok and tostring(v) or "?"
-end
-
-local function num4(v)
-	return tonumber(v) and string.format("%.4f", tonumber(v)) or tostring(v)
-end
-
--- What a vehicle found reset between the passes was doing, for the line:
--- the moment of a reset is what is looked for (docs/vehicle_aging_ingame.md)
-local function resetNote(key, tv, parts, cur, rec, now, dayMs, again)
-	local first, states = nil, {}
-	for _, p in ipairs(parts) do
-		first = first or modelName(p.model)
-		states[#states + 1] = p.state and string.format("%.2f", p.state) or "?"
-	end
-	local function days(t)
-		t = tonumber(t)
-		if not t or not now or not dayMs or dayMs <= 0 then return "?" end
-		return string.format("%.1f", (now - t) / dayMs)
-	end
-	-- lastLineStopDeparture: game ms like purchaseTime (engine.d.tl says
-	-- "timestamp"; not checked in game): a wrong unit shows as odd days
-	return string.format("%s (%s, %s%s; now p %s n %s, written p %s n %s %s days ago; line %s, state %s, load state %s, stop %s, days at terminal %s, depot %s, days in depot %s, maintenance station %s, doors open %s, stopped %s, sell on arrival %s, last departure %s days ago (%s), maintenance %s)",
-		key, tostring(first), carrierName(field(tv, "carrier")), again and ", reset before" or "", num4(cur.pollutionScale), num4(cur.noiseScale),
-		num4(rec.p), num4(rec.n), days(rec.t), raw(tv, "line"), raw(tv, "state"), raw(tv, "loadState"),
-		raw(tv, "stopIndex"), raw(tv, "daysAtTerminal"), raw(tv, "depot"), raw(tv, "daysInDepot"), raw(tv, "maintenanceStation"),
-		raw(tv, "doorsOpen"), raw(tv, "userStopped"), raw(tv, "sellOnArrival"),
-		days(field(tv, "lastLineStopDeparture")), raw(tv, "lastLineStopDeparture"), table.concat(states, "/"))
-end
-
--- A look between the passes: only the vehicles with our scales, only those
--- written HOLD_DAYS ago or more; one whose scales are not the ones written
--- gets them again (model.plan, someone else's scale as the base, as in the
--- month pass). Nothing is billed here. slot: the look's number (game time /
--- (month / CHECKS_A_MONTH)), saved so that another worker does not look again.
-local function recheck(ctx, s, now, month, slot, yMs)
-	local o = ctx.options
-	local rampMs = (tonumber(o.ramp_years) or 10) * yMs
-	local dayMs = yMs / 365
-	local holdMs = HOLD_DAYS * dayMs
-	s.veh = type(s.veh) == "table" and s.veh or {}
-	local t0 = os.time()
-	local found, sent, failed, firstErr, ex, more, again, other = 0, 0, 0, nil, {}, false, 0, 0
-	-- ids reset before (the last month pass's and this month's looks'), and
-	-- those found now go to the same list: the next month line's "last month
-	-- too" then counts the looks' finds as well
-	s.foreign = type(s.foreign) == "table" and s.foreign or {}
-	local before = {}
-	for _, k in ipairs(s.foreign) do before[k] = true end
-	for key, rec in pairs(s.veh) do
-		local v = tonumber(key)
-		local tv = type(rec) == "table" and v and engine.exists(v) and engine.getComp(v, CT().TRANSPORT_VEHICLE) or nil
-		local t = type(rec) == "table" and tonumber(rec.t) or nil
-		-- no t: written before this version; then only when from an earlier month
-		local old = tv and ((t and (now < t or now - t >= holdMs)) or (not t and tonumber(rec.m) and tonumber(rec.m) < month))
-		if old then
-			local mods, cur = scalesOf(tv)
-			if not (model.same(cur.pollutionScale, tonumber(rec.p)) and model.same(cur.noiseScale, tonumber(rec.n))) then
-				found = found + 1
-				local wasBefore = before[key] == true
-				if wasBefore then
-					again = again + 1
-				elseif #s.foreign < FOREIGN_KEEP then
-					s.foreign[#s.foreign + 1] = key
-					before[key] = true
-				end
-				local parts = partsOf(tv)
-				if #ex < FOREIGN_EXAMPLES then ex[#ex + 1] = resetNote(key, tv, parts, cur, rec, now, dayMs, wasBefore) end
-				-- put back here only a reset to the base (1 / 1, or the scale
-				-- before ours): any other value taken as a base again and again
-				-- (an engine going back to an older value of ours) would pile
-				-- our factor up five times a month; that waits for the month pass
-				local k = tonumber(rec.k) or 1
-				local toBase = (model.same(cur.pollutionScale, 1) and model.same(cur.noiseScale, 1)) or
-					(k > 0 and model.same(cur.pollutionScale, (tonumber(rec.p) or 0) / k) and model.same(cur.noiseScale, (tonumber(rec.n) or 0) / k))
-				local plan = toBase and model.plan(rec, cur, model.vehicleFactor(parts, now, rampMs), o.emissions, month) or nil
-				if not toBase then other = other + 1 end
-				if plan then
-					if plan.rec then plan.rec.t = now end
-					if plan.pollution == nil then
-						s.veh[key] = plan.rec
-					elseif sent >= MAX_SENDS then
-						more = true
-					else
-						local ok, err = sendScales(v, mods, plan.pollution, plan.noise)
-						if ok then
-							sent = sent + 1
-							s.veh[key] = plan.rec
-						else
-							failed = failed + 1
-							firstErr = firstErr or err
-						end
-					end
-				end
-			end
-		end
-	end
-	if #s.foreign == 0 then s.foreign = nil end
-	-- the rest (more than a batch) wait for the next look or the next month
-	s.check = slot
-	if found > 0 then s.between = (tonumber(s.between) or 0) + found end
-	ctx.state:set(s)
-	if found > 0 then
-		ctx.log.info(string.format("month %d, look %d of %d between the passes: %d vehicles' scales found changed by someone else (%d of them reset before), %d sent again%s%s%s, e.g. %s",
-			month, slot % CHECKS_A_MONTH, CHECKS_A_MONTH - 1, found, again, sent, more and " (more next look)" or "",
-			other > 0 and (", " .. other .. " not back at their base, left to the month pass") or "",
-			failed > 0 and (", " .. failed .. " failed: " .. tostring(firstErr)) or "", table.concat(ex, "; ")))
-	end
-	ctx.log.over("look between the passes seconds", os.time() - t0, SLOW_PASS_SECONDS, tostring(found) .. " found")
-end
-
--- per worker, only to skip work: the month and the look this worker saw
--- done, and its last look (os.time) while one is still open
-local doneMonth, doneSlot, lastLook = nil, nil, nil
+-- per worker, only to skip work: the month this worker saw done, and its
+-- last look (os.time) while one is still open
+local doneMonth, lastLook = nil, nil
 
 local function update(ctx)
 	local now = engine.gameTime()
 	local yMs = yearMs()
 	if not now or not yMs then return end
 	local month = math.floor(now / (yMs / 12))
-	local slot = math.floor(now / (yMs / 12 / CHECKS_A_MONTH))
-	if doneMonth == month and doneSlot == slot then return end
+	if doneMonth == month then return end
 	local t = os.time()
 	if lastLook == t then return end
 	lastLook = t
 	local s = ctx.state:get()
-	-- nothing set here would be written, and the commands would go again
+	-- nothing set here would be written, and the events would go again
 	if ctx.state:broken() then return end
-	if not (tonumber(s.month) == month and not s.more) then
-		if inBuild(s) then return end
-		-- the month pass looks at every vehicle: its look needs no other
-		s.check = slot
-		pass(ctx, s, now, month, yMs)
-		if not s.more then doneMonth, doneSlot = month, slot end
-		return
-	end
-	doneMonth = month
-	if tonumber(s.check) == slot then
-		doneSlot = slot
+	if tonumber(s.month) == month and not s.more then
+		doneMonth = month
 		return
 	end
 	if inBuild(s) then return end
-	recheck(ctx, s, now, month, slot, yMs)
-	doneSlot = slot
+	pass(ctx, s, now, month, yMs)
+	if not s.more then doneMonth = month end
 end
 
 local function markBuild(ctx, name)
@@ -778,50 +610,44 @@ local function init(_ctx)
 	return {}
 end
 
--- switched off: the scales this feature multiplied in come out again,
--- where they are still the ones it wrote
+-- switched off: this feature's entries come out of vanilla's table, which
+-- then writes the vehicles' scales from the others' entries (or 1)
 local function disable(ctx)
 	local s = ctx.state:get()
-	if ctx.state:broken() then error("game state unreadable: the scales are put back on a later try") end
-	if inBuild(s) then error("a build is in progress: the scales are put back on a later try") end
-	local back, left, failed = 0, 0, 0
+	if ctx.state:broken() then error("game state unreadable: the entries are taken out on a later try") end
+	if inBuild(s) then error("a build is in progress: the entries are taken out on a later try") end
+	local out, failed = 0, 0
 	local firstErr
-	for key, rec in pairs(type(s.veh) == "table" and s.veh or {}) do
+	for key in pairs(type(s.veh) == "table" and s.veh or {}) do
 		local v = tonumber(key)
-		local tv = v and engine.exists(v) and engine.getComp(v, CT().TRANSPORT_VEHICLE) or nil
-		if tv then
-			local mods, cur = scalesOf(tv)
-			local r = model.restore(rec, cur)
-			if r then
-				local ok, err = sendScales(v, mods, r.pollution, r.noise)
-				if ok then back = back + 1 else
-					failed = failed + 1
-					firstErr = firstErr or err
-				end
-			else
-				left = left + 1
+		-- a gone vehicle's entry vanilla drops itself (and an event for it
+		-- would log an error there)
+		if v and engine.exists(v) then
+			local ok, err = sendEntry(v, nil)
+			if ok then out = out + 1 else
+				failed = failed + 1
+				firstErr = firstErr or err
 			end
 		end
 	end
 	ctx.state:set(init(ctx))
-	doneMonth, doneSlot, lastLook = nil, nil, nil
-	ctx.log.info(string.format("switched off: %d vehicles' noise and pollution scales put back, %d left (changed by someone else since)%s",
-		back, left, failed > 0 and (", " .. failed .. " failed: " .. tostring(firstErr)) or ""))
+	doneMonth, lastLook = nil, nil
+	ctx.log.info(string.format("switched off: %d vehicles' noise and pollution entries taken out%s",
+		out, failed > 0 and (", " .. failed .. " failed: " .. tostring(firstErr)) or ""))
 end
 
 F.gameScript = {
 	events = { PRE_BUILD, POST_BUILD, EV_READ },
-	-- veh: { [tostring(vehicle)] = { k, p, n, m, t } } for the vehicles
-	-- this feature scaled (model.plan; t: game ms written, added later, so
-	-- older records have none); month: the last month passed; check: the
-	-- last look (slot) between the passes; between: resets those looks found
-	-- since the month pass (its line); more:
-	-- that month still has commands to send; last: the month's figures for
-	-- the AoM window ({ month, year, total, aged, bill }); measured: passes
-	-- with the measurement lines; inBuild: os.time of a build's pre event
-	-- without its post yet; foreign: ids of last month's vehicles whose
-	-- scales someone else had changed (the month line, at most FOREIGN_KEEP)
-	stateVersion = 1,
+	-- veh: { [tostring(vehicle)] = the value of this feature's entry in
+	-- vanilla's vehicle modifier table (noise and pollution) } for the
+	-- vehicles that have one; month: the last month passed; more: that
+	-- month still has events to send; last: the month's figures for the AoM
+	-- window ({ month, year, total, aged, bill }); month_summary: the month
+	-- line's numbers for the telemetry; measured: passes with the
+	-- measurement lines; inBuild: os.time of a build's pre event without its
+	-- post yet. 2: veh held the scales written ({ k, p, n, m, t }) when this
+	-- feature wrote them itself
+	stateVersion = 2,
 	init = init,
 	update = function(ctx, _dt)
 		update(ctx)

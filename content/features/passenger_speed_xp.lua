@@ -5,6 +5,10 @@
 -- transit arrivals give (x1.0 - x1.5). Ported from the mechanics probe's
 -- P4 (mechanics_probe_1 probe.script.lua, v62-v69), which measured it in
 -- game; numbers and the curve are in passenger_speed_xp/model.lua.
+-- Only arrivals from other towns (base's tier 1 and 2) are rated: trips
+-- within a town stay at x1 and are counted but never sampled
+-- (D-20261126-04, model.rated), so the table's in-town column rates
+-- nothing.
 --
 -- Cost (the arrival event is very frequent): every arrival costs one read
 -- (SIM_PERSON); a LINES arrival adds an entityExists on the origin (base
@@ -51,8 +55,8 @@ local F = {}
 F.id = "passenger_speed_xp"
 F.name = { ja = "速達性で旅客の経験値を増やす", en = "Passenger XP by trip speed" }
 F.description = {
-	ja = "公共交通で町に着いた住民の、家から目的地までの速さ（歩く・待つを含み、乗り換え1回につき5分を加算）を、その時代の期待速度（市内と市外で別。文化圏ごとに10年ごとの表で決まり、市内は町の中の移動に速さが求められないので早めに、市外は高速道路が当たり前になった年代で頭打ちになる。頭打ちになる年代は文化圏で違い、北米・欧州・日本の順）と比べ、直近12か月の比が1を超えた町ほど、その公共交通の到着の経験値を増やします（バニラの1件あたりの経験値に×1.0〜1.5、月1回）。バニラの経験値は町の評価（項目のうち最も低いもの）に応じて0〜1倍（建物のボーナスがあればその分増える）されるので、評価の低い町と到着の少ない町では増分も小さくなります。住民を抜き取って速さを測るので、測れた件数の少ない町は効果が弱まります。",
-	en = "Compares the speed of residents arriving by public transport, from home to destination (walking and waiting included, 5 minutes added per change), with the era's expected speed (separate for trips in and between towns, set by decade in a table per cultural region: in town it levels off early, as trips within a town call for no great speed, and between towns once motorways are commonplace, first in North America, then Europe, then Japan). Towns whose 12-month ratio is above 1 get more experience from those arrivals (vanilla's experience per arrival x1.0-1.5, monthly). Vanilla's experience is scaled 0-1 by the town's rating (its lowest one; more with a building bonus), so towns with a low rating or few arrivals gain little. Speed is measured on sampled residents, so towns with few measured trips get a weaker effect.",
+	ja = "ほかの町から公共交通で着いた住民の、家から目的地までの速さ（歩く・待つを含み、乗り換え1回につき5分を加算）を、その時代の期待速度（文化圏ごとに10年ごとの表で決まり、高速道路が当たり前になった年代で頭打ちになる。頭打ちになる年代は文化圏で違い、北米・欧州・日本の順）と比べ、直近12か月の比が1を超えた町ほど、その到着の経験値を増やします（バニラの1件あたりの経験値に×1.0〜1.5、月1回）。同じ町の中の移動には、上乗せは付きません（停留所の間が短く、速い車両でも時間はほとんど縮まらないため）。バニラの経験値は町の評価（項目のうち最も低いもの）に応じて0〜1倍（建物のボーナスがあればその分増える）されるので、評価の低い町と到着の少ない町では増分も小さくなります。住民を抜き取って速さを測るので、測れた件数の少ない町は効果が弱まります。",
+	en = "Compares the speed of residents arriving by public transport from another town, from home to destination (walking and waiting included, 5 minutes added per change), with the era's expected speed (set by decade in a table per cultural region, levelling off once motorways are commonplace: first in North America, then Europe, then Japan). Towns whose 12-month ratio is above 1 get more experience from those arrivals (vanilla's experience per arrival x1.0-1.5, monthly). Trips within one town earn no trip speed bonus: stops are close together, so a faster vehicle saves hardly any time. Vanilla's experience is scaled 0-1 by the town's rating (its lowest one; more with a building bonus), so towns with a low rating or few arrivals gain little. Speed is measured on sampled residents, so towns with few measured trips get a weaker effect.",
 }
 F.defaultEnabled = true
 
@@ -64,8 +68,8 @@ F.params = {
 		key = "method",
 		name = { ja = "計算方式（開発用）", en = "Method (development)" },
 		tooltip = {
-			ja = "抜き取り: 町ごと・市内／市外ごとに月約10人を読む（初期設定）。全数: 公共交通の到着をすべて LOG_BOOK まで読む（重さの比較用。経験値の式は同じ）。全数は「開発用の試験の機能」がオンのときだけ効きます。",
-			en = "Sample: about 10 residents per town, class and month are read (default). Full: every transit arrival is read to its LOG_BOOK (to compare the cost; same experience formula). Full works only while \"Development test tools\" is on.",
+			ja = "抜き取り: 町ごとに、市外から着いた住民を月約10人読む（初期設定。市内の到着は数えるだけで読みません）。全数: 市外からの公共交通の到着をすべて LOG_BOOK まで読む（重さの比較用。経験値の式は同じ）。全数は「開発用の試験の機能」がオンのときだけ効きます。",
+			en = "Sample: about 10 residents arriving from other towns are read per town and month (default; arrivals within a town are only counted, not read). Full: every transit arrival from another town is read to its LOG_BOOK (to compare the cost; same experience formula). Full works only while \"Development test tools\" is on.",
 		},
 		values = {
 			{ value = "sample", ja = "抜き取り", en = "Sample" },
@@ -541,6 +545,12 @@ local function arrival(ctx, person, now, full)
 	buf.seen[skey] = seen
 	if not full and not model.sampled(seen + buf.offset, buf.steps[skey], buf.taken[skey]) then return end
 	buf.taken[skey] = (buf.taken[skey] or 0) + 1
+	-- in town is counted only (base's experience, prosperity_xp's extra) and
+	-- never measured: its speed earns nothing (D-20261126-04), so its
+	-- LOG_BOOK is not read. Its one-in-N still flushes the buffer (true), as
+	-- a sample did, so a town with arrivals in town only gets its counts
+	-- into the state through the month, not only at its end.
+	if not model.rated(class) then return true end
 	addStat(st, "sampled")
 	local r = measure(st, person, distanceOrigin(sp, from, target), target, now, class)
 	if r then
@@ -629,9 +639,12 @@ local function closeMonth(ctx, s, month)
 			local h = type(s.hist[key]) == "table" and s.hist[key] or {}
 			local smp = cur.samples[key] or {}
 			local counts = cur.counts[key] or { 0, 0, 0 }
-			local mult, mean, n = {}, {}, {}
+			-- in town is not rated (model.rated): x1, no ratio, no samples,
+			-- and no history kept for it
+			local mult, mean, n = { i = 1, o = 1 }, {}, { i = 0, o = 0 }
+			h.i = nil
 			local any = false
-			for _, c in ipairs({ "i", "o" }) do
+			for _, c in ipairs(model.RATED) do
 				local a = smp[c] or { 0, 0 }
 				totalSamples = totalSamples + a[1]
 				h[c] = model.push(h[c], a[1], a[2])
@@ -643,6 +656,7 @@ local function closeMonth(ctx, s, month)
 			-- a town without samples for a year leaves the history
 			s.hist[key] = any and h or nil
 			local lines = { i = counts[1], o = counts[2] + counts[3] }
+			-- both classes: in town's one-in-N paces its flushes (arrival)
 			for _, c in ipairs({ "i", "o" }) do steps[key .. c] = model.step(lines[c]) end
 			local amount = 0
 			local extra = prosperity.extra(pros, key)
@@ -690,7 +704,10 @@ local function closeMonth(ctx, s, month)
 	s.steps = steps
 	s.cur = newCur()
 	s.year = year() or s.year
-	-- the monthly line, only when something was measured
+	-- the monthly line, only when something was measured. Its "in"
+	-- columns (and the breakdown's first multiplier) stay for the arrivals
+	-- in town: always 0 samples, "-" and x1.00 since D-20261126-04, not a
+	-- failed read
 	local st = cur.stats or {}
 	local arrivals = st.arrivals or 0
 	summary.arrivals, summary.transit, summary.sampled, summary.measured = arrivals, st.lines or 0, st.sampled or 0, totalSamples

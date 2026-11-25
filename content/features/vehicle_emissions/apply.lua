@@ -248,6 +248,11 @@ M.EXCLUDE = {
 	-- the rules gave it a 1900 steam locomotive's smoke and noise); not a
 	-- vehicle anyone sees run
 	["mcs_basisset::vehicle/train/fakelok/mcs_fake.mdl"] = "invisible helper locomotive",
+	-- the Deluxe Upgrade Pack DLC's handcar (D-20261125-09): people pump it,
+	-- but its engine is typed HORSE (1 kW, the game's only muscle drive), so
+	-- the rules gave it a horse's dung idle; its own scores 1 / 1 are right.
+	-- A key only: without the DLC no model has it and nothing happens
+	["urbangames_deluxe_upgrade_pack::vehicle/train/handcar/handcar.mdl"] = "hand-pumped handcar (engine typed HORSE)",
 }
 
 -- the table's entry of a model file name (nil when the table has none)

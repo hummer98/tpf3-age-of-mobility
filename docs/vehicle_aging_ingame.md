@@ -3,7 +3,7 @@
 ログ: TF3 のユーザーデータの `…/crash_dump/stdout.txt`（時刻は UTC）。
 `grep 'vehicle_aging' stdout.txt` でこの機能の行が出る。
 
-耐用年数を過ぎた車両は、そこから「最大になるまでの年数」（既定 10 年）かけて、運行費が最大 ×2（毎月の上乗せ請求）、騒音と公害が最大 ×1.5（`makeVehicleSetModifiersCmd`）になる。速さと快適さは変えない。値は仮（MOD 設定で選べる）。
+耐用年数を過ぎた車両は、そこから「最大になるまでの年数」（既定 10 年）かけて、運行費が最大 ×2（毎月の上乗せ請求）、騒音と公害が最大 ×1.5 になる。速さと快適さは変えない。騒音と公害の倍率は、自分で書き込まず、バニラの車両の倍率の表（base の `content/vehicle/vehicle_modifier.script.tl`）に、この機能の名前（`hummer_age_of_mobility.vehicle_aging`）の項目として載せる（イベント `VehicleModifier` / `ChangeModifier`）。バニラはランドマーク・ミッションの項目と足し合わせて書く（1 + Σ(値 − 1)。ランドマークの公害 0.8 とこの機能の 1.25 なら 1.05）。新しいゲームが前提（バニラの表はゲームの開始のときに購読する）。値は仮（MOD 設定で選べる）。
 仕組みの説明は `content/features/vehicle_aging.lua` の先頭、計算は `content/features/vehicle_aging/model.lua`。
 
 ## 0. 準備
@@ -13,9 +13,12 @@
 
 ## 1. 月の集計（毎月1行）
 - 月が変わると1行出る:
-  `vehicle_aging: month <N> (<年>): <V> vehicles, <A> past their lifespan (factor <=0.25: …, <=0.5: …, <=0.75: …, <=1: …) | modifiers: <S> sent, <k> of <r> kept since they were written, <x> changed by someone else | ageing bill <額> = RAIL …, ROAD … (<nominal か price index in it: …>) | x2 running cost, x1.5 emissions over 10 years (<ms> ms a year)`
+  `vehicle_aging: month <N> (<年>): <V> vehicles, <A> past their lifespan (factor <=0.25: …, <=0.5: …, <=0.75: …, <=1: …) | modifier entries: <S> sent (<R> of them taken out), <u> of <e> entries from earlier months at 1 / 1 (sent again)[ (e.g. <id> (entry x…, <輸送手段>), …)][; <輸送手段> <id>: entry x<m>, now p <公害> n <騒音>] | ageing bill <額> = RAIL …, ROAD … (<nominal か price index in it: …>) | x2 running cost, x1.5 emissions over 10 years (<ms> ms a year)`
+- `S sent` は、値が変わった車両にだけ送った項目の数（`taken out` は外した数: 部品を買い替えた車両、代わりのモデルだけの車両）。同じ値は毎月は送らない。
+- `<u> of <e> entries from earlier months at 1 / 1`: 前の月までに項目を送った車両 e 台のうち、倍率が 1 / 1 のままの台数。u > 0 なら、バニラの表に項目が効いていない（新しいゲームでない、イベントが届かない、など）。その車両には項目を送り直す。毎月 u > 0 が続くなら、例の id を報告する。
+- `; <輸送手段> <id>: entry x<m>, now p … n …`: 項目のある車両の1台目の、項目の値と今の倍率。ランドマークの無い町の近くなら now は m と同じ。ランドマークの町の近くなら、足し算の値（例: 公害 0.8 の町で m 1.5 なら p 1.3、n 1.5）。
 - 括弧の中は、price_index がオフなら `nominal`、オンなら `price index in it: getRunningCost holds it, price_index writes it into the models`（運行費は車両の型に物価指数込みで書かれ、この機能の請求にも物価指数が1回だけ入る）。
-- 同じ月に2行出たら不具合（2行目は `the rest of the modifier commands sent` だけが正しい。1回の update で送るのは 200 台まで）。
+- 同じ月に2行出たら不具合（2行目は `the rest of the modifier entries sent` だけが正しい。1回の update で送るのは 200 台まで）。
 - `failed: …`、`vehicles not read: …`、`ageing bill for … not sent` が出たら行をそのまま報告する。
 - `month pass seconds` の行が出たら（1 秒以上かかった）、台数と一緒に報告する。
 
@@ -37,15 +40,12 @@
 3. 速さ（最高速度）の表示が変わっていないこと。
 4. 車両の購入画面・路線の車両一覧で、その車両の公害・騒音の値が上がっていること（vehicle_store_util が modifiers を掛ける）。
 
-## 4. セーブ後も倍率が残るか
-1. 月の集計で `modifiers: <S> sent` が 1 以上の月のあと、セーブしてロードし直す。
-2. 次の月の集計の `<k> of <r> kept since they were written` を見る。k = r なら残っている。
-3. k < r で `<x> changed by someone else` が増えたら、ロード（または整備）で倍率が消えている。その月にこの機能は倍率を付け直す。毎月起きるなら報告する（月の初めまで倍率が無い期間ができる）。
-4. x > 0 の月は次の行が出る: `vehicle_aging: month N: changed by someone else: x (y of them last month too), e.g. <id> (now p … n …, written p … n … x… in month …; state …, line …, n parts, <モデル>[, placeholder model]); …`。now が 1 / 1 なら倍率が消えた（リセット）、別の値ならほかの何かが書いた。y が x に近ければ毎月同じ車両で、コマンドが効いていない。placeholder model（見つからないモデル）の車両ばかりかどうか、車両の id を車両の窓で確かめて報告する。
-5. 月の間にも倍率を見直す（2026-11-16 から、月に5回・約5日ごと）。2046-11〜2047-03 の確認では船だけが毎月 4〜10 隻、月の途中で 1 / 1 に戻っていた（原因は C++ 側で不明）。戻った船を見つけたときだけ次の行が出る: `vehicle_aging: month N, look L of 5 between the passes: x vehicles' scales found changed by someone else (r of them reset before), y sent again[, z not back at their base, left to the month pass], e.g. <id> (<モデル>, <輸送手段>[, reset before]; now p … n …, written p … n … d days ago; line …, state …, load state …, stop …, days at terminal …, depot …, days in depot …, maintenance station …, doors open …, stopped …, sell on arrival …, last departure d days ago (<生の値>), maintenance …)`。付け直すのは 1 / 1（または付ける前の値）に戻った車両だけ。それ以外の値は月の集計に任せる（倍率が積み上がらないように）。
-   - r（前にも戻った台数）が大きければ毎月同じ船、小さければ毎月ちがう船。`last departure` の生の値がゲーム内の ms でなければ日数はでたらめになるので、生の値も見る。
-   - 見ること: 船だけか。`load state`（0 None / 1 Arrived / 2 Unloading / 3 Loading / 4 WaitForScheduledDeparture / 5 Departing の見込み）と `last departure … days ago`、`days at terminal` が揃って同じ値（港に着いた直後、出た直後など）なら、その瞬間に戻されている。`depot` が入っていれば車庫・整備。
-   - 次の月の集計の `<x> changed by someone else` の後ろに `(and n found and put back between last month's passes)` が付く。月の途中で直したぶんの数。月初めの x は、月の最後の見直しのあとに戻った数なので、前より小さくなるはず。
+## 4. ランドマークで倍率が消えないか、セーブ後も残るか
+以前は、この機能が倍率を自分で書いていたので、バニラがランドマークの効果を書き直すたび（車両のいちばん近い町が変わるたび。灯台の町を出入りする船など）に消えていた（2046-11〜2047-03 の確認で、毎月 4〜10 隻の船が 1 / 1 に戻っていた）。今はバニラの表の項目なので、書き直しのたびに一緒に入る。
+1. 耐用年数を過ぎた船と、ランドマーク（base の定義: 灯台は船の速さ ×1.2、自由の女神は船の公害 0.8）のある町を通る航路を用意する。
+2. 何か月か進め、月の集計の `<u> of <e> entries from earlier months at 1 / 1` が 0 のままであること。
+3. 船の窓の「公害 +x%」「騒音 +x%」が、町を出入りしても消えないこと。自由の女神の町の近くでは公害の値が下がり（足し算）、離れると戻ること。
+4. セーブしてロードし直し、次の月の集計でも u が 0 のこと。
 
 ## 5. 維持費の請求
 1. 財務の窓の「車両の運行費」（MAINTENANCE / VEHICLE、輸送手段ごと）に、月の集計の `ageing bill` の額が入る。
@@ -55,12 +55,12 @@
 
 ## 6. オフにしたとき
 1. 設定で「車両の経年劣化」をオフにしてロードする。
-2. `vehicle_aging: switched off: <n> vehicles' noise and pollution scales put back, <m> left (changed by someone else since)` が1回出る。
-3. 古い車両の窓から「公害 +x%」が消える（ほかの MOD が付けた倍率があれば、それは残る）。この機能の行も出ない。
+2. `vehicle_aging: switched off: <n> vehicles' noise and pollution entries taken out` が1回出る。
+3. 古い車両の窓から「公害 +x%」が消える（ランドマークの効果は残る）。この機能の行も出ない。
 4. 月の集計と請求は出なくなる。
 
 ## 7. 買い替え・更新
-- 古い車両を置き換える（買い替え・更新）と、次の月の集計でその車両は倍率が付かない状態に戻る。同じ車両のまま部品の購入時刻が新しくなったときは、付けた分を外すコマンドが送られる（f = 0）。新しい車両になったときは、古い車両の記録が消える。どちらになるか（`modifiers: <S> sent` が増えるか）を確かめる。
+- 古い車両を置き換える（買い替え・更新）と、次の月の集計でその車両は倍率が付かない状態に戻る。同じ車両のまま部品の購入時刻が新しくなったときは、項目を外すイベントが送られる（`(1 of them taken out)`）。新しい車両になったとき・売ったときは、古い車両の項目をバニラが消し、この機能の記録も消える。
 
 ## 8. 車両の耐用年数（vehicle_lifespans）
 - ゲームを再起動してからロードする（読み込み時の変更）。ログに `vehicle_lifespans: RAIL lifespan 20.0 -> 35.0 years (first: ::/vehicle/...)` のような行が輸送手段ごとに1行ずつ出る（読み込みの Lua 状態の数だけ繰り返すことがある）。

@@ -267,8 +267,10 @@ end)
 -- with passenger_speed_xp: one send, the extras added
 ------------------------------------------------------------------------
 
--- passenger_speed_xp's arrivals of town 1 (four in town, slow: speed x1
--- unless fast) and prosperity_xp's saved slice
+-- passenger_speed_xp's arrivals of town 1 (four, slow unless fast) and
+-- prosperity_xp's saved slice. fast = "out": fast and from town 2, a
+-- neighbour (tier 1), the class speed rates; otherwise in town (tier 0),
+-- which speed never rates (D-20261126-04), fast or not.
 local function arrivalsWorld(prosMult, fast)
 	local w = world()
 	w.year = 1965
@@ -279,6 +281,10 @@ local function arrivalsWorld(prosMult, fast)
 	end
 	building(101, 1, 0)
 	building(102, 1, 2000)
+	-- 4800 m from 102: ratio far above 2 in 200 s (1965 Europe 10.4 km/h)
+	w.neighbours(1, 2)
+	building(201, 2, 6800)
+	local origin = fast == "out" and 201 or 101
 	w.state.data = { f = { prosperity_xp = { month = 10, towns = { ["1"] = { level = 12, have = 4, need = 4, mult = prosMult, hist = {}, missing = {} } } } },
 		v = { prosperity_xp = 1 } }
 	local list = {}
@@ -286,7 +292,7 @@ local function arrivalsWorld(prosMult, fast)
 		local p = 5000 + i
 		local now, secs = w.gameTime, fast and 200 or 5000
 		local dep = now - secs * 1000
-		w.add(p, "SIM_PERSON", { targetOrAtEntity = 102, lastMoveMode = 2, destinations = T.mock.userdata({ 101, 102, -1 }), lastNonResType = 0 })
+		w.add(p, "SIM_PERSON", { targetOrAtEntity = 102, lastMoveMode = 2, destinations = T.mock.userdata({ origin, 102, -1 }), lastNonResType = 0 })
 		w.add(p, "LOG_BOOK", { name2log = {
 			happiness_residential = { times = T.mock.userdata({ dep - 5000000, dep }), values = T.mock.userdata({ 50, 50 }) },
 			happiness_walk = { times = T.mock.userdata({ dep + 60000, now }), values = T.mock.userdata({ 50, 50 }) } },
@@ -329,18 +335,28 @@ T.test("with speed: slow trips, prosperity x1.5 -> 4 arrivals x 5 x 0.5", functi
 	T.eq(w.logsWith("+ prosperity 0.50"), 2, "monthly line and breakdown")
 end)
 
-T.test("with speed (index order: passenger_speed_xp closes the month before prosperity_xp reads): fast trips x1.5 and prosperity x1.5 add up to x2.0 (20), not x2.25 (25)", function()
-	local w = arrivalsWorld(1.5, true)
+T.test("with speed (index order: passenger_speed_xp closes the month before prosperity_xp reads): fast trips x1.5 and prosperity x1.5 add up to x2.0 (40), not x2.25 (50)", function()
+	-- 4 arrivals from the neighbour (tier 1): 4 x 5 x 2 = 40 base
+	local w = arrivalsWorld(1.5, "out")
 	runSpeedMonth(w)
-	T.eq(sentTo(w, 1), 20)
+	T.eq(sentTo(w, 1), 40)
 end)
 
-T.test("with speed: prosperity_xp off adds nothing (speed alone: 10)", function()
-	local w = arrivalsWorld(1.5, true)
+T.test("with speed: prosperity_xp off adds nothing (speed alone: 20)", function()
+	local w = arrivalsWorld(1.5, "out")
 	w.modParams = { prosperity_xp = 1 }
 	runSpeedMonth(w)
-	T.eq(sentTo(w, 1), 10)
+	T.eq(sentTo(w, 1), 20)
 	T.eq(w.logsWith("+ prosperity 0"), 0)
+end)
+
+-- D-20261126-04: speed no longer rates trips within a town, prosperity
+-- still applies to them as before
+T.test("with speed: fast trips in town get prosperity's extra only (speed x1): 4 x 5 x 0.5", function()
+	local w = arrivalsWorld(1.5, true)
+	runSpeedMonth(w)
+	T.eq(sentTo(w, 1), 10)
+	T.eq(w.logsWith("x1.00/x1.00 + prosperity 0.50"), 1, "breakdown: speed x1 in town")
 end)
 
 T.test("with speed: a town below Lv12 has no entry, so speed alone", function()
@@ -850,9 +866,9 @@ T.test("speed off, prosperity on: tiers (2^tier), factor, carry, a stopped town,
 end)
 
 T.test("both on: no double count (prosperity keeps no counts), the extras add up in one send", function()
-	local w = arrivalsWorld(1.5, true)
+	local w = arrivalsWorld(1.5, "out")
 	runSpeedMonth(w)
-	T.eq(sentTo(w, 1), 20, "x1.5 + x1.5 = x2.0")
+	T.eq(sentTo(w, 1), 40, "x1.5 + x1.5 = x2.0")
 	local n = 0
 	for _, c in ipairs(w.sent) do if c.name == "_debugAddExperience" then n = n + 1 end end
 	T.eq(n, 1)
@@ -862,10 +878,10 @@ T.test("both on: no double count (prosperity keeps no counts), the extras add up
 end)
 
 T.test("prosperity off: passenger_speed_xp as before, prosperity counts nothing", function()
-	local w = arrivalsWorld(1.5, true)
+	local w = arrivalsWorld(1.5, "out")
 	w.modParams = { prosperity_xp = 1 }
 	runSpeedMonth(w)
-	T.eq(sentTo(w, 1), 10)
+	T.eq(sentTo(w, 1), 20)
 	local ps = slice(w)
 	T.eq(ps and next(ps.cur or {}), nil)
 	-- and prosperity_xp alone but off: no reads of arrivals at all
@@ -952,11 +968,11 @@ T.test("review 2: after another save's token, the same month's later arrivals st
 end)
 
 T.test("review 2: counts of a month with passenger_speed_xp off are dropped when it is on at the close: one send", function()
-	local w = arrivalsWorld(1.5, true)
+	local w = arrivalsWorld(1.5, "out")
 	local s = w.state.data.f.prosperity_xp
 	s.token, s.cur = "t", { ["1"] = { 40, 0, 0 } }
 	runSpeedMonth(w)
-	T.eq(sentTo(w, 1), 20, "passenger_speed_xp's x2.0 only")
+	T.eq(sentTo(w, 1), 40, "passenger_speed_xp's x2.0 only")
 	local n = 0
 	for _, c in ipairs(w.sent) do if c.name == "_debugAddExperience" then n = n + 1 end end
 	T.eq(n, 1)

@@ -632,22 +632,24 @@ function live.speed(input, ui, blocks)
 	if not model or input.isOn("passenger_speed_xp") ~= true then return end
 	if input.year and type(model.expectedFor) == "function" then
 		local e = model.expectedFor(input.year, speedRegion(input))
-		blocks[#blocks + 1] = { kind = "p", text = M.fill(ui("expected_now"), tableKmh(e.townKmh), tableKmh(e.intercityKmh)) }
+		-- between towns only (D-20261126-04): the model still gives the
+		-- in-town value, which no longer rates anything
+		blocks[#blocks + 1] = { kind = "p", text = M.fill(ui("expected_now"), tableKmh(e.intercityKmh)) }
 	end
 	local hist = type(input.psx) == "table" and type(input.psx.hist) == "table" and input.psx.hist or {}
 	local rows = {}
+	-- arrivals from other towns only (h.o): trips within a town are not
+	-- rated (D-20261126-04), so a town without them has no row
 	for key, h in pairs(hist) do
 		if type(h) == "table" then
-			local mi, ni = model.mean(h.i)
 			local mo, no = model.mean(h.o)
-			if mi or mo then
-				local xi, xo = model.multiplier(mi, ni), model.multiplier(mo, no)
+			if mo then
+				local xo = model.multiplier(mo, no)
 				rows[#rows + 1] = {
 					town = townName(input, key),
-					rin = mi and string.format("%.2f", mi) or nil,
-					rout = mo and string.format("%.2f", mo) or nil,
-					mult = string.format("x%.2f / x%.2f", xi, xo),
-					sort = math.max(xi, xo),
+					rout = string.format("%.2f", mo),
+					mult = string.format("x%.2f", xo),
+					sort = xo,
 				}
 			end
 		end
@@ -656,8 +658,8 @@ function live.speed(input, ui, blocks)
 		if a.sort ~= b.sort then return a.sort > b.sort end
 		return tostring(a.town) < tostring(b.town)
 	end)
-	blocks[#blocks + 1] = tableBlock({ { "town", ui("col_town"), false, 2 }, { "rin", ui("col_ratio_in"), true },
-		{ "rout", ui("col_ratio_out"), true }, { "mult", ui("col_mult"), false, 2 } }, rows, ui)
+	blocks[#blocks + 1] = tableBlock({ { "town", ui("col_town"), false, 2 },
+		{ "rout", ui("col_ratio_out"), true }, { "mult", ui("col_mult"), true } }, rows, ui)
 end
 
 function live.pollution(input, ui, blocks)
@@ -841,8 +843,9 @@ function M.plateauIndex(values)
 end
 
 -- The speed chart's data (decision 2026-11-16: the table was hard to
--- read; then: lines, not bars): per class (between towns, in town) a step
--- line per region of model.expectedTable, the save's region marked current
+-- read; then: lines, not bars): one chart, between towns (in town went
+-- with D-20261126-04: trips within a town are not rated), a step line
+-- per region of model.expectedTable, the save's region marked current
 -- (drawn thick by ui.lua), the decade of this year marked, the value of
 -- the current region in this decade, and where its line levels off. All
 -- three regions on one chart: they differ only in when they rise, which a
@@ -856,14 +859,13 @@ local function speedChart(model, input, ui, r, decades, now)
 		-- table: left out rather than drawn twice
 		local key = keys[name] or name
 		if ok and type(list) == "table" and #list == #decades and type(list[1]) == "table" and list[1].region == key then
-			local town, inter = {}, {}
+			local inter = {}
 			for i, e in ipairs(list) do
-				town[i] = type(e) == "table" and tonumber(e.townKmh) or nil
 				inter[i] = type(e) == "table" and tonumber(e.intercityKmh) or nil
-				if town[i] == nil or inter[i] == nil or tonumber(e.decade) ~= decades[i] then town = nil break end
+				if inter[i] == nil or tonumber(e.decade) ~= decades[i] then inter = nil break end
 			end
-			if town then
-				series[#series + 1] = { region = name, label = regionLabel(input, name), current = name == r, town = town, intercity = inter }
+			if inter then
+				series[#series + 1] = { region = name, label = regionLabel(input, name), current = name == r, intercity = inter }
 			end
 		end
 	end
@@ -873,7 +875,7 @@ local function speedChart(model, input, ui, r, decades, now)
 		if d == now then nowIndex = i end
 	end
 	local charts = {}
-	for _, class in ipairs({ { "intercity", "chart_intercity" }, { "town", "chart_town" } }) do
+	for _, class in ipairs({ { "intercity", "chart_intercity" } }) do
 		local field = class[1]
 		local max = 0
 		local lines = {}
@@ -933,11 +935,10 @@ function rules.expected(input, ui, blocks)
 		local d = type(e) == "table" and tonumber(e.decade) or nil
 		if d then
 			decades[#decades + 1] = d
-			rows[#rows + 1] = { (d == now and "▶ " or "　") .. M.fill(ui("year_row"), d),
-				M.fill(ui("kmh"), tableKmh(e.townKmh)), M.fill(ui("kmh"), tableKmh(e.intercityKmh)) }
+			rows[#rows + 1] = { (d == now and "▶ " or "　") .. M.fill(ui("year_row"), d), M.fill(ui("kmh"), tableKmh(e.intercityKmh)) }
 		end
 	end
-	local header = { ui("col_year"), ui("col_expected_in"), ui("col_expected_out") }
+	local header = { ui("col_year"), ui("col_expected_out") }
 	-- no region module: the model's own region, a table key ("northAmerica")
 	-- turned back into era_and_region's name for the label
 	if r == nil then
@@ -948,6 +949,9 @@ function rules.expected(input, ui, blocks)
 		end
 	end
 	blocks[#blocks + 1] = { kind = "sub", text = M.fill(ui("expected_heading"), regionLabel(input, r)) }
+	-- where the in-town column was (D-20261126-04): grey, a state the
+	-- player cannot change; once on the tab, so not in live.speed
+	blocks[#blocks + 1] = { kind = "note", grey = true, text = M.text(ui("expected_town_off")) }
 	local cok, chart = pcall(speedChart, model, input, ui, r, decades, now)
 	local folded = cok and chart ~= nil
 	if folded then blocks[#blocks + 1] = chart end

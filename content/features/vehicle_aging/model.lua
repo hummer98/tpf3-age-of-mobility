@@ -91,62 +91,43 @@ local function same(a, b)
 end
 M.same = same
 
--- What one vehicle's noise and pollution scales become.
---   rec   what this feature last wrote ({ k, p, n, m }: the multiplier it
---         put on both noise and pollution, the scales written, the month
---         written) or nil. Kept small: one per aged vehicle in the save.
---   cur   the vehicle's modifiers now ({ pollutionScale, noiseScale })
---   f     the vehicle's factor now (quantized)
---   maxEm the emission maximum (the setting)
---   month the month of this pass
--- Returns nil when nothing is to be sent (the record stays as it is), else
--- { pollution, noise, rec = the new record (nil: forget the vehicle),
--- foreign = true when the scales were not those written last }.
---
--- Other mods' scales: the vehicle's scale divided by what this feature
--- multiplied in is the "base" anyone else set (1 in vanilla); the new
--- scale is that base x the new multiplier. When the scale is not the one
--- written last, someone else wrote it after this feature (or the engine
--- reset it), so it is taken as the base as it is: a mod that sets its own
--- value does not know about ours.
-function M.plan(rec, cur, f, maxEm, month)
-	local cp = num(cur and cur.pollutionScale) or 1
-	local cn = num(cur and cur.noiseScale) or 1
-	rec = type(rec) == "table" and rec or nil
-	local baseP, baseN, foreign = cp, cn, false
-	if rec then
-		local k = num(rec.k) or 1
-		if same(cp, num(rec.p)) and same(cn, num(rec.n)) and k > 0 then
-			baseP, baseN = cp / k, cn / k
-		else
-			foreign = true
-		end
-	end
-	local m = M.scale(f, maxEm)
-	if f <= 0 then
-		-- nothing to add: put back what we added, forget the vehicle
-		if not rec then return nil end
-		if foreign then return { rec = nil, foreign = true } end
-		return { pollution = round(baseP), noise = round(baseN), rec = nil }
-	end
-	local p, n = round(baseP * m), round(baseN * m)
-	if rec and not foreign and same(num(rec.k), m) then return nil end
-	local out = { rec = { k = round(m), p = p, n = n, m = month }, foreign = foreign or nil }
-	if not (same(p, cp) and same(n, cn)) then out.pollution, out.noise = p, n end
-	return out
+-- The entry this feature keeps in vanilla's vehicle modifier table
+-- (base content/vehicle/vehicle_modifier.script.tl). That script holds, per
+-- vehicle, one { Modification = value } table per sender id and, whenever
+-- one changes, writes the vehicle's four scales from all of them as
+-- 1 + sum(value - 1) (makeVehicleSetModifiersCmd); a scale written by
+-- anyone else is not read and goes at its next write (landmarks.script
+-- writes when a vehicle's closest town changes, missions too). So this
+-- feature sends its value as such an entry (the event "VehicleModifier" /
+-- "ChangeModifier", as landmarks.script and the missions'
+-- tasks/vehicle_util/vehicle_modifier.tl do) and never writes the scales
+-- itself. An empty modifications table takes the entry out (the script
+-- then writes the others' sum, or Modifiers.new() when none is left).
+M.MODIFIER_ID = "hummer_age_of_mobility.vehicle_aging"
+
+-- The value of the entry (noise and pollution alike) at factor f for a
+-- maximum of maxEm, rounded to 4 decimals; nil when there is nothing to
+-- add (f 0, or a scale of 1): no entry then.
+function M.target(f, maxEm)
+	f = num(f) or 0
+	if f <= 0 then return nil end
+	local m = round(M.scale(f, maxEm))
+	if m <= 1 + M.EPS then return nil end
+	return m
 end
 
--- What to send when the feature is switched off: the scales without what
--- this feature multiplied in, or nil when the vehicle's scales are no
--- longer the ones written (someone else's since, or reset: ours are gone).
-function M.restore(rec, cur)
-	if type(rec) ~= "table" then return nil end
-	local cp = num(cur and cur.pollutionScale)
-	local cn = num(cur and cur.noiseScale)
-	if not (same(cp, num(rec.p)) and same(cn, num(rec.n))) then return nil end
-	local k = num(rec.k) or 1
-	if k <= 0 then return nil end
-	return { pollution = round(cp / k), noise = round(cn / k) }
+-- The event's parameter (VehicleModifierChanger of base's
+-- tealdef/vehicle/vehicle_modifier.d.tl): { entity, id, modifications }.
+-- Noise and Pollution only: speed and comfort are not this feature's, and
+-- a modification left out counts as 1 in vanilla's sum. m nil: empty, the
+-- entry is taken out.
+function M.changer(entity, m)
+	m = num(m)
+	return {
+		entity = entity,
+		id = M.MODIFIER_ID,
+		modifications = m and { Noise = m, Pollution = m } or {},
+	}
 end
 
 -- The month's surcharge of one vehicle (positive money): its running cost

@@ -507,7 +507,8 @@ T.test("notice script: title and text by language, fallback marked", function()
 	local early = s({ kind = "era", region = "europe", decade = 1850 }, "en")
 	local bg = texts.decades.europe[1900].background.en
 	T.eq(early.description:sub(1, #bg), bg, "before 1900: the 1900s text")
-	T.truthy(early.description:find("Expected speed in town 1.4km/h", 1, true), "and the starting values")
+	T.truthy(early.description:find("Expected speed between towns 2.4km/h", 1, true), "and the starting values")
+	T.eq(early.description:find("Expected speed in town", 1, true), nil, "not in town (D-20261126-04)")
 end)
 
 T.test("notice script: language from the profile, useDataState never raises", function()
@@ -1224,11 +1225,21 @@ end
 
 T.test("expected lines: only in decades whose value differs from the decade before, per class", function()
 	T.eq(switchDecades("europe", "intercity"), "1900,1910,1920,1930,1940,1950,1960,1970,1980")
-	T.eq(switchDecades("europe", "town"), "1900,1910,1920,1930,1940,1950,1960")
+	-- in town is not stated any more (D-20261126-04: not rated)
+	T.eq(switchDecades("europe", "town"), "")
 	T.eq(switchDecades("north_america", "intercity"), "1900,1910,1920,1930,1940,1950,1960,1970")
-	T.eq(switchDecades("north_america", "town"), "1900,1910,1920,1930,1940,1950")
+	T.eq(switchDecades("north_america", "town"), "")
 	T.eq(switchDecades("japan", "intercity"), "1900,1910,1920,1930,1940,1950,1960,1970,1980,1990")
-	T.eq(switchDecades("japan", "town"), "1900,1910,1920,1930,1940,1950,1960,1970")
+	T.eq(switchDecades("japan", "town"), "")
+	for _, r in ipairs(region.REGIONS) do
+		for d = texts.FIRST_DECADE, texts.LAST_DECADE, 10 do
+			for _, lang in ipairs({ "ja", "en" }) do
+				local sys = systemsOf(r, d, lang)
+				T.eq(sys:find("市内の期待速度", 1, true), nil, r .. " " .. d)
+				T.eq(sys:find("Expected speed in town", 1, true), nil, r .. " " .. d)
+			end
+		end
+	end
 	-- what the window shows: Europe 1970 between towns only, nothing from 1990
 	T.truthy(systemsOf("europe", 1970, "ja"):find("市外の期待速度 10.4 → 12.8km/h", 1, true))
 	T.eq(systemsOf("europe", 1970, "ja"):find("市内の期待速度", 1, true), nil)
@@ -1237,7 +1248,8 @@ T.test("expected lines: only in decades whose value differs from the decade befo
 	end
 	-- the first decade has no decade before: its starting values, no arrow
 	local first = systemsOf("europe", 1900, "ja")
-	T.truthy(first:find("市内の期待速度 1.4km/h", 1, true) and first:find("市外の期待速度 2.4km/h", 1, true), first)
+	T.truthy(first:find("市外の期待速度 2.4km/h", 1, true), first)
+	T.eq(first:find("市内の期待速度", 1, true), nil, first)
 	T.eq(first:find("→", 1, true), nil)
 	T.truthy(first:find("上乗せされます", 1, true), "the start explains the bonus")
 	-- a later switch adds no "the bonus is lost" line: the bonus moves with
@@ -1260,16 +1272,54 @@ T.test("expected lines: only in decades whose value differs from the decade befo
 	T.eq(systemsOf("europe", 1910, "ja"):find("上乗せ", 1, true), nil)
 end)
 
+T.test("expected lines: between towns only, no trace of in town in any region, decade or language (D-20261126-04)", function()
+	-- the texts hold no in-town pieces any more
+	T.eq(texts.expected.label.town, nil)
+	T.eq(texts.expected.cap.town, nil)
+	for r, byDecade in pairs(texts.expected.reasons) do
+		for d, byClass in pairs(byDecade) do
+			for class in pairs(byClass) do T.eq(class, "intercity", r .. " " .. d) end
+		end
+	end
+	for k in pairs(texts.runtimeStrings()) do
+		T.eq(k:find("_town", 1, true), nil, "run-time key " .. k)
+	end
+	for _, r in ipairs(region.REGIONS) do
+		for d = texts.FIRST_DECADE, texts.LAST_DECADE, 10 do
+			local ja, en = systemsOf(r, d, "ja"), systemsOf(r, d, "en")
+			local where = r .. " " .. d
+			for _, w in ipairs({ "市内", "町の中" }) do T.eq(ja:find(w, 1, true), nil, where .. " ja: " .. w) end
+			for _, w in ipairs({ "in town", "within a town", "within one town" }) do T.eq(en:lower():find(w, 1, true), nil, where .. " en: " .. w) end
+		end
+	end
+end)
+
+T.test("expected lines: the 1900s start line names arrivals from other towns (ja/en)", function()
+	T.eq(texts.expected.start.ja, "市外からの公共交通の到着に、経験値が上乗せされます。公共交通が期待速度より速い町ほど多く。")
+	T.eq(texts.expected.start.en, "Towns reached by public transport from other towns faster than the expected speed get extra experience from those arrivals.")
+	for _, r in ipairs(region.REGIONS) do
+		T.truthy(systemsOf(r, texts.FIRST_DECADE, "ja"):find("市外からの公共交通の到着に、経験値が上乗せされます。", 1, true), r .. " ja")
+		T.truthy(systemsOf(r, texts.FIRST_DECADE, "en"):find("from other towns faster than the expected speed", 1, true), r .. " en")
+	end
+	-- each ja sentence fits the popup's width (about 30 full-width characters)
+	for sentence in texts.expected.start.ja:gmatch("[^。]+。") do
+		local n = 0
+		for _ in sentence:gmatch("[%z\1-\127\194-\244][\128-\191]*") do n = n + 1 end
+		T.truthy(n <= 30, sentence .. ": " .. n)
+	end
+end)
+
 T.test("expected lines: the cap is told once, in a different decade per region", function()
 	T.eq(capDecades("north_america", "intercity"), "1970")
 	T.eq(capDecades("europe", "intercity"), "1980")
 	T.eq(capDecades("japan", "intercity"), "1990")
-	T.eq(capDecades("north_america", "town"), "1950")
-	T.eq(capDecades("europe", "town"), "1960")
-	T.eq(capDecades("japan", "town"), "1970")
+	T.eq(capDecades("north_america", "town"), "")
+	T.eq(capDecades("europe", "town"), "")
+	T.eq(capDecades("japan", "town"), "")
 	for _, r in ipairs(region.REGIONS) do
 		for _, lang in ipairs({ "ja", "en" }) do
-			for class, cap in pairs(texts.expected.cap) do
+			for _, class in ipairs(texts.EXPECTED_CLASSES) do
+				local cap = texts.expected.cap[class]
 				local n = 0
 				for d = texts.FIRST_DECADE, texts.LAST_DECADE, 10 do
 					local said = lang == "ja" and texts.sentences(cap[lang]) or cap[lang]
@@ -1293,10 +1343,10 @@ T.test("expected lines: the motorway decade says long trips assume the motorway 
 		-- not the decade before
 		T.eq(systemsOf(r, d - 10, "ja"):find("失望", 1, true), nil, r .. " " .. (d - 10))
 	end
-	-- the town cap has its own reason: nobody needs fast travel within a
-	-- town (the decided reason), not the streets' limits
-	T.truthy(systemsOf("japan", 1970, "ja"):find("市内の期待速度 3.8 → 4.2km/h：.*町の中を速く移動するニーズはありません"))
-	T.truthy(systemsOf("japan", 1970, "en"):find("no call for fast travel within a town", 1, true))
+	-- the town cap (its own reason: nobody needs fast travel within a
+	-- town) is not said any more: in town is not stated (D-20261126-04)
+	T.eq(systemsOf("japan", 1970, "ja"):find("町の中を速く移動するニーズはありません", 1, true), nil)
+	T.eq(systemsOf("japan", 1970, "en"):find("no call for fast travel within a town", 1, true), nil)
 	for _, r in ipairs(region.REGIONS) do
 		for d = texts.FIRST_DECADE, texts.LAST_DECADE, 10 do
 			T.eq(systemsOf(r, d, "ja"):find("町道で頭打ち", 1, true), nil, r .. " " .. d)
@@ -1321,7 +1371,7 @@ T.test("expected lines: the numbers are the table's, and follow a changed table"
 		local rows = {}
 		for d = 1900, 2050, 10 do rows[d] = { town = 2.0, intercity = d < 1930 and 3.0 or 9.5 } end
 		psxModel.TABLE = { europe = rows }
-		T.eq(switchDecades("europe", "town"), "1900")
+		T.eq(switchDecades("europe", "town"), "")
 		T.eq(switchDecades("europe", "intercity"), "1900,1930")
 		T.eq(capDecades("europe", "intercity"), "1930")
 		T.truthy(systemsOf("europe", 1930, "ja"):find("市外の期待速度 3.0 → 9.5km/h", 1, true), systemsOf("europe", 1930, "ja"))
@@ -1336,28 +1386,28 @@ T.test("expected lines: by the region asked for, also in a borrowed text; the wr
 	-- Japan's own 1910s, then the same decade borrowed from Europe
 	local own, ownFrom = texts.decadeText("japan", 1910)
 	T.eq(ownFrom, "japan")
-	T.truthy(table.concat(own.impacts.systems.ja, "\n"):find("市内の期待速度 1.4 → 1.5km/h", 1, true))
+	T.truthy(table.concat(own.impacts.systems.ja, "\n"):find("市外の期待速度 2.4 → 2.6km/h", 1, true))
 	T.eq(#texts.decades.japan[1910].impacts.systems.ja, 0, "Japan's entry stays unchanged too")
 	local t, from
 	withoutDecade("japan", 1910, function() t, from = texts.decadeText("japan", 1910) end)
 	T.eq(from, "europe")
 	local ja = table.concat(t.impacts.systems.ja, "\n")
-	T.truthy(ja:find("市内の期待速度 1.4 → 1.5km/h", 1, true), ja)
+	T.truthy(ja:find("市外の期待速度 2.4 → 2.6km/h", 1, true), ja)
 	T.truthy(ja:find("車はまだほとんど見かけない", 1, true), "Japan's reason")
-	T.truthy(systemsOf("north_america", 1910, "ja"):find("1.4 → 1.8km/h", 1, true))
+	T.truthy(systemsOf("north_america", 1910, "ja"):find("2.4 → 3.1km/h", 1, true))
 	T.eq(#texts.decades.europe[1910].impacts.systems.ja, 0, "the copy, not the entry, got the lines")
 	T.eq(t.background, texts.decades.europe[1910].background, "the rest is the entry's")
 	-- unknown or no region: Europe's numbers; no decade: nothing
-	T.truthy(systemsOf("mars", 1910, "ja"):find("1.4 → 1.7km/h", 1, true))
+	T.truthy(systemsOf("mars", 1910, "ja"):find("2.4 → 2.9km/h", 1, true))
 	T.eq(#texts.expectedLines(nil, nil).ja, 0)
 	T.eq(#texts.expectedChanges("europe", "x"), 0)
-	T.truthy(texts.expectedLines(nil, 1910).ja[1]:find("1.4 → 1.7km/h", 1, true))
+	T.truthy(texts.expectedLines(nil, 1910).ja[1]:find("2.4 → 2.9km/h", 1, true))
 	-- a decade past the table reads the last one (no switch)
 	T.eq(#texts.expectedLines("japan", 2090).ja, 0)
 	-- the passenger_speed_xp region in use does not leak in
 	local before = psxModel.region
 	psxModel.useRegion("japan")
-	T.truthy(texts.expectedLines("europe", 1910).ja[1]:find("1.4 → 1.7km/h", 1, true))
+	T.truthy(texts.expectedLines("europe", 1910).ja[1]:find("2.4 → 2.9km/h", 1, true))
 	psxModel.region = before
 	-- the lines are made at run time: no systems text in F.strings / strings.json
 	for k in pairs(f.strings) do T.eq(k:find("_systems$"), nil, k) end

@@ -3274,22 +3274,17 @@ M.clampDecade = clampDecade
 -- region (D-20261116-29), so the lines are made from passenger_speed_xp's
 -- table for the region asked for: a corrected table corrects the numbers
 -- here too. A class gets a line only in a decade where its value differs
--- from the decade before (the first decade: the starting value).
+-- from the decade before (the first decade: the starting value). Only the
+-- expected speed between towns is stated: passenger_speed_xp rates nothing
+-- within a town (D-20261126-04), so there are no in-town texts.
 M.expected = {
 	label = {
-		town = { ja = "市内の期待速度", en = "Expected speed in town" },
 		intercity = { ja = "市外の期待速度", en = "Expected speed between towns" },
 	},
-	-- the decade from which the value no longer changes, said once. Between
-	-- towns the table stops when motorways are commonplace (D-20261116-33);
-	-- the reason: on a long trip public transport now disappoints.
-	-- In town the reason is that nobody needs fast travel within a
-	-- built-up area (not the streets' limits).
+	-- the decade from which the value no longer changes, said once: the
+	-- table stops when motorways are commonplace (D-20261116-33); the
+	-- reason: on a long trip public transport now disappoints.
 	cap = {
-		town = {
-			ja = "町の中を速く移動するニーズはありません。市内の期待速度はこれ以上上がりません。",
-			en = "There is no call for fast travel within a town: the expected speed in town rises no further.",
-		},
 		intercity = {
 			ja = "高速道路が当たり前に。長距離の移動は高速道路が前提に。公共交通に失望しやすい時代。市外の期待速度はこれ以上上がりません。",
 			en = "Motorways are now commonplace, so long trips assume the motorway and travellers are easily disappointed by public transport. The expected speed between towns rises no further.",
@@ -3304,12 +3299,12 @@ M.expected = {
 	-- full-width characters, so each moves to the next line whole: see
 	-- sentences below)
 	start = {
-		ja = "到着の経験値が上乗せされます。公共交通が期待速度より速い町ほど多く。",
-		en = "Towns where public transport beats the expected speed get extra experience from its arrivals.",
+		ja = "市外からの公共交通の到着に、経験値が上乗せされます。公共交通が期待速度より速い町ほど多く。",
+		en = "Towns reached by public transport from other towns faster than the expected speed get extra experience from those arrivals.",
 	},
 }
 
--- Why the value of a decade is what it is, per region and class: short
+-- Why the value of a decade is what it is, per region (between towns): short
 -- forms of "why this value" in the expected speed table's draft.
 -- Hand-written, so a decade the table no longer changes simply does not
 -- show its reason; a changing decade without one shows the numbers only.
@@ -3318,62 +3313,46 @@ M.expected = {
 -- scale) they read as a contradiction. These lines do not go through
 -- strings.json (made per region at run time), so they stay ja / en.
 local function why(ja, en) return { ja = ja, en = en } end
-local function both(r) return { town = r, intercity = r } end
+local function ic(r) return { intercity = r } end
 M.expected.reasons = {
 	north_america = {
-		[1900] = { town = why("歩くか馬車の時代。", "The age of walking and horse carriages."), intercity = why("馬車の時代。", "The age of horse carriages.") },
-		[1910] = both(why("初期の自動車が早くから広まる。", "Early cars spread early.")),
-		[1920] = both(why("1915年型の車（T型）が早くも庶民の感覚に。", "1915-model cars (the Model T) already feel ordinary.")),
-		[1930] = {
-			town = why("1925年型の車が普及。", "1925-model cars spread."),
-			intercity = why("1925年型の車が普及。", "1925-model cars spread."),
-		},
-		[1940] = both(why("1930年型の車が普通に。", "1930-model cars become ordinary.")),
-		[1950] = {
-			town = why("戦後の車社会。", "The post-war car society."),
-			intercity = why("州間高速道路網が広がりはじめる。戦後の車社会。", "The Interstate network begins to spread; the post-war car society."),
-		},
-		[1960] = { intercity = why("州間高速道路網が広がる。1952年型の車が普及。", "The Interstate network spreads; 1952-model cars are common.") },
+		[1900] = ic(why("馬車の時代。", "The age of horse carriages.")),
+		[1910] = ic(why("初期の自動車が早くから広まる。", "Early cars spread early.")),
+		[1920] = ic(why("1915年型の車（T型）が早くも庶民の感覚に。", "1915-model cars (the Model T) already feel ordinary.")),
+		[1930] = ic(why("1925年型の車が普及。", "1925-model cars spread.")),
+		[1940] = ic(why("1930年型の車が普通に。", "1930-model cars become ordinary.")),
+		[1950] = ic(why("州間高速道路網が広がりはじめる。戦後の車社会。", "The Interstate network begins to spread; the post-war car society.")),
+		[1960] = ic(why("州間高速道路網が広がる。1952年型の車が普及。", "The Interstate network spreads; 1952-model cars are common.")),
 	},
 	europe = {
-		[1900] = { town = why("町の中も歩くか馬車の時代。", "In town too, the age of walking and horse carriages."), intercity = why("馬車の時代。", "The age of horse carriages.") },
-		[1910] = both(why("1905年型の馬車が普通に。車はまだ金持ちのもの。", "1905-model carriages are ordinary; cars are still for the rich.")),
-		[1920] = both(why("初期の自動車（1908年型）が知られはじめる。", "Early cars (the 1908 model) become known.")),
-		[1930] = both(why("1915年型の車（T型）が庶民の感覚に。", "1915-model cars (the Model T) feel ordinary.")),
-		[1940] = {
-			town = why("1930年型の車が普通に。", "1930-model cars become ordinary."),
-			intercity = why("1930年型の車が普通に。", "1930-model cars become ordinary."),
-		},
-		[1950] = {
-			town = why("戦後の道路の改良。", "Post-war road improvements."),
-			intercity = why("戦後の道路の改良、新しい郊外の道路。", "Post-war road improvements, new country roads."),
-		},
-		[1960] = {
-			town = why("1947年型の車が普及。", "1947-model cars are common."),
-			intercity = why("高速道路網が広がりはじめる。1947年型の車が普及。", "Motorway networks begin to spread; 1947-model cars are common."),
-		},
-		[1970] = { intercity = why("高速道路網が広がる。1960年型の車が普及。", "Motorway networks spread; 1960-model cars are common.") },
+		[1900] = ic(why("馬車の時代。", "The age of horse carriages.")),
+		[1910] = ic(why("1905年型の馬車が普通に。車はまだ金持ちのもの。", "1905-model carriages are ordinary; cars are still for the rich.")),
+		[1920] = ic(why("初期の自動車（1908年型）が知られはじめる。", "Early cars (the 1908 model) become known.")),
+		[1930] = ic(why("1915年型の車（T型）が庶民の感覚に。", "1915-model cars (the Model T) feel ordinary.")),
+		[1940] = ic(why("1930年型の車が普通に。", "1930-model cars become ordinary.")),
+		[1950] = ic(why("戦後の道路の改良、新しい郊外の道路。", "Post-war road improvements, new country roads.")),
+		[1960] = ic(why("高速道路網が広がりはじめる。1947年型の車が普及。", "Motorway networks begin to spread; 1947-model cars are common.")),
+		[1970] = ic(why("高速道路網が広がる。1960年型の車が普及。", "Motorway networks spread; 1960-model cars are common.")),
 	},
 	japan = {
-		[1900] = both(why("馬車と徒歩の時代。", "The age of horse carriages and walking.")),
-		[1910] = both(why("車はまだほとんど見かけない。", "Cars are still hardly seen.")),
-		[1920] = both(why("1900年型の馬車が普通に。", "1900-model carriages are ordinary.")),
-		[1930] = both(why("初期の自動車（1908年型）が知られはじめる。", "Early cars (the 1908 model) become known.")),
-		[1940] = both(why("1915年型の車（T型）がようやく庶民の感覚に。", "1915-model cars (the Model T) at last feel ordinary.")),
-		[1950] = both(why("戦後の復興。1930年型の車が普通に。", "Post-war recovery; 1930-model cars are ordinary.")),
-		[1960] = both(why("道路の整備が進む。", "Roads are improved.")),
-		[1970] = {
-			town = why("1947年型の車が普及。", "1947-model cars are common."),
-			intercity = why("高速道路網が広がりはじめる。1947年型の車が普及。", "Motorway networks begin to spread; 1947-model cars are common."),
-		},
-		[1980] = { intercity = why("高速道路網が広がる。1960年型の車が普及。", "Motorway networks spread; 1960-model cars are common.") },
+		[1900] = ic(why("馬車と徒歩の時代。", "The age of horse carriages and walking.")),
+		[1910] = ic(why("車はまだほとんど見かけない。", "Cars are still hardly seen.")),
+		[1920] = ic(why("1900年型の馬車が普通に。", "1900-model carriages are ordinary.")),
+		[1930] = ic(why("初期の自動車（1908年型）が知られはじめる。", "Early cars (the 1908 model) become known.")),
+		[1940] = ic(why("1915年型の車（T型）がようやく庶民の感覚に。", "1915-model cars (the Model T) at last feel ordinary.")),
+		[1950] = ic(why("戦後の復興。1930年型の車が普通に。", "Post-war recovery; 1930-model cars are ordinary.")),
+		[1960] = ic(why("道路の整備が進む。", "Roads are improved.")),
+		[1970] = ic(why("高速道路網が広がりはじめる。1947年型の車が普及。", "Motorway networks begin to spread; 1947-model cars are common.")),
+		[1980] = ic(why("高速道路網が広がる。1960年型の車が普及。", "Motorway networks spread; 1960-model cars are common.")),
 	},
 }
 
-M.EXPECTED_CLASSES = { "town", "intercity" }
+-- the classes whose expected speed the era introduction states: between
+-- towns only, as passenger_speed_xp rates nothing else (D-20261126-04)
+M.EXPECTED_CLASSES = { "intercity" }
 
--- the table's value in km/h of region, decade and class ("town" /
--- "intercity"); region nil: Europe (never passenger_speed_xp's current
+-- the table's value in km/h of region, decade and class (one of
+-- M.EXPECTED_CLASSES); region nil: Europe (never passenger_speed_xp's current
 -- region, so the text does not depend on which feature ran last)
 local function expectedKmh(region, decade, class)
 	local e = psx.expectedFor(decade, type(region) == "string" and region or M.FALLBACK)

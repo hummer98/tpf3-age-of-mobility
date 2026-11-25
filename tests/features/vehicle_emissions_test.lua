@@ -453,6 +453,93 @@ T.test("modifier: the excluded models are left as vanilla made them, only under 
 	end
 end)
 
+-- The Deluxe Upgrade Pack DLC (D-20261125-09): AoM runs the same with it or
+-- without it. Its models as the game names them (dlc_check_README.md, run 2)
+-- and as their .mdl files state them (vehicle.zip).
+local DLC = "urbangames_deluxe_upgrade_pack"
+local HANDCAR = DLC .. "::/vehicle/train/handcar/handcar.mdl"
+local CONCORDE = DLC .. "::/vehicle/plane/concorde/concorde.mdl"
+local function handcarData()
+	local md = railMd(1860, { { type = "HORSE", power = 1, tractiveEffort = 1 } },
+		{ { capacity = 10, cargoTypeSet = { cargoClassesIncluded = { "PASSENGERS" } } } })
+	md.availability.yearTo = 1940
+	md.railVehicle.topSpeed = 11.111
+	md.transportVehicle.transportModes = { "TRAIN", "ELECTRIC_TRAIN" }
+	-- base's conversion of its scores 1 / 1
+	md.emissions = { pollution = { score = 1, idle = 0.325, speed = 0.07, power = 0.07 }, noise = { score = 1, idle = 0.84, speed = 0.18, power = 0.18 } }
+	return { metadata = md }
+end
+-- the config dict of a game's load (a map's name list and climate): without
+-- one the modifier warns that it cannot tell the region
+local GAME_LOAD = { configDict = { nameList = "::/names/europe/europe.names", climate = "temperate" } }
+local function concordeMd()
+	return { availability = { yearFrom = 1980, yearTo = 2003 }, airVehicle = { maxThrust = 236000, topSpeed = 605.278 },
+		transportVehicle = { carrier = "AIR", transportModes = { "AIRCRAFT" } } }
+end
+
+T.test("DLC: the handcar keeps vanilla's values, no horse dung for a hand-pumped car", function()
+	local d = handcarData()
+	local v, why = apply.patch(HANDCAR, d, 1, true, nil, 1)
+	T.eq(v, nil)
+	T.truthy(why:find("^excluded: "), why)
+	T.eq(d.metadata.emissions.pollution.idle, 0.325, "vanilla's idle kept")
+	-- through the modifier, as the game runs it: untouched, said once as a skip
+	local w = T.mock.world()
+	T.dispatch.installModifiers({ f }, T.options({ f }, {}), addModifier, GAME_LOAD)
+	local out = w.applyModifiers("loadModel", HANDCAR, handcarData())
+	T.eq(out.metadata.emissions.pollution.idle, 0.325)
+	T.eq(out.metadata.emissions.noise.idle, 0.84)
+	T.eq(w.logsWith("excluded: "), 1)
+	T.eq(w.logsWith("WARNING"), 0)
+	-- a horse-drawn car of another mod (a real horse) still gets the horse class
+	local horse = apply.valuesFor("other::/vehicle/train/handcar/handcar.mdl", handcarData().metadata, true)
+	T.eq(horse.class, "horse")
+	T.truthy(horse.pollution.idle > 0)
+end)
+
+T.test("DLC: the Concorde is an early jet, louder than as a high-bypass jet", function()
+	local row = apply.rowFromMetadata(CONCORDE, concordeMd())
+	local r = model.compute(row)
+	T.eq(r.class, "jet_early")
+	-- the same aircraft as the year rule made it before (jet_late) is quieter
+	local late = model.compute(apply.rowFromMetadata(DLC .. "::/vehicle/plane/somejet/somejet.mdl", concordeMd()))
+	T.eq(late.class, "jet_late")
+	for _, c in ipairs(model.COMPONENTS) do
+		T.truthy(r.noise[c] > late.noise[c], c .. ": " .. r.noise[c] .. " vs " .. late.noise[c])
+	end
+	-- louder than the vanilla early jets of the 1960s it followed
+	for _, p in ipairs({ "de_havilland_comet_4b", "convair_cv_990" }) do
+		local e = tbl.vehicles["vehicle/plane/" .. p .. "/" .. p .. ".mdl"]
+		T.truthy(r.noise.power > e.noise.power, p)
+	end
+	local v = apply.valuesFor(CONCORDE, concordeMd(), true)
+	T.eq(v.class, "jet_early"); T.eq(v.source, "computed")
+end)
+
+T.test("DLC: without it nothing changes, and nothing warns", function()
+	-- no vehicle of the table (vanilla and the official mods) bears the
+	-- name added for the DLC, so none of them changes class
+	for key in pairs(tbl.vehicles) do
+		T.truthy(model.baseName(key) ~= "concorde", key)
+	end
+	-- other aircraft and horse cars keep their classes
+	T.eq(model.compute(row({ carrier = "air", kind = "plane", file = "x/vehicle/plane/a/a.mdl", yearFrom = 1980, thrust_kN = 236 })).class, "jet_late")
+	T.eq(model.compute(row({ carrier = "air", kind = "plane", file = "::/vehicle/plane/de_havilland_comet_4b/de_havilland_comet_4b.mdl", yearFrom = 1960 })).class, "jet_early")
+	T.eq(model.compute(row({ carrier = "air", kind = "plane", file = "x/vehicle/plane/a/a.mdl", yearFrom = 1955 })).class, "jet_early")
+	T.eq(model.compute(row({ carrier = "air", kind = "plane", file = "x/vehicle/plane/a/a.mdl", yearFrom = 1935 })).class, "prop_piston")
+	T.eq(model.compute(row({ drive = "HORSE", yearFrom = 1900, power_kW = 1 })).class, "horse")
+	-- a load of vanilla models only (the DLC not loaded): no warning, no
+	-- exclusion said
+	local w = T.mock.world()
+	T.dispatch.installModifiers({ f }, T.options({ f }, {}), addModifier, GAME_LOAD)
+	w.applyModifiers("loadModel", D40, vanillaData())
+	w.applyModifiers("loadModel", "::/vehicle/plane/airbus_a320/airbus_a320.mdl", { metadata = concordeMd() })
+	w.applyModifiers("loadModel", "::/vehicle/bus/somebody_bus/somebody_bus.mdl", vanillaData())
+	T.eq(w.logsWith("WARNING"), 0)
+	T.eq(w.logsWith("ERROR"), 0)
+	T.eq(w.logsWith("excluded"), 0)
+end)
+
 T.test("modifier: an electric 2010s tram is near zero pollution, a 2010s diesel bus far below a 1980s one", function()
 	local tram = tbl.vehicles["vehicle/tram/changchun3000/changchun3000.mdl"]
 	T.eq(tram.pollution.idle, 0)

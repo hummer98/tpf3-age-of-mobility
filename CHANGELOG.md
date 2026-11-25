@@ -11,6 +11,26 @@ copies of the same version taken between releases.
 
 ## [Unreleased]
 
+### Changed
+- Expectations that rise with the era now time only trips between towns:
+  residents arriving from another town are compared with the expected
+  speed as before, while trips within one town no longer earn a speed
+  bonus (stops are close together, so a faster vehicle saves hardly any
+  time there). The in-town expected speed is gone from the era pop-ups and
+  the AoM window.
+
+### Fixed
+- Vehicle pollution and noise with the Deluxe Upgrade Pack DLC: its handcar
+  no longer gets a horse's dung pollution (it keeps the game's own values),
+  and its Concorde counts as an early jet instead of a quiet high-bypass
+  one: louder, and with the early jets' higher pollution too. Without the
+  DLC nothing changes.
+- Vehicle ageing: the extra noise and pollution of old vehicles no longer
+  vanish when a vehicle passes a town with a landmark (or a mission changes
+  its modifiers). The extra now goes into the game's own vehicle modifier
+  table, next to the landmarks' effects; the two are added (a landmark's
+  -20 % pollution and ageing's +25 % make +5 %).
+
 ## [0.9.0] - 2026-11-25
 
 ### Added

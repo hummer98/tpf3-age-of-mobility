@@ -56,7 +56,7 @@ This mod isn't meant to make the game easier. It's my own proposal: wouldn't the
 
 ## Main features
 
-- **Expected speed by era.** Residents arriving by public transport are timed from home to destination and compared with the speed people of that era expect; towns served faster grow faster.
+- **Expected speed by era.** Residents arriving by public transport from another town are timed from home to destination and compared with the speed people of that era expect; towns served faster grow faster.
 - **Pollution sources and sensitivity.** A town's pollution is rated as in vanilla, by the area's total, and residents grow more sensitive with era and cultural region.
 - **Clean depots and maintenance buildings.** From 1970, depots (road, tram, rail, water) and maintenance buildings (road, rail, water) get a clean type with less pollution and noise and a higher upkeep, told apart in the build menu by a green leaf badge on its icon.
 - **Industries you grow.** Pollution control, output boost and storage are fitted per industry and work only while you keep supplying them; at mines, farms and other raw industries the boost runs on workers brought by line and on food.

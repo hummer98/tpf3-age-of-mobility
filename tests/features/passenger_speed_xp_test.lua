@@ -28,7 +28,9 @@ local function withTuning(changes, fn)
 end
 
 -- Towns 1, 2 (neighbour of 1), 3 (far); buildings 101/102 in town 1, 201 in
--- town 2, 301 in town 3, 401 an industry. Year 1965; the game script
+-- town 2, 301 in town 3, 401 an industry. 202 in town 2 is 4800 m from 102:
+-- 202 -> 102 (tier 1) rates as 101 -> 102 did when trips within a town
+-- were rated (2000 m vs 13.89/3 m/s, 4800 m vs 22.22/2 m/s). Year 1965; the game script
 -- tests below rate against a flat table (in town 13.89/3 m/s, out of town
 -- 22.22/2 m/s, see flatTable).
 local function world()
@@ -44,6 +46,7 @@ local function world()
 	building(101, 1, 0)
 	building(102, 1, 2000)
 	building(201, 2, 10000)
+	building(202, 2, 6800)
 	building(301, 3, 50000)
 	w.add(401, "BOUNDING_VOLUME", { bbox = { min = { x = -5, y = -5 }, max = { x = 5, y = 5 } } })
 	w.gameTime = 10 * MONTH + MONTH / 2
@@ -556,22 +559,135 @@ T.test("representative: fast transit town gets x1.5 experience next month", func
 		local w = world()
 		local gs = worker(w)
 		gs.update(nil, w.state, 1)
-		-- 2000 m in 200 s on one bus: 10 m/s vs 4.63 expected -> ratio 2.16
+		-- from the neighbour, 4800 m in 200 s on one bus: 24 m/s vs 11.11
+		-- expected -> ratio 2.16
 		local list = {}
-		for i = 1, 4 do list[i] = person(w, 101, 102, 200, 1) end
+		for i = 1, 4 do list[i] = person(w, 202, 102, 200, 1) end
 		arrive(gs, w, list)
 		local s = slice(w)
-		T.eq(s.cur.counts["1"][1], 4)
-		T.eq(s.cur.samples["1"].i[1], 1)
-		T.near(s.cur.samples["1"].i[2], 2000 / 200 / (13.89 / 3), 1e-6)
+		T.eq(s.cur.counts["1"][2], 4)
+		T.eq(s.cur.samples["1"].o[1], 1)
+		T.near(s.cur.samples["1"].o[2], 4800 / 200 / (22.22 / 2), 1e-6)
 		nextMonth(w, gs)
-		-- 4 arrivals x 5 x (1.5 - 1)
-		T.eq(sentXp(w)[1], 10)
+		-- 4 arrivals x 5 x 2 (tier 1) x (1.5 - 1)
+		T.eq(sentXp(w)[1], 20)
 		T.eq(w.logsWith("passenger_speed_xp: transit arrivals 4 > 0"), 1)
-		T.eq(w.logsWith("e1 in 4/1 2.16 x1.50"), 1)
+		T.eq(w.logsWith("e1 in 0/0 - x1.00, out 4/1 2.16 x1.50, +20;"), 1)
 		s = slice(w)
-		T.eq(s.hist["1"].i[1][1], 1)
+		T.eq(s.hist["1"].o[1][1], 1)
+		T.eq(s.hist["1"].i, nil)
 		T.eq(next(s.cur.counts), nil)
+	end)
+end)
+
+-- D-20261126-04: trips within a town are not rated ("市内の上乗せは外します")
+T.test("model: only out of town is rated", function()
+	T.eq(model.rated("o"), true)
+	T.eq(model.rated("i"), false)
+	T.eq(model.rated(nil), false)
+	T.eq(model.rated(model.classOf(0)), false)
+	T.eq(model.rated(model.classOf(1)), true)
+	T.eq(model.rated(model.classOf(2)), true)
+	T.eq(#model.RATED, 1)
+end)
+
+-- regression (D-20261126-04): before, fast trips within a town got up to
+-- x1.5 (4 arrivals x 5 x 0.5 = 10 sent) and each sample read a LOG_BOOK
+T.test("in town: however fast, x1 and nothing sent; counted, but no LOG_BOOK read", function()
+	withTuning({ fullWeightSamples = 1, defaultStep = 1 }, function()
+		local w = world()
+		local gs = worker(w)
+		gs.update(nil, w.state, 1)
+		local get, logReads = api.engine.getComponent, 0
+		api.engine.getComponent = function(e, t)
+			if t == api.type.ComponentType.LOG_BOOK then logReads = logReads + 1 end
+			return get(e, t)
+		end
+		-- 2000 m in 20 s: a ratio far over the cap, were it rated
+		local list = {}
+		for i = 1, 12 do list[i] = person(w, 101, 102, 20, 1) end
+		local ok, err = pcall(function()
+			arrive(gs, w, list)
+			nextMonth(w, gs)
+		end)
+		api.engine.getComponent = get
+		if not ok then error(err, 0) end
+		T.eq(logReads, 0, "no in-town sample read")
+		T.eq(next(sentXp(w)), nil)
+		local s = slice(w)
+		T.eq(s.last.transit, 12, "counted (prosperity_xp's extra rides on them)")
+		T.eq(s.last.sampled, 0); T.eq(s.last.measured, 0)
+		T.eq(s.last.towns["1"].c[1], 12)
+		T.eq(s.last.towns["1"].m[1], 1)
+		T.eq(s.hist["1"], nil, "no history without a rated sample")
+		-- the step still paces in town's flushes (no reads)
+		T.eq(s.steps["1i"], model.step(12))
+		T.eq(s.steps["1o"], nil)
+		T.eq(w.logsWith("e1 in 12/0 - x1.00, out 0/0 - x1.00, +0;"), 1)
+		T.eq(w.logsWith("bonus breakdown"), 0)
+	end)
+end)
+
+-- review (2026-11-26): in town's arrivals still reach the state through
+-- the month at their one-in-N, without a read, so a town served in town
+-- only does not wait for the month's end (another worker closing first
+-- would shift them into the next month)
+T.test("in town only: counts flushed at the one-in-N, no read, no sample counted", function()
+	local w = world()
+	local gs = worker(w)
+	gs.update(nil, w.state, 1)
+	local sets = w.state.sets
+	-- one event each; default step 4: the 1st and 5th flush, the last
+	-- three wait in the buffer
+	for _ = 1, 8 do arrive(gs, w, { person(w, 101, 102, 200, 1) }) end
+	T.eq(slice(w).cur.counts["1"][1], 5)
+	T.truthy(w.state.sets > sets)
+	T.eq(slice(w).cur.stats.sampled, nil)
+	T.eq(slice(w).cur.stats.flushes, 2)
+	-- a second worker closes the month: what reached the state is counted
+	local b = worker(w)
+	w.gameTime = w.gameTime + MONTH
+	b.update(nil, w.state, 1)
+	T.eq(slice(w).last.towns["1"].c[1], 5)
+	T.eq(slice(w).last.sampled, 0)
+end)
+
+-- out of town, an origin without a bounding volume cannot give a distance
+T.test("out of town: an origin without a position is counted as no distance", function()
+	local w = world()
+	w.add(203, "TOWN_BUILDING", { town = 2 })
+	local gs = worker(w)
+	arrive(gs, w, { person(w, 203, 102, 300, 1) })
+	local s = slice(w)
+	T.eq(s.cur.counts["1"][2], 1)
+	T.eq(s.cur.stats.sampled, 1)
+	T.eq(s.cur.stats.noDistance, 1)
+	T.eq(s.cur.samples["1"], nil)
+end)
+
+-- the design's direction: in-town speed changes nothing, out-of-town speed
+-- does (towns 1 and 3 get the same arrivals, one network fast, one slow)
+T.test("design: fast or slow in town gives the same (no) bonus; fast out of town more than slow", function()
+	withTuning({ fullWeightSamples = 1, defaultStep = 1 }, function()
+		local function run(inSecs, outSecs)
+			local w = world()
+			local gs = worker(w)
+			gs.update(nil, w.state, 1)
+			local list = {}
+			for i = 1, 6 do list[#list + 1] = person(w, 101, 102, inSecs, 1) end
+			if outSecs then for i = 1, 6 do list[#list + 1] = person(w, 202, 102, outSecs, 1) end end
+			arrive(gs, w, list)
+			nextMonth(w, gs)
+			return sentXp(w)[1] or 0
+		end
+		T.eq(run(50), 0, "fast in town only")
+		T.eq(run(5000), 0, "slow in town only")
+		T.eq(run(50), run(5000))
+		local fastOut, slowOut = run(5000, 200), run(50, 5000)
+		T.eq(slowOut, 0, "slow out of town, fast in town: nothing")
+		-- 6 x 5 x 2 x 0.5
+		T.eq(fastOut, 30)
+		T.truthy(fastOut > slowOut)
 	end)
 end)
 
@@ -596,28 +712,33 @@ T.test("in and out of town: base's tiers, out = neighbour and further", function
 	-- vs 11.11 m/s (home is 201, the trip came from work at 102)
 	T.near(s.cur.samples["2"].o[2], 8000 / 600 / (22.22 / 2), 1e-6)
 	T.near(s.cur.samples["1"].o[2], 8000 / 600 / (22.22 / 2), 1e-6)
-	-- the first of each town and class is sampled (default step)
-	T.eq(s.cur.samples["1"].i[1], 1)
+	-- the first of each town and class is sampled (default step); in
+	-- town is counted only, never sampled (D-20261126-04)
+	T.eq(s.cur.samples["1"].i, nil)
 	T.eq(s.cur.samples["1"].o[1], 1)
+	T.eq(s.cur.stats.sampled, 2)
 end)
 
 T.test("tier edge cases: gone origin, cached town of a torn-down origin, town -1, home slot -1", function()
 	local w = world()
 	local gs = worker(w)
-	-- gone origin, first of its key so it is sampled: tier 0, no distance
+	-- gone origin: tier 0, counted (first of its key: flushed), never
+	-- measured (in town is not rated), so no distance asked
 	arrive(gs, w, { person(w, 555, 102, 300, 1) })
 	local s = slice(w)
 	T.eq(s.cur.counts["1"][1], 1)
-	T.eq(s.cur.stats.noDistance, 1)
+	T.eq(s.cur.stats.sampled, nil)
 	-- 201 is cached as town 2, then torn down: base says tier 0, so do we
 	-- (every arrival sampled here, so each one reaches the state)
 	withTuning({ defaultStep = 1 }, function()
 		arrive(gs, w, { person(w, 201, 102, 600, 1) })
+		T.eq(slice(w).cur.counts["1"][1], 1, "the gone origin's")
 		T.eq(slice(w).cur.counts["1"][2], 1)
 		w.entities[201], w.components[201] = nil, nil
-		arrive(gs, w, { person(w, 201, 102, 600, 1) })
+		-- tier 0 now: counted, not measured
+		arrive(gs, w, { person(w, 201, 102, 600, 1), person(w, 202, 102, 600, 1) })
 		T.eq(slice(w).cur.counts["1"][1], 2)
-		T.eq(slice(w).cur.counts["1"][2], 1)
+		T.eq(slice(w).cur.counts["1"][2], 2)
 	end)
 	-- a TOWN_BUILDING with town -1: base compares it as another town
 	w.add(601, "TOWN_BUILDING", { town = -1 })
@@ -630,13 +751,14 @@ T.test("tier edge cases: gone origin, cached town of a torn-down origin, town -1
 	local p = person(w, 101, 102, 200, 1, { home = true })
 	w.components[p].SIM_PERSON.destinations = T.mock.userdata({ 102, -1, 101 })
 	gs = worker(w)
-	arrive(gs, w, { p })
+	arrive(gs, w, { p, person(w, 202, 102, 600, 1) })
 	s = slice(w)
 	T.eq(s.cur.counts["1"][1], 3)
-	-- the only measured in-town sample: 101 -> 102, 2000 m in 200 s
-	T.eq(s.cur.samples["1"].i[1], 1)
-	T.near(s.cur.samples["1"].i[2], 2000 / 200 / (13.89 / 3), 1e-6)
-	T.eq(s.cur.stats.noDistance, 2)
+	-- none of the tier 0 arrivals was read: no in-town sample, no
+	-- distance asked of a gone origin
+	T.eq(s.cur.samples["1"].i, nil)
+	T.eq(s.cur.samples["1"].o[1], 4)
+	T.eq(s.cur.stats.noDistance, nil)
 end)
 
 T.test("out-of-town bonus through the game script: 2^tier", function()
@@ -662,9 +784,9 @@ end)
 T.test("change penalty: 5 minutes per change in the stored ratio", function()
 	local w = world()
 	local gs = worker(w)
-	arrive(gs, w, { person(w, 101, 102, 200, 3) })
+	arrive(gs, w, { person(w, 202, 102, 200, 3) })
 	local s = slice(w)
-	T.near(s.cur.samples["1"].i[2], 2000 / (200 + 2 * 300) / (13.89 / 3), 1e-6)
+	T.near(s.cur.samples["1"].o[2], 4800 / (200 + 2 * 300) / (22.22 / 2), 1e-6)
 	T.eq(s.cur.stats.changes, 2)
 end)
 
@@ -673,20 +795,21 @@ T.test("sampling in game: one in N from last month's arrivals", function()
 	local gs = worker(w)
 	gs.update(nil, w.state, 1)
 	local list = {}
-	for i = 1, 40 do list[i] = person(w, 101, 102, 200, 1) end
+	for i = 1, 40 do list[i] = person(w, 202, 102, 200, 1) end
 	arrive(gs, w, list)
 	-- default step 4, first month
 	T.eq(slice(w).cur.stats.sampled, 40 / model.TUNING.defaultStep)
 	nextMonth(w, gs)
-	T.eq(slice(w).steps["1i"], model.step(40))
+	T.eq(slice(w).steps["1o"], model.step(40))
+	T.eq(slice(w).steps["1i"], nil, "in town is never sampled: no step")
 	list = {}
-	for i = 1, 40 do list[i] = person(w, 101, 102, 200, 1) end
+	for i = 1, 40 do list[i] = person(w, 202, 102, 200, 1) end
 	arrive(gs, w, list)
 	T.eq(slice(w).cur.stats.sampled, math.ceil(40 / model.step(40)))
 	-- past the per-worker cap nothing more is sampled, and an unsampled
 	-- batch costs no state write
 	local sets = w.state.sets
-	arrive(gs, w, { person(w, 101, 102, 200, 1), person(w, 101, 102, 200, 1) })
+	arrive(gs, w, { person(w, 202, 102, 200, 1), person(w, 202, 102, 200, 1) })
 	T.eq(w.state.sets, sets)
 end)
 
@@ -695,12 +818,12 @@ T.test("few samples: the multiplier is pulled towards x1", function()
 	local gs = worker(w)
 	gs.update(nil, w.state, 1)
 	local list = {}
-	for i = 1, 40 do list[i] = person(w, 101, 102, 100, 1) end
+	for i = 1, 40 do list[i] = person(w, 202, 102, 100, 1) end
 	arrive(gs, w, list)
 	nextMonth(w, gs)
-	-- ratio 4.3 -> full x1.5, but 10 samples of 40: x1.125; 40 x 5 x 0.125
-	T.eq(w.logsWith("in 40/10 4.00 x1.12"), 1)
-	T.eq(sentXp(w)[1], 25)
+	-- ratio 4.3 -> full x1.5, but 10 samples of 40: x1.125; 40 x 5 x 2 x 0.125
+	T.eq(w.logsWith("out 40/10 4.00 x1.12"), 1)
+	T.eq(sentXp(w)[1], 50)
 end)
 
 T.test("slow towns and fractional bonuses: nothing sent, the rest carried", function()
@@ -708,22 +831,22 @@ T.test("slow towns and fractional bonuses: nothing sent, the rest carried", func
 		local w = world()
 		local gs = worker(w)
 		gs.update(nil, w.state, 1)
-		-- slow: 2000 m in 1000 s -> ratio 0.43 -> x1
-		arrive(gs, w, { person(w, 101, 102, 1000, 1) })
+		-- slow: 4800 m in 1000 s -> ratio 0.43 -> x1
+		arrive(gs, w, { person(w, 202, 102, 1000, 1) })
 		nextMonth(w, gs)
 		T.eq(sentXp(w)[1], nil)
 		T.eq(slice(w).carry["1"], nil)
 	end)
-	withTuning({ fullWeightSamples = 1, maxMultiplier = 1.1 }, function()
+	withTuning({ fullWeightSamples = 1, maxMultiplier = 1.05 }, function()
 		local w = world()
 		local gs = worker(w)
 		gs.update(nil, w.state, 1)
-		-- 1 arrival x 5 x 0.1 = 0.5 a month: sent on the second month
-		arrive(gs, w, { person(w, 101, 102, 100, 1) })
+		-- 1 arrival x 5 x 2 (tier 1) x 0.05 = 0.5 a month: sent on the second month
+		arrive(gs, w, { person(w, 202, 102, 100, 1) })
 		nextMonth(w, gs)
 		T.eq(sentXp(w)[1], nil)
 		T.near(slice(w).carry["1"], 0.5, 1e-9)
-		arrive(gs, w, { person(w, 101, 102, 100, 1) })
+		arrive(gs, w, { person(w, 202, 102, 100, 1) })
 		nextMonth(w, gs)
 		T.eq(sentXp(w)[1], 1)
 	end)
@@ -736,16 +859,14 @@ T.test("base factors: exp per arrival from the config, town xp factor, stopped t
 		w.modules["/game_mechanics/towns/town_util.tl"] = { getXpFactor = function(town) return town == 1 and 2 or 1 end }
 		local gs = worker(w)
 		gs.update(nil, w.state, 1)
-		arrive(gs, w, { person(w, 101, 102, 100, 1), person(w, 102, 101, 100, 1) })
+		arrive(gs, w, { person(w, 202, 102, 100, 1), person(w, 202, 101, 100, 1) })
 		-- town 3 does not develop: base gives it nothing, neither do we
 		w.components[3].TOWN.developmentActive = false
-		w.add(302, "TOWN_BUILDING", { town = 3 })
-		w.add(302, "BOUNDING_VOLUME", { bbox = { min = { x = 49000, y = 0 }, max = { x = 49000, y = 0 } } })
-		arrive(gs, w, { person(w, 302, 301, 100, 1) })
+		arrive(gs, w, { person(w, 101, 301, 100, 1) })
 		nextMonth(w, gs)
 		T.eq(w.required[1], "::/game_mechanics/towns/town_util.tl")
-		-- 2 x 8 x 2 x 0.5
-		T.eq(sentXp(w)[1], 16)
+		-- 2 x 8 x 2 (tier 1) x 2 (factor) x 0.5
+		T.eq(sentXp(w)[1], 32)
 		T.eq(sentXp(w)[3], nil)
 	end)
 end)
@@ -760,23 +881,25 @@ T.test("summary of the closed month: arrivals, measured trips at the expected sp
 		gs.update(nil, w.state, 1)
 		local closed = slice(w).month
 		arrive(gs, w, {
-			person(w, 101, 102, 200, 1),   -- in town, 2000 m in 200 s: ratio 2.16, met
-			person(w, 101, 102, 1200, 1),  -- in town, 1200 s: ratio 0.36, not met
+			person(w, 101, 102, 200, 1),   -- in town, fast: counted, never measured
+			person(w, 101, 102, 1200, 1),  -- in town, slow: the same
 			person(w, 201, 102, 600, 1),   -- from the neighbour: out of town, ratio 1.2, met
 		})
 		T.eq(slice(w).last, nil, "nothing before the first close")
 		nextMonth(w, gs)
 		local last = slice(w).last
 		T.eq(last.month, closed)
-		T.eq(last.transit, 3); T.eq(last.measured, 3)
+		T.eq(last.transit, 3); T.eq(last.measured, 1)
 		local nSent = 0
 		for _ in pairs(sentXp(w)) do nSent = nSent + 1 end
 		T.eq(last.sent, nSent)
 		local t = last.towns["1"]
 		T.eq(t.c[1], 2); T.eq(t.c[2], 1); T.eq(t.c[3], 0)
-		T.eq(t.n[1], 2); T.eq(t.met[1], 1); T.eq(t.n[2], 1); T.eq(t.met[2], 1)
-		T.near(t.r[1], 2000 / 200 / (13.89 / 3) + 2000 / 1200 / (13.89 / 3), 1e-6)
-		T.truthy(t.m[1] > 1 and t.m[2] > 1, "both classes above 1")
+		-- in town: kept in the summary's shape, nothing measured, x1
+		-- (D-20261126-04); readers outside the game script see zeros and 1
+		T.eq(t.n[1], 0); T.eq(t.met[1], 0); T.eq(t.r[1], 0); T.eq(t.m[1], 1)
+		T.eq(t.n[2], 1); T.eq(t.met[2], 1)
+		T.truthy(t.m[2] > 1, "out of town above 1")
 		T.eq(t.p, 0); T.eq(t.xp, sentXp(w)[1] or 0)
 		T.eq(last.towns["2"], nil, "no arrivals, no samples: not listed")
 		T.eq(last.arrivals, slice(w).last.arrivals); T.eq(last.year, slice(w).year)
@@ -794,20 +917,22 @@ T.test("summary: samples saved without the met count still merge and close", fun
 		local gs = worker(w)
 		gs.update(nil, w.state, 1)
 		local s = slice(w)
-		s.cur.samples["1"] = { i = { 2, 3 } }
-		s.cur.counts["1"] = { 2, 0, 0 }
-		arrive(gs, w, { person(w, 101, 102, 200, 1) })
-		T.eq(slice(w).cur.samples["1"].i[1], 3); T.eq(slice(w).cur.samples["1"].i[3], 1)
+		s.cur.samples["1"] = { o = { 2, 3 } }
+		s.cur.counts["1"] = { 0, 2, 0 }
+		arrive(gs, w, { person(w, 202, 102, 200, 1) })
+		T.eq(slice(w).cur.samples["1"].o[1], 3); T.eq(slice(w).cur.samples["1"].o[3], 1)
 		nextMonth(w, gs)
 		local t = slice(w).last.towns["1"]
-		T.eq(t.n[1], 3); T.eq(t.met[1], 1, "the old samples count as not known to be met")
-		T.eq(t.c[1], 3)
+		T.eq(t.n[2], 3); T.eq(t.met[2], 1, "the old samples count as not known to be met")
+		T.eq(t.c[2], 3)
 	end)
 end)
 
--- the game's case of 2026-11-16 (Royal Wootton Bassett, month 1642): 7
--- arrivals in town at x1.20, a low town factor (0.2, "Poor"): 7 x 5 x 0.2 x
--- 0.2 = 1.4 a month, so +1 and 0.4 carried is right, and the line says why
+-- after the game's case of 2026-11-16 (Royal Wootton Bassett, month 1642:
+-- 7 arrivals in town at x1.20, a low town factor 0.2, "Poor"); in town is
+-- not rated any more (D-20261126-04), so here they come from the
+-- neighbour: 7 x 5 x 2 x 0.2 x 0.2 = 2.8 a month, so +2 and 0.8 carried is
+-- right, and the line says why
 T.test("bonus breakdown line: counts, factor, what base gave, bonus and carry; every arrival counted, not the samples", function()
 	withTuning({ fullWeightSamples = 1, maxMultiplier = 1.2, defaultStep = 1000 }, function()
 		local w = world()
@@ -815,28 +940,28 @@ T.test("bonus breakdown line: counts, factor, what base gave, bonus and carry; e
 		local gs = worker(w)
 		gs.update(nil, w.state, 1)
 		local list = {}
-		for _ = 1, 7 do list[#list + 1] = person(w, 101, 102, 100, 1) end
+		for _ = 1, 7 do list[#list + 1] = person(w, 202, 102, 100, 1) end
 		arrive(gs, w, list)
 		local before = #w.logs
 		nextMonth(w, gs)
 		-- one in 1000 sampled: 1 sample, all 7 arrivals counted
-		T.eq(sentXp(w)[1], 1)
-		T.near(slice(w).carry["1"], 0.4, 1e-9)
+		T.eq(sentXp(w)[1], 2)
+		T.near(slice(w).carry["1"], 0.8, 1e-9)
 		local found
 		for i = before + 1, #w.logs do
 			if w.logs[i]:find("bonus breakdown", 1, true) then found = w.logs[i] end
 		end
 		T.truthy(found, "breakdown line")
-		T.truthy(found:find("7/0/0 x1.20/x1.00, xp/arrival 5 x factor 0.20, base 7.0, bonus 1.40 + carry 0.00 -> +1, carry 0.40;", 1, true), found)
+		T.truthy(found:find("0/7/0 x1.00/x1.20, xp/arrival 5 x factor 0.20, base 14.0, bonus 2.80 + carry 0.00 -> +2, carry 0.80;", 1, true), found)
 		-- next month the carry shows
-		arrive(gs, w, { person(w, 101, 102, 100, 1) })
+		arrive(gs, w, { person(w, 202, 102, 100, 1) })
 		before = #w.logs
 		nextMonth(w, gs)
 		local second
 		for i = before + 1, #w.logs do
 			if w.logs[i]:find("bonus breakdown", 1, true) then second = w.logs[i] end
 		end
-		T.truthy(second and second:find("bonus 0.20 + carry 0.40 -> +0, carry 0.60;", 1, true), second)
+		T.truthy(second and second:find("bonus 0.40 + carry 0.80 -> +1, carry 0.20;", 1, true), second)
 	end)
 end)
 
@@ -870,13 +995,13 @@ T.test("bonus breakdown line: none while every multiplier is x1; a stopped town 
 		local gs = worker(w)
 		gs.update(nil, w.state, 1)
 		-- slow: ratio 0.43 -> x1
-		arrive(gs, w, { person(w, 101, 102, 1000, 1) })
+		arrive(gs, w, { person(w, 202, 102, 1000, 1) })
 		nextMonth(w, gs)
 		T.eq(w.logsWith("bonus breakdown"), 0)
 		-- fast, but the town does not develop
 		w.components[1].TOWN.developmentActive = false
 		for _ = 1, 12 do
-			arrive(gs, w, { person(w, 101, 102, 100, 1) })
+			arrive(gs, w, { person(w, 202, 102, 100, 1) })
 			nextMonth(w, gs)
 		end
 		T.truthy(w.logsWith("not developing (base gives no xp)") > 0)
@@ -890,24 +1015,24 @@ T.test("another worker: buffered counts reach the state and the month close", fu
 		local a = worker(w)
 		a.update(nil, w.state, 1)
 		-- a samples (flushes) the first, buffers the next two (default step 4)
-		arrive(a, w, { person(w, 101, 102, 200, 1) })
-		arrive(a, w, { person(w, 101, 102, 200, 1), person(w, 101, 102, 200, 1) })
-		T.eq(slice(w).cur.counts["1"][1], 1)
+		arrive(a, w, { person(w, 202, 102, 200, 1) })
+		arrive(a, w, { person(w, 202, 102, 200, 1), person(w, 202, 102, 200, 1) })
+		T.eq(slice(w).cur.counts["1"][2], 1)
 		-- b closes the month: only what reached the state is paid
 		local b = worker(w)
 		w.gameTime = w.gameTime + MONTH
 		b.update(nil, w.state, 1)
-		T.eq(sentXp(w)[1], math.floor(1 * 5 * 0.5))
-		T.eq(slice(w).hist["1"].i[1][1], 1)
+		T.eq(sentXp(w)[1], math.floor(1 * 5 * 2 * 0.5))
+		T.eq(slice(w).hist["1"].o[1][1], 1)
 		-- a's late counts go into the open month instead of being lost, and
 		-- the month is not closed (paid) a second time
 		a.update(nil, w.state, 1)
-		T.eq(slice(w).cur.counts["1"][1], 2)
-		T.eq(sentXp(w)[1], 2)
+		T.eq(slice(w).cur.counts["1"][2], 2)
+		T.eq(sentXp(w)[1], 5)
 		-- two workers flushing in one month add up
 		local c = worker(w)
-		arrive(c, w, { person(w, 101, 102, 200, 1) })
-		T.eq(slice(w).cur.counts["1"][1], 3)
+		arrive(c, w, { person(w, 202, 102, 200, 1) })
+		T.eq(slice(w).cur.counts["1"][2], 3)
 	end)
 end)
 
@@ -922,16 +1047,17 @@ T.test("edge cases: nil, empty, userdata, gone entities, other modes", function(
 	T.eq(gs.handleEvent(nil, w.state, "", "Other", EVENT, { entities = T.mock.userdata({ person(w, 101, 102, 200, 1) }) }), nil)
 	local walker = person(w, 101, 102, 200, 0, { mode = 0 })
 	local car = person(w, 101, 102, 200, 0, { mode = 1 })
-	local noLog = person(w, 101, 102, 200, 1, { noLog = true })
+	local noLog = person(w, 202, 102, 200, 1, { noLog = true })
 	local toIndustry = person(w, 101, 401, 200, 1)
 	arrive(gs, w, { 77777, walker, car, toIndustry, noLog })
 	local s = slice(w)
 	T.eq(s.cur.stats.gone, 1)
-	T.eq(s.cur.counts["1"][1], 1)
+	T.eq(s.cur.counts["1"][2], 1)
+	T.eq(s.cur.counts["1"][1], 0, "walkers and cars are not transit")
 	T.eq(s.cur.stats.noLog, 1)
 	T.eq(s.cur.samples["1"], nil)
 	-- the log starts mid-trip: counted as a lower bound
-	local long = person(w, 101, 102, 3000, 1, { noDeparture = true })
+	local long = person(w, 202, 102, 3000, 1, { noDeparture = true })
 	gs = worker(w)
 	arrive(gs, w, { long })
 	T.eq(slice(w).cur.stats.lowerBound, 1)
@@ -947,7 +1073,7 @@ T.test("month close: saved before sending, so a failure cannot pay twice", funct
 		local w = world()
 		local gs = worker(w)
 		gs.update(nil, w.state, 1)
-		arrive(gs, w, { person(w, 101, 102, 200, 1) })
+		arrive(gs, w, { person(w, 202, 102, 200, 1) })
 		w.gameTime = w.gameTime + MONTH
 		-- the command fails: the month is closed all the same
 		-- when the command goes out, the closed month is already saved
@@ -970,10 +1096,10 @@ T.test("skipped months go into the history as empty months", function()
 	local w = world()
 	local gs = worker(w)
 	gs.update(nil, w.state, 1)
-	arrive(gs, w, { person(w, 101, 102, 200, 1) })
+	arrive(gs, w, { person(w, 202, 102, 200, 1) })
 	w.gameTime = w.gameTime + 3 * MONTH
 	gs.update(nil, w.state, 1)
-	local h = slice(w).hist["1"].i
+	local h = slice(w).hist["1"].o
 	T.eq(#h, 3)
 	T.eq(h[1][1], 1)
 	T.eq(h[3][1], 0)
@@ -982,13 +1108,13 @@ end)
 T.test("older save in the same Lua state: the buffer of a later month is dropped", function()
 	local w = world()
 	local gs = worker(w)
-	arrive(gs, w, { person(w, 101, 102, 200, 1) })
-	arrive(gs, w, { person(w, 101, 102, 200, 1) })
+	arrive(gs, w, { person(w, 202, 102, 200, 1) })
+	arrive(gs, w, { person(w, 202, 102, 200, 1) })
 	-- back in time by a month (an older save), new state
 	w.state = T.mock.engineState()
 	w.gameTime = w.gameTime - MONTH
-	arrive(gs, w, { person(w, 101, 102, 200, 1) })
-	T.eq(slice(w).cur.counts["1"][1], 1)
+	arrive(gs, w, { person(w, 202, 102, 200, 1) })
+	T.eq(slice(w).cur.counts["1"][2], 1)
 end)
 
 T.test("monthly line: one line, cut to fit, counters", function()
@@ -997,10 +1123,11 @@ T.test("monthly line: one line, cut to fit, counters", function()
 	gs.update(nil, w.state, 1)
 	for i = 1, 30 do
 		w.add(700 + i, "TOWN", { developmentActive = true })
-		w.add(800 + i, "TOWN_BUILDING", { town = 700 + i })
+		-- from town 3 (far: tier 2), 6000 m in 200 s: fast
+		w.add(800 + i, "TOWN_BUILDING", { town = 3 })
 		w.add(800 + i, "BOUNDING_VOLUME", { bbox = { min = { x = 0, y = 0 }, max = { x = 0, y = 0 } } })
 		w.add(900 + i, "TOWN_BUILDING", { town = 700 + i })
-		w.add(900 + i, "BOUNDING_VOLUME", { bbox = { min = { x = 2000, y = 0 }, max = { x = 2000, y = 0 } } })
+		w.add(900 + i, "BOUNDING_VOLUME", { bbox = { min = { x = 6000, y = 0 }, max = { x = 6000, y = 0 } } })
 		arrive(gs, w, { person(w, 800 + i, 900 + i, 200, 1) })
 	end
 	local before = #w.logs
@@ -1032,7 +1159,7 @@ T.test("full method: every transit arrival read, no cap; counters", function()
 	gs.update(nil, w.state, 1)
 	local n = model.TUNING.maxSamplesPerWorker * 3
 	local list = {}
-	for i = 1, n do list[i] = person(w, 101, 102, 200, 1) end
+	for i = 1, n do list[i] = person(w, 202, 102, 200, 1) end
 	-- one walker: an arrival, not transit, not read
 	list[#list + 1] = person(w, 101, 102, 200, 0, { mode = 0 })
 	arrive(gs, w, list)
@@ -1040,13 +1167,13 @@ T.test("full method: every transit arrival read, no cap; counters", function()
 	T.eq(st.arrivals, n + 1)
 	T.eq(st.lines, n)
 	T.eq(st.sampled, n)
-	T.eq(slice(w).cur.samples["1"].i[1], n)
+	T.eq(slice(w).cur.samples["1"].o[1], n)
 	T.eq(st.flushes, 1)
 	-- engine calls: 2 for the game time; per arrival SIM_PERSON; per transit
 	-- arrival origin exists, target TOWN_BUILDING (first only, then cached),
-	-- origin TOWN_BUILDING (101 cached after the first) and per read 2
-	-- bounding volumes + LOG_BOOK
-	T.eq(st.reads, 2 + (n + 1) + n + 2 + 3 * n)
+	-- origin TOWN_BUILDING (202 cached after the first), the neighbour
+	-- check (once a month) and per read 2 bounding volumes + LOG_BOOK
+	T.eq(st.reads, 2 + (n + 1) + n + 2 + 1 + 3 * n)
 	-- both methods name themselves in the monthly line
 	nextMonth(w, gs)
 	T.eq(w.logsWith("(full): arrivals " .. (n + 1) .. ", transit " .. n .. ", read " .. n), 1)
@@ -1054,7 +1181,7 @@ T.test("full method: every transit arrival read, no cap; counters", function()
 	local w2 = world()
 	local gs2 = worker(w2)
 	local list2 = {}
-	for i = 1, n do list2[i] = person(w2, 101, 102, 200, 1) end
+	for i = 1, n do list2[i] = person(w2, 202, 102, 200, 1) end
 	withTuning({ defaultStep = 1 }, function() arrive(gs2, w2, list2) end)
 	T.eq(slice(w2).cur.stats.sampled, model.TUNING.maxSamplesPerWorker)
 end)
@@ -1066,7 +1193,7 @@ T.test("full method with dev_tests off (the default): sampled as with sample, na
 	gs.update(nil, w.state, 1)
 	local n = model.TUNING.maxSamplesPerWorker * 3
 	local list = {}
-	for i = 1, n do list[i] = person(w, 101, 102, 200, 1) end
+	for i = 1, n do list[i] = person(w, 202, 102, 200, 1) end
 	withTuning({ defaultStep = 1 }, function() arrive(gs, w, list) end)
 	T.eq(slice(w).cur.stats.sampled, model.TUNING.maxSamplesPerWorker, "capped: not the full method")
 	nextMonth(w, gs)
@@ -1077,17 +1204,17 @@ end)
 T.test("a buffer from another save is dropped", function()
 	local w = world()
 	local gs = worker(w)
-	arrive(gs, w, { person(w, 101, 102, 200, 1) })
+	arrive(gs, w, { person(w, 202, 102, 200, 1) })
 	-- the Lua state outlives a load: a new save in the same month. Seen 2-5:
 	-- the 5th is sampled and flushes into a state of another token
 	w.state = T.mock.engineState()
 	local list = {}
-	for i = 1, 4 do list[i] = person(w, 101, 102, 200, 1) end
+	for i = 1, 4 do list[i] = person(w, 202, 102, 200, 1) end
 	arrive(gs, w, list)
 	T.eq(slice(w).cur.counts["1"], nil)
 	-- the buffer starts over on the new save
-	arrive(gs, w, { person(w, 101, 102, 200, 1) })
-	T.eq(slice(w).cur.counts["1"][1], 1)
+	arrive(gs, w, { person(w, 202, 102, 200, 1) })
+	T.eq(slice(w).cur.counts["1"][2], 1)
 end)
 
 T.test("switched off: no reads, no state, onDisable starts over", function()
@@ -1095,7 +1222,7 @@ T.test("switched off: no reads, no state, onDisable starts over", function()
 		local w = world()
 		local gs = worker(w)
 		gs.update(nil, w.state, 1)
-		arrive(gs, w, { person(w, 101, 102, 200, 1) })
+		arrive(gs, w, { person(w, 202, 102, 200, 1) })
 		T.truthy(slice(w).cur.counts["1"])
 		w.modParams = { passenger_speed_xp = 1 }
 		-- a new worker's first update runs the core's on/off check
@@ -1103,7 +1230,7 @@ T.test("switched off: no reads, no state, onDisable starts over", function()
 		gs.update(nil, w.state, 1)
 		T.eq(next(slice(w).cur.counts), nil)
 		local sets = w.state.sets
-		T.eq(arrive(gs, w, { person(w, 101, 102, 200, 1) }), nil)
+		T.eq(arrive(gs, w, { person(w, 202, 102, 200, 1) }), nil)
 		nextMonth(w, gs)
 		T.eq(w.state.sets, sets)
 		T.eq(next(sentXp(w)), nil)
@@ -1187,20 +1314,20 @@ T.test("regression: the game's Lua (no table.maxn) reads the LOG_BOOK, so sample
 	local w = world()
 	local gs = worker(w)
 	gs.update(nil, w.state, 1)
-	arrive(gs, w, { person(w, 101, 102, 200, 1) })
+	arrive(gs, w, { person(w, 202, 102, 200, 1) })
 	local st = slice(w).cur.stats
 	T.eq(st.sampled, 1)
 	T.eq(st.noTrip, nil, "the in-game symptom: every sample 'no trip'")
 	T.eq(st.logErrors, nil)
-	T.eq(slice(w).cur.samples["1"].i[1], 1)
+	T.eq(slice(w).cur.samples["1"].o[1], 1)
 end)
 
 T.test("game LOG_BOOK shapes: long trip as a lower bound, a change, the final walk at now", function()
 	local w = world()
 	local gs = worker(w)
 	gs.update(nil, w.state, 1)
-	-- three keys (in town 1, out to 2, out to 3) so each is sampled first
-	arrive(gs, w, { gamePerson(w, 101, 102, CHANGE), gamePerson(w, 101, 201, LONG), gamePerson(w, 102, 301, AT_BUILDING) })
+	-- three keys (out to 1, 2 and 3) so each is sampled first
+	arrive(gs, w, { gamePerson(w, 202, 102, CHANGE), gamePerson(w, 101, 201, LONG), gamePerson(w, 102, 301, AT_BUILDING) })
 	local s = slice(w)
 	local st = s.cur.stats
 	T.eq(st.sampled, 3)
@@ -1211,8 +1338,8 @@ T.test("game LOG_BOOK shapes: long trip as a lower bound, a change, the final wa
 	T.eq(st.noTripAtBuilding, 1)
 	T.eq(st.noTripEmpty, nil)
 	T.eq(st.noTripNoTime, nil)
-	-- CHANGE: 2000 m in 900 s + 1 change x 300 s, expected 13.89 / 3 m/s
-	T.near(s.cur.samples["1"].i[2], 2000 / 1200 / (13.89 / 3), 1e-9)
+	-- CHANGE: 4800 m in 900 s + 1 change x 300 s, expected 22.22 / 2 m/s
+	T.near(s.cur.samples["1"].o[2], 4800 / 1200 / (22.22 / 2), 1e-9)
 	-- LONG: 10000 m in at least 1127 s + 2 x 300 s, expected 22.22 / 2
 	T.near(s.cur.samples["2"].o[2], 10000 / (1127 + 600) / (22.22 / 2), 1e-9)
 	T.eq(s.cur.samples["3"], nil)
@@ -1249,7 +1376,7 @@ T.test("diagnostics: reasons apart, read errors counted, dumps capped per month"
 	-- an empty LOG_BOOK, a log whose times throw, a future-stamped log
 	local function add(p, lb)
 		w.add(p, "SIM_PERSON", { targetOrAtEntity = 102, lastMoveMode = 2,
-			destinations = T.mock.userdata({ 101, 102, -1 }), lastNonResType = 0 })
+			destinations = T.mock.userdata({ 202, 102, -1 }), lastNonResType = 0 })
 		w.add(p, "LOG_BOOK", lb)
 		return p
 	end
@@ -1289,7 +1416,7 @@ T.test("a state saved before the dumps existed (cur without raw) still merges", 
 	d.f.passenger_speed_xp.cur.raw = nil
 	w.state:set(d)
 	w.add(6001, "SIM_PERSON", { targetOrAtEntity = 102, lastMoveMode = 2,
-		destinations = T.mock.userdata({ 101, 102, -1 }), lastNonResType = 0 })
+		destinations = T.mock.userdata({ 202, 102, -1 }), lastNonResType = 0 })
 	w.add(6001, "LOG_BOOK", { name2log = {}, refEntity2name2log = {} })
 	arrive(gs, w, { 6001 })
 	T.eq(#slice(w).cur.raw, 1)
@@ -1302,13 +1429,13 @@ T.test("dumps: in P4's form; a read error with a trip still samples; a broken re
 	local gs = worker(w)
 	gs.update(nil, w.state, 1)
 	-- CHANGE plus a ref entry whose log throws: the trip still counts
-	local p = gamePerson(w, 101, 102, CHANGE, function(m)
+	local p = gamePerson(w, 202, 102, CHANGE, function(m)
 		m[99] = setmetatable({}, { __index = function() error("gone") end })
 	end)
 	arrive(gs, w, { p })
 	local s = slice(w)
 	T.eq(s.cur.stats.logErrors, nil, "a ref whose byName throws reads as no log of it")
-	T.eq(s.cur.samples["1"].i[1], 1)
+	T.eq(s.cur.samples["1"].o[1], 1)
 	-- a ref map that cannot be walked: counted, the dump names it, the
 	-- trip from the other logs is still used
 	local q = gamePerson(w, 101, 201, CHANGE, function()
@@ -1741,18 +1868,18 @@ T.test("region: a sample is rated against the table row of era_and_region's regi
 	end)
 end)
 
-T.test("region: in town too, and a switch counts from the next month's buffer", function()
+T.test("region: out of town, a switch counts from the next month's buffer", function()
 	withTable(realTable, function()
 		local w = world()
 		local gs = withRegion(w, "japan")
 		gs.update(nil, w.state, 1)
-		-- 2000 m in 600 s in town: japan 1960 3.8 km/h
-		arrive(gs, w, { person(w, 101, 102, 600, 1) })
-		T.near(slice(w).cur.samples["1"].i[2], 2000 / 600 / (3.8 / 3.6), 1e-9)
+		-- 8000 m in 3000 s from the neighbour: japan 1960 7.9 km/h
+		arrive(gs, w, { person(w, 201, 102, 3000, 1) })
+		T.near(slice(w).cur.samples["1"].o[2], 8000 / 3000 / (7.9 / 3.6), 1e-9)
 		w.state.data.f.era_and_region.region = "north_america"
 		nextMonth(w, gs)
-		arrive(gs, w, { person(w, 101, 102, 600, 1) })
-		T.near(slice(w).cur.samples["1"].i[2], 2000 / 600 / (4.2 / 3.6), 1e-9)
+		arrive(gs, w, { person(w, 201, 102, 3000, 1) })
+		T.near(slice(w).cur.samples["1"].o[2], 8000 / 3000 / (12.5 / 3.6), 1e-9)
 		T.eq(w.state.data.f.era_and_region.region, "north_america")
 	end)
 end)
@@ -1763,12 +1890,12 @@ T.test("region: a switch in the middle of a month leaves that month's samples on
 		local w = world()
 		local gs = withRegion(w, "japan")
 		gs.update(nil, w.state, 1)
-		arrive(gs, w, { person(w, 101, 102, 600, 1) })
+		arrive(gs, w, { person(w, 201, 102, 3000, 1) })
 		w.state.data.f.era_and_region.region = "north_america"
-		arrive(gs, w, { person(w, 101, 102, 600, 1) })
-		local i = slice(w).cur.samples["1"].i
-		T.eq(i[1], 2)
-		T.near(i[2], 2 * 2000 / 600 / (3.8 / 3.6), 1e-9)
+		arrive(gs, w, { person(w, 201, 102, 3000, 1) })
+		local o = slice(w).cur.samples["1"].o
+		T.eq(o[1], 2)
+		T.near(o[2], 2 * 8000 / 3000 / (7.9 / 3.6), 1e-9)
 	end) end)
 end)
 
@@ -1834,12 +1961,14 @@ T.test("ratio histogram: in / out of town, capped trips, month_summary keys, res
 		gs.update(nil, w.state, 1)
 		local closed = slice(w).month
 		arrive(gs, w, {
-			-- this world rates 101 -> 102 at about 1714 / s (1200 s: 1.43)
-			person(w, 101, 102, 6000, 1),  -- in town: 0.29 -> lt05
-			person(w, 101, 102, 1000, 1),  -- in town: 1.71 -> 15_2
-			person(w, 101, 102, 300, 1),   -- in town: 5.7 -> 4_6, capped
-			person(w, 101, 102, 150, 1),   -- in town: 11.4 -> ge8, capped
-			person(w, 201, 102, 600, 1),   -- out of town: 4.x -> 4_6, capped
+			-- this world rates 202 -> 102 at about 1662 / s (1965 Europe
+			-- 10.4 km/h between towns)
+			person(w, 202, 102, 6000, 1),  -- 0.28 -> lt05
+			person(w, 202, 102, 1000, 1),  -- 1.66 -> 15_2
+			person(w, 202, 102, 300, 1),   -- 5.5 -> 4_6, capped
+			person(w, 202, 102, 150, 1),   -- 11.1 -> ge8, capped
+			person(w, 201, 102, 600, 1),   -- 4.6 -> 4_6, capped
+			person(w, 101, 102, 150, 1),   -- in town: not measured, in no bin
 		})
 		local before = slice(w).last and slice(w).last.towns["1"] and slice(w).last.towns["1"].m
 		nextMonth(w, gs)
@@ -1847,15 +1976,18 @@ T.test("ratio histogram: in / out of town, capped trips, month_summary keys, res
 		T.eq(ms.month, closed)
 		local v = ms.v
 		T.eq(v.measured, 5)
-		T.eq(v.ratio_i_lt05, 1); T.eq(v.ratio_i_15_2, 1); T.eq(v.ratio_i_4_6, 1); T.eq(v.ratio_i_ge8, 1)
-		T.eq(v.ratio_i_capped, 2); T.eq(v.ratio_i_05_1, 0); T.eq(v.ratio_i_2_3, 0)
-		T.eq(v.ratio_o_4_6, 1); T.eq(v.ratio_o_capped, 1); T.eq(v.ratio_o_lt05, 0)
+		T.eq(v.ratio_o_lt05, 1); T.eq(v.ratio_o_15_2, 1); T.eq(v.ratio_o_4_6, 2); T.eq(v.ratio_o_ge8, 1)
+		T.eq(v.ratio_o_capped, 3); T.eq(v.ratio_o_05_1, 0); T.eq(v.ratio_o_2_3, 0)
+		-- the in-town keys stay (readers keep their columns), at 0
+		for _, k in ipairs(histKeys("i")) do T.eq(v[k], 0, k) end
+		T.eq(v.ratio_i_capped, 0)
 		local n = 0
 		for k, x in pairs(v) do T.eq(type(x), "number", k); n = n + 1 end
 		T.eq(n, 1 + 2 * 10, "measured + 9 bins and capped, in and out")
 		for _, c in ipairs({ "i", "o" }) do for _, k in ipairs(histKeys(c)) do T.truthy(v[k] ~= nil, k) end end
 		-- the capped trips still rate at the cap in the multiplier's sum
-		T.near(slice(w).last.towns["1"].r[1], 1714 / 6000 + 1714 / 1000 + 2 * model.TUNING.ratioCap, 0.01)
+		T.near(slice(w).last.towns["1"].r[2], 1662 / 6000 + 1662 / 1000 + 3 * model.TUNING.ratioCap, 0.01)
+		T.eq(slice(w).last.towns["1"].r[1], 0)
 		T.eq(before, nil)
 		-- the next month starts from zero
 		nextMonth(w, gs)
@@ -1875,12 +2007,29 @@ T.test("ratio histogram: a state saved before it (no rh / rc) merges and closes"
 		local s = slice(w)
 		s.cur.rh, s.cur.rc = nil, nil
 		nextMonth(w, gs)
-		T.eq(slice(w).month_summary.v.ratio_i_lt05, 0)
+		T.eq(slice(w).month_summary.v.ratio_o_lt05, 0)
 		s = slice(w)
 		s.cur.rh, s.cur.rc = nil, nil
-		arrive(gs, w, { person(w, 101, 102, 6000, 1) })
-		T.eq(slice(w).cur.rh.i[1], 1)
+		arrive(gs, w, { person(w, 202, 102, 6000, 1) })
+		T.eq(slice(w).cur.rh.o[1], 1)
 		nextMonth(w, gs)
-		T.eq(slice(w).month_summary.v.ratio_i_lt05, 1)
+		T.eq(slice(w).month_summary.v.ratio_o_lt05, 1)
 	end)
+end)
+
+T.test("texts: the description and the method tooltip speak of arrivals from other towns only (D-20261126-04)", function()
+	local F = f.F or f
+	local d = F.description
+	T.truthy(d.ja:find("ほかの町から公共交通で着いた住民", 1, true), "ja: from other towns")
+	T.truthy(d.ja:find("同じ町の中の移動には、上乗せは付きません", 1, true), "ja: none within a town")
+	T.eq(d.ja:find("市内と市外で別", 1, true), nil)
+	T.truthy(d.en:find("arriving by public transport from another town", 1, true), "en: from another town")
+	T.truthy(d.en:find("Trips within one town earn no trip speed bonus", 1, true), "en: none within a town")
+	T.eq(d.en:find("separate for trips in and between towns", 1, true), nil)
+	local tip = F.params[1].tooltip
+	T.truthy(tip.ja:find("市外から着いた住民を月約10人", 1, true), "ja tooltip")
+	T.truthy(tip.ja:find("市内の到着は数えるだけで読みません", 1, true), "ja tooltip: in town counted only")
+	T.eq(tip.ja:find("市内／市外ごと", 1, true), nil)
+	T.truthy(tip.en:find("arriving from other towns are read per town and month", 1, true), "en tooltip")
+	T.eq(tip.en:find("per town, class and month", 1, true), nil)
 end)

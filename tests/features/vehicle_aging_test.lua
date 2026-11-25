@@ -82,14 +82,71 @@ local function tick(w)
 	return gs
 end
 
--- the engine takes the modifier commands sent so far
-local function apply(w)
-	for _, c in ipairs(w.sent) do
-		if c.kind == "vehmod" and not c.applied then
-			c.applied = true
-			w.components[c.v].TRANSPORT_VEHICLE.modifiers = c.m
+-- Vanilla's vehicle_modifier script (base content/vehicle/
+-- vehicle_modifier.script.tl, handleEvent and getVehicleModifiers) in Lua:
+-- per vehicle one entry per sender id; on a change the vehicle's four
+-- scales become 1 + sum(value - 1) of its entries, written over whatever
+-- the vehicle had; an empty entry is taken out, the last one out writes
+-- Modifiers.new(). w.vmod: { [entity] = { [id] = { Modification = v } } }.
+local function deepEq(a, b)
+	if type(a) ~= type(b) then return false end
+	if type(a) ~= "table" then return a == b end
+	for k, v in pairs(a) do if not deepEq(v, b[k]) then return false end end
+	for k in pairs(b) do if a[k] == nil then return false end end
+	return true
+end
+
+local function vanillaWrite(w, e, entries)
+	local c = { TopSpeed = 1, Noise = 1, Pollution = 1, Comfort = 1 }
+	for _, mods in pairs(entries or {}) do
+		for k, v in pairs(mods) do
+			if c[k] then c[k] = c[k] + (v - 1) end
 		end
 	end
+	w.components[e].TRANSPORT_VEHICLE.modifiers = { topSpeedScale = c.TopSpeed, noiseScale = c.Noise, pollutionScale = c.Pollution, comfortScale = c.Comfort }
+	w.vwrites = (w.vwrites or 0) + 1
+end
+
+local function vanillaEvent(w, p)
+	w.vmod = w.vmod or {}
+	if not w.entities[p.entity] then
+		w.vmodErrors = (w.vmodErrors or 0) + 1
+		return
+	end
+	local cur = w.vmod[p.entity]
+	local new = p.modifications
+	if next(new) == nil then new = nil end
+	if deepEq(cur and cur[p.id] or nil, new) then return end
+	if not new then
+		cur[p.id] = nil
+		if next(cur) == nil then
+			w.vmod[p.entity] = nil
+			vanillaWrite(w, p.entity, nil)
+			return
+		end
+	end
+	if not cur then
+		cur = {}
+		w.vmod[p.entity] = cur
+	end
+	cur[p.id] = new
+	vanillaWrite(w, p.entity, cur)
+end
+
+-- the engine runs the events sent so far through vanilla's script
+local function apply(w)
+	for _, c in ipairs(w.sent) do
+		if c.kind == "event" and c.id == "VehicleModifier" and not c.applied then
+			c.applied = true
+			T.eq(c.src, ""); T.eq(c.name, "ChangeModifier")
+			vanillaEvent(w, c.p)
+		end
+	end
+end
+
+-- landmarks.script's entry for a vehicle (its closest town changed)
+local function landmark(w, e, mods)
+	vanillaEvent(w, { entity = e, id = "landmarks.script", modifications = mods })
 end
 
 local function sent(w, kind)
@@ -98,6 +155,19 @@ local function sent(w, kind)
 		if c.kind == kind then out[#out + 1] = c end
 	end
 	return out
+end
+
+-- this feature's entries sent (the events to vanilla's script)
+local function entries(w)
+	local out = {}
+	for _, c in ipairs(w.sent) do
+		if c.kind == "event" and c.id == "VehicleModifier" then out[#out + 1] = c end
+	end
+	return out
+end
+
+local function scales(w, e)
+	return w.components[e].TRANSPORT_VEHICLE.modifiers
 end
 
 local function slice(w)
@@ -160,32 +230,29 @@ T.test("vehicle factor: the mean of the parts, rounded up to 0.05; parts without
 	T.eq(model.vehicleFactor(nil, 1500, 1000), 0)
 end)
 
-T.test("plan: others' scales are the base; only a change gives a command", function()
-	-- vanilla 1.0, factor 0.5 at x1.5 max -> 1.25
-	local p = model.plan(nil, { pollutionScale = 1, noiseScale = 1 }, 0.5, 1.5, 7)
-	T.eq(p.pollution, 1.25); T.eq(p.noise, 1.25); T.eq(p.rec.k, 1.25); T.eq(p.rec.m, 7)
-	-- another mod's 0.8 under ours: kept as the base
-	p = model.plan(nil, { pollutionScale = 0.8, noiseScale = 1 }, 1, 1.5, 7)
-	T.near(p.pollution, 1.2, 1e-9); T.eq(p.noise, 1.5)
-	-- ours still there, the same factor: nothing
-	T.eq(model.plan(p.rec, { pollutionScale = p.pollution, noiseScale = p.noise }, 1, 1.5, 8), nil)
-	-- a new factor on ours: from the base, not on top of ours
-	local r = model.plan(nil, { pollutionScale = 0.8, noiseScale = 1 }, 0.5, 1.5, 7).rec
-	local q = model.plan(r, { pollutionScale = r.p, noiseScale = r.n }, 1, 1.5, 13)
-	T.near(q.pollution, 1.2, 1e-9); T.eq(q.noise, 1.5); T.eq(q.foreign, nil)
-	-- someone else wrote 0.5 since: their value is the base
-	q = model.plan(r, { pollutionScale = 0.5, noiseScale = 1 }, 1, 1.5, 13)
-	T.eq(q.foreign, true); T.near(q.pollution, 0.75, 1e-9)
-	-- factor back to 0 (replaced parts): ours come out again
-	q = model.plan(r, { pollutionScale = r.p, noiseScale = r.n }, 0, 1.5, 13)
-	T.near(q.pollution, 0.8, 1e-9); T.eq(q.noise, 1); T.eq(q.rec, nil)
-	-- nothing ours, factor 0: nothing
-	T.eq(model.plan(nil, { pollutionScale = 2, noiseScale = 2 }, 0, 1.5, 13), nil)
-	-- restore
-	local back = model.restore(r, { pollutionScale = r.p, noiseScale = r.n })
-	T.near(back.pollution, 0.8, 1e-9); T.eq(back.noise, 1)
-	T.eq(model.restore(r, { pollutionScale = 0.5, noiseScale = 1 }), nil)
-	T.eq(model.restore(nil, { pollutionScale = 1, noiseScale = 1 }), nil)
+T.test("entry: 1 + (max - 1) f on noise and pollution only; none at f 0; empty takes it out", function()
+	T.eq(model.target(0.5, 1.5), 1.25)
+	T.eq(model.target(1, 1.5), 1.5)
+	T.eq(model.target(1, 2), 2)
+	T.eq(model.target(0, 1.5), nil)
+	T.eq(model.target(-1, 1.5), nil)
+	T.eq(model.target(nil, 1.5), nil)
+	T.eq(model.target(0.5, 1), nil, "a scale of 1 adds nothing: no entry")
+	-- 4 decimals, as written
+	T.eq(model.target(1 / 3, 1.5), 1.1667)
+	local c = model.changer(7, 1.25)
+	T.eq(c.entity, 7)
+	T.eq(c.id, "hummer_age_of_mobility.vehicle_aging")
+	T.eq(c.modifications.Noise, 1.25)
+	T.eq(c.modifications.Pollution, 1.25)
+	T.eq(c.modifications.TopSpeed, nil)
+	T.eq(c.modifications.Comfort, nil)
+	local n = 0
+	for _ in pairs(c.modifications) do n = n + 1 end
+	T.eq(n, 2)
+	local e = model.changer(7, nil)
+	T.eq(e.id, "hummer_age_of_mobility.vehicle_aging")
+	T.eq(next(e.modifications), nil)
 end)
 
 T.test("monthly charge: running cost x (scale - 1) / 12, nothing before the lifespan", function()
@@ -201,7 +268,10 @@ end)
 -- the game script
 ------------------------------------------------------------------------
 
-T.test("month pass: only vehicles past their lifespan get modifiers; speed and comfort stay", function()
+T.test("regression: the scales go in as an entry of vanilla's vehicle modifier table, never written directly", function()
+	-- vanilla's vehicle_modifier script writes all four scales from its own
+	-- entries whenever a landmark (or a mission) changes one: scales written
+	-- directly were lost (ships back at 1 / 1 in game 2026-11-16)
 	local w = world()
 	-- 5 years past (factor 0.5), with another mod's speed / comfort / pollution
 	vehicle(w, 1, { { MODEL, -5 * YEAR } }, { modifiers = { topSpeedScale = 0.9, comfortScale = 1.1, pollutionScale = 0.8, noiseScale = 1 } })
@@ -210,16 +280,56 @@ T.test("month pass: only vehicles past their lifespan get modifiers; speed and c
 	-- no lifespan in its model
 	vehicle(w, 3, { { MODEL_NONE, -100 * YEAR } })
 	tick(w)
-	local cmds = sent(w, "vehmod")
+	T.eq(#sent(w, "vehmod"), 0, "no makeVehicleSetModifiersCmd")
+	local cmds = entries(w)
 	T.eq(#cmds, 1)
-	T.eq(cmds[1].v, 1)
-	T.eq(cmds[1].m.topSpeedScale, 0.9)
-	T.eq(cmds[1].m.comfortScale, 1.1)
-	T.near(cmds[1].m.pollutionScale, 0.8 * 1.25, 1e-9)
-	T.near(cmds[1].m.noiseScale, 1.25, 1e-9)
-	T.truthy(slice(w).veh["1"])
+	T.eq(cmds[1].src, "")
+	T.eq(cmds[1].name, "ChangeModifier")
+	T.eq(cmds[1].p.entity, 1)
+	T.eq(cmds[1].p.id, "hummer_age_of_mobility.vehicle_aging")
+	T.eq(cmds[1].p.modifications.Noise, 1.25)
+	T.eq(cmds[1].p.modifications.Pollution, 1.25)
+	-- speed and comfort are not ours
+	T.eq(cmds[1].p.modifications.TopSpeed, nil)
+	T.eq(cmds[1].p.modifications.Comfort, nil)
+	T.eq(slice(w).veh["1"], 1.25)
 	T.eq(slice(w).veh["2"], nil)
 	T.eq(w.logsWith("3 vehicles, 1 past their lifespan"), 1)
+	-- vanilla writes the vehicle's scales from its entries
+	apply(w)
+	T.eq(scales(w, 1).noiseScale, 1.25)
+	T.eq(scales(w, 1).pollutionScale, 1.25)
+	T.eq(scales(w, 1).topSpeedScale, 1)
+end)
+
+T.test("a landmark rewriting the vehicle keeps the ageing entry: vanilla adds the two", function()
+	local w = world()
+	-- factor 1: x1.5
+	vehicle(w, 1, { { MODEL, -10 * YEAR } }, { carrier = "WATER" })
+	tick(w)
+	apply(w)
+	T.eq(scales(w, 1).pollutionScale, 1.5)
+	-- the ship comes near a town with the statue of liberty (WATER pollution
+	-- 0.8): 1 + 0.5 - 0.2
+	landmark(w, 1, { Pollution = 0.8 })
+	T.near(scales(w, 1).pollutionScale, 1.3, 1e-9)
+	T.eq(scales(w, 1).noiseScale, 1.5)
+	-- a town with the lighthouse (WATER speed 1.2): ours stay as they were
+	landmark(w, 1, { TopSpeed = 1.2 })
+	T.eq(scales(w, 1).pollutionScale, 1.5)
+	T.eq(scales(w, 1).noiseScale, 1.5)
+	T.near(scales(w, 1).topSpeedScale, 1.2, 1e-9)
+	-- a town without a landmark: the landmark's entry out, ours stay
+	landmark(w, 1, {})
+	T.eq(scales(w, 1).pollutionScale, 1.5)
+	T.eq(scales(w, 1).noiseScale, 1.5)
+	T.eq(scales(w, 1).topSpeedScale, 1)
+	-- the next month: nothing to send (the entry is in vanilla's table), and
+	-- the line has the vehicle's entry and scales
+	nextMonth(w)
+	tick(w)
+	T.eq(#entries(w), 1)
+	T.eq(w.logsWith("0 of 1 entries from earlier months at 1 / 1 (sent again); WATER 1: entry x1.5000, now p 1.5000 n 1.5000"), 1, w.logs[#w.logs])
 end)
 
 T.test("month summary: the month line's numbers in the state for the telemetry; no vehicles reads 0", function()
@@ -234,7 +344,7 @@ T.test("month summary: the month line's numbers in the state for the telemetry; 
 	-- as the line "3 vehicles, 1 past their lifespan"
 	T.eq(v.vehicles, 3); T.eq(v.past_life, 1)
 	T.eq(v.f025 + v.f050 + v.f075 + v.f100, 1)
-	T.eq(v.bill, slice(w).last.bill); T.eq(v.sent, 1); T.eq(v.failed, 0); T.eq(v.foreign, 0)
+	T.eq(v.bill, slice(w).last.bill); T.eq(v.sent, 1); T.eq(v.failed, 0); T.eq(v.entries, 0); T.eq(v.unscaled, 0)
 	for k, x in pairs(v) do T.eq(type(x), "number", k) end
 	local w2 = world()
 	tick(w2)
@@ -243,26 +353,27 @@ T.test("month summary: the month line's numbers in the state for the telemetry; 
 	T.eq(slice(w2).month_summary.v.bill, 0)
 end)
 
-T.test("month pass: only the vehicles whose factor changed get a command", function()
+T.test("month pass: only the vehicles whose value changed get an event", function()
 	local w = world()
 	vehicle(w, 1, { { MODEL, -5 * YEAR } })
 	vehicle(w, 2, { { MODEL, -2 * YEAR } })
 	tick(w)
-	T.eq(#sent(w, "vehmod"), 2)
+	T.eq(#entries(w), 2)
 	apply(w)
 	-- the same month again: nothing
 	tick(w)
-	T.eq(#sent(w, "vehmod"), 2)
+	T.eq(#entries(w), 2)
 	-- a month on: both factors move by less than a step from their rounded
 	-- value (0.5 -> 0.508, 0.2 -> 0.208 round up to 0.55 / 0.25): both again;
 	-- the month after: still within the step, nothing
 	nextMonth(w)
 	tick(w)
-	T.eq(#sent(w, "vehmod"), 4)
+	T.eq(#entries(w), 4)
 	apply(w)
+	T.near(scales(w, 1).pollutionScale, 1.275, 1e-9, "the new value replaces ours, not on top")
 	nextMonth(w)
 	tick(w)
-	T.eq(#sent(w, "vehmod"), 4)
+	T.eq(#entries(w), 4)
 	-- a summary line a month, none for the repeat
 	T.eq(w.logsWith("past their lifespan"), 3)
 end)
@@ -272,8 +383,8 @@ T.test("parts: the factor is the mean of the parts' (oldest and newest together)
 	-- a 10-years-past locomotive (1) and a new wagon (0) -> 0.5
 	vehicle(w, 1, { { MODEL, -10 * YEAR }, { MODEL, w.gameTime - YEAR } })
 	tick(w)
-	T.near(sent(w, "vehmod")[1].m.pollutionScale, 1.25, 1e-9)
-	T.eq(slice(w).veh["1"].k, 1.25)
+	T.eq(entries(w)[1].p.modifications.Pollution, 1.25)
+	T.eq(slice(w).veh["1"], 1.25)
 end)
 
 T.test("bill: running cost x (scale - 1) / 12 a month per carrier, nominal (no price index)", function()
@@ -330,70 +441,89 @@ T.test("more than a batch: the rest go in the next updates, the bill once", func
 	local w = world()
 	for e = 1, 250 do vehicle(w, e, { { MODEL, -5 * YEAR } }, { cost = 1200 }) end
 	tick(w)
-	T.eq(#sent(w, "vehmod"), 200)
+	T.eq(#entries(w), 200)
 	T.eq(slice(w).more, true)
 	T.eq(#sent(w, "journal"), 1)
 	tick(w)
-	T.eq(#sent(w, "vehmod"), 250)
+	T.eq(#entries(w), 250)
 	T.eq(slice(w).more, nil)
 	T.eq(#sent(w, "journal"), 1)
 	-- no vehicle twice
 	local seen = {}
-	for _, c in ipairs(sent(w, "vehmod")) do
-		T.eq(seen[c.v], nil); seen[c.v] = true
+	for _, c in ipairs(entries(w)) do
+		T.eq(seen[c.p.entity], nil); seen[c.p.entity] = true
 	end
-	T.eq(w.logsWith("the rest of the modifier commands sent (50)"), 1)
+	T.eq(w.logsWith("the rest of the modifier entries sent (50)"), 1)
 end)
 
-T.test("a vehicle written this month is not written again before its command is in", function()
+T.test("an entry is sent once: not again before the engine has taken it, nor at the next month", function()
 	local w = world()
-	for e = 1, 201 do vehicle(w, e, { { MODEL, -5 * YEAR } }) end
+	-- factor 1 (20 years past): the value stays the same month after month
+	for e = 1, 201 do vehicle(w, e, { { MODEL, -20 * YEAR } }) end
 	tick(w)
 	-- the first 200 not applied yet (the engine is behind): the next update
-	-- must not take their old scale as someone else's and multiply again
+	-- sends only the 201st
 	tick(w)
-	T.eq(#sent(w, "vehmod"), 201)
-	T.eq(slice(w).veh["1"].p, 1.25)
+	T.eq(#entries(w), 201)
+	T.eq(slice(w).veh["1"], 1.5)
+	-- a vehicle whose entry is not in effect (vanilla's table without it):
+	-- counted with its id and sent again once
+	apply(w)
+	vehicle(w, 202, { { MODEL, -20 * YEAR } }, { carrier = "WATER" })
+	local d = w.state:get()
+	d.f.vehicle_aging.veh["202"] = 1.5
+	w.state:set(d)
+	nextMonth(w)
+	tick(w)
+	T.eq(#entries(w), 202)
+	T.eq(entries(w)[202].p.entity, 202)
+	T.eq(w.logsWith("1 of 202 entries from earlier months at 1 / 1 (sent again) (e.g. 202 (entry x1.5000, WATER))"), 1, w.logs[#w.logs])
+	T.eq(slice(w).month_summary.v.unscaled, 1)
+	T.eq(slice(w).month_summary.v.entries, 202)
+	-- in effect now: the month after, nothing
+	apply(w)
+	T.eq(scales(w, 202).pollutionScale, 1.5)
+	nextMonth(w)
+	tick(w)
+	T.eq(#entries(w), 202)
+	T.eq(w.logsWith("0 of 202 entries from earlier months at 1 / 1"), 1)
 end)
 
-T.test("kept: scales from an earlier month are checked; a reset one is put on again", function()
+T.test("onDisable: our entries come out, a landmark's stays; the state starts over", function()
 	local w = world()
 	vehicle(w, 1, { { MODEL, -10 * YEAR } })
 	vehicle(w, 2, { { MODEL, -10 * YEAR } })
+	-- a gone vehicle with a record: no event for it (vanilla would log an error)
+	vehicle(w, 3, { { MODEL, -10 * YEAR } })
 	tick(w)
 	apply(w)
-	-- after a load the engine has vehicle 2 back at 1.0
-	w.components[2].TRANSPORT_VEHICLE.modifiers = { topSpeedScale = 1, noiseScale = 1, pollutionScale = 1, comfortScale = 1 }
-	nextMonth(w)
-	tick(w)
-	T.eq(w.logsWith("1 of 2 kept since they were written, 1 changed by someone else"), 1)
-	local last = sent(w, "vehmod")[#sent(w, "vehmod")]
-	T.eq(last.v, 2); T.eq(last.m.pollutionScale, 1.5)
-end)
-
-T.test("onDisable: our scales come out, others' stay; the state starts over", function()
-	local w = world()
-	vehicle(w, 1, { { MODEL, -10 * YEAR } }, { modifiers = { topSpeedScale = 0.9, comfortScale = 1, pollutionScale = 0.8, noiseScale = 1 } })
-	vehicle(w, 2, { { MODEL, -10 * YEAR } })
-	tick(w)
-	apply(w)
-	-- another mod writes vehicle 2 after us
-	w.components[2].TRANSPORT_VEHICLE.modifiers = { topSpeedScale = 1, noiseScale = 1, pollutionScale = 0.5, comfortScale = 1 }
-	local before = #sent(w, "vehmod")
+	w.entities[3] = nil
+	landmark(w, 1, { Pollution = 0.8 })
+	T.near(scales(w, 1).pollutionScale, 1.3, 1e-9)
+	local before = #entries(w)
 	w.modParams = { vehicle_aging = 1 }
 	tick(w)
-	local cmds = sent(w, "vehmod")
-	T.eq(#cmds, before + 1)
-	T.eq(cmds[#cmds].v, 1)
-	T.near(cmds[#cmds].m.pollutionScale, 0.8, 1e-9)
-	T.near(cmds[#cmds].m.noiseScale, 1, 1e-9)
-	T.eq(cmds[#cmds].m.topSpeedScale, 0.9)
+	local cmds = entries(w)
+	T.eq(#cmds, before + 2)
+	for i = before + 1, #cmds do
+		T.eq(cmds[i].p.id, "hummer_age_of_mobility.vehicle_aging")
+		T.eq(next(cmds[i].p.modifications), nil, "empty: taken out")
+	end
+	apply(w)
+	T.eq(w.vmodErrors, nil)
+	-- vehicle 1: the landmark's alone; vehicle 2: vanilla's Modifiers.new()
+	T.near(scales(w, 1).pollutionScale, 0.8, 1e-9)
+	T.eq(scales(w, 1).noiseScale, 1)
+	T.eq(scales(w, 2).pollutionScale, 1)
+	T.eq(scales(w, 2).noiseScale, 1)
+	T.eq(w.vmod[2], nil)
+	T.eq(w.vmod[1]["hummer_age_of_mobility.vehicle_aging"], nil)
 	T.eq(next(slice(w)), nil)
-	T.eq(w.logsWith("1 vehicles' noise and pollution scales put back, 1 left"), 1)
+	T.eq(w.logsWith("switched off: 2 vehicles' noise and pollution entries taken out"), 1)
 	-- off: no more passes
 	nextMonth(w)
 	tick(w)
-	T.eq(#sent(w, "vehmod"), before + 1)
+	T.eq(#entries(w), before + 2)
 	T.eq(#sent(w, "journal"), 1)
 end)
 
@@ -403,17 +533,17 @@ T.test("a build in progress holds the pass; its post lets it go; a lost post 30 
 	-- the core subscribes on the first update
 	local gs = tick(w)
 	apply(w)
-	T.eq(#sent(w, "vehmod"), 1)
+	T.eq(#entries(w), 1)
 	-- half a year on the factor steps from 0.5 to 0.55..: a command is due
 	nextMonth(w, 6)
 	gs.handleEvent(nil, w.state, "", "", "onPreBuildProposal", {})
 	T.truthy(slice(w).inBuild)
 	tick(w)
-	T.eq(#sent(w, "vehmod"), 1)
+	T.eq(#entries(w), 1)
 	T.eq(#sent(w, "journal"), 1)
 	gs.handleEvent(nil, w.state, "", "", "onPostBuildProposal", {})
 	tick(w)
-	T.eq(#sent(w, "vehmod"), 2)
+	T.eq(#entries(w), 2)
 	T.eq(#sent(w, "journal"), 2)
 	-- a pre without its post holds 30 s only
 	apply(w)
@@ -422,7 +552,7 @@ T.test("a build in progress holds the pass; its post lets it go; a lost post 30 
 	d.f.vehicle_aging.inBuild = os.time() - 31
 	w.state:set(d)
 	tick(w)
-	T.eq(#sent(w, "vehmod"), 3)
+	T.eq(#entries(w), 3)
 end)
 
 T.test("switched off during a build: put back on a later try", function()
@@ -435,17 +565,19 @@ T.test("switched off during a build: put back on a later try", function()
 	w.state:set(d)
 	w.modParams = { vehicle_aging = 1 }
 	tick(w)
-	T.eq(#sent(w, "vehmod"), 1)
+	T.eq(#entries(w), 1)
 	T.truthy(slice(w).veh["1"])
 	d = w.state:get()
 	d.f.vehicle_aging.inBuild = nil
 	w.state:set(d)
 	tick(w)
-	T.eq(#sent(w, "vehmod"), 2)
-	T.eq(sent(w, "vehmod")[2].m.pollutionScale, 1)
+	T.eq(#entries(w), 2)
+	T.eq(next(entries(w)[2].p.modifications), nil)
+	apply(w)
+	T.eq(scales(w, 1).pollutionScale, 1)
 end)
 
-T.test("regression: a vehicle unreadable for one pass keeps its record (no double scale)", function()
+T.test("a vehicle unreadable for one pass keeps its record; its next value replaces ours", function()
 	local w = world()
 	vehicle(w, 1, { { MODEL, -5 * YEAR } })
 	tick(w)
@@ -455,13 +587,48 @@ T.test("regression: a vehicle unreadable for one pass keeps its record (no doubl
 	w.components[1].TRANSPORT_VEHICLE = nil
 	nextMonth(w)
 	tick(w)
-	T.truthy(slice(w).veh["1"])
+	T.eq(slice(w).veh["1"], 1.25)
 	w.components[1].TRANSPORT_VEHICLE = comp
 	nextMonth(w)
 	tick(w)
-	local last = sent(w, "vehmod")[#sent(w, "vehmod")]
-	-- 0.5 -> 0.55 (two months on): from the base 1, not from our 1.25
-	T.near(last.m.pollutionScale, 1.275, 1e-9)
+	-- 0.5 -> 0.55 (two months on): 1.275 in vanilla's table, not on top of 1.25
+	T.eq(entries(w)[#entries(w)].p.modifications.Pollution, 1.275)
+	apply(w)
+	T.near(scales(w, 1).pollutionScale, 1.275, 1e-9)
+end)
+
+T.test("replaced parts take the entry out; a sold vehicle's record goes without an event; a new setting re-sends", function()
+	local w = world()
+	vehicle(w, 1, { { MODEL, -10 * YEAR } })
+	vehicle(w, 2, { { MODEL, -10 * YEAR } })
+	tick(w)
+	apply(w)
+	-- vehicle 1 renewed in place (its parts bought now), vehicle 2 sold
+	w.components[1].TRANSPORT_VEHICLE.transportVehicleConfig = { vehicles = T.mock.userdata({ { purchaseTime = w.gameTime, maintenanceState = 1, part = { modelId = MODEL } } }) }
+	w.byType.TRANSPORT_VEHICLE[2] = nil
+	w.components[2] = nil
+	w.entities[2] = nil
+	nextMonth(w)
+	tick(w)
+	local cmds = entries(w)
+	T.eq(#cmds, 3)
+	T.eq(cmds[3].p.entity, 1)
+	T.eq(next(cmds[3].p.modifications), nil)
+	apply(w)
+	T.eq(w.vmodErrors, nil)
+	T.eq(scales(w, 1).pollutionScale, 1)
+	T.eq(slice(w).veh["1"], nil)
+	T.eq(slice(w).veh["2"], nil)
+	T.eq(w.logsWith("1 sent (1 of them taken out)"), 1)
+	-- the emissions setting changed (x2): the old vehicle's value again
+	local w2 = world()
+	vehicle(w2, 1, { { MODEL, -10 * YEAR } })
+	tick(w2)
+	w2.modParams = { vehicle_aging__emissions = 3 }
+	nextMonth(w2)
+	tick(w2)
+	T.eq(#entries(w2), 2)
+	T.eq(entries(w2)[2].p.modifications.Noise, 2)
 end)
 
 T.test("regression: a raise after the bill's month is marked does not bill again", function()
@@ -493,7 +660,7 @@ T.test("settings: x3 running cost, x2 emissions over 5 years; English window lin
 	vehicle(w, 2, { { MODEL, -2.5 * YEAR } }, { cost = 12000 })
 	tick(w)
 	local by = {}
-	for _, c in ipairs(sent(w, "vehmod")) do by[c.v] = c.m.pollutionScale end
+	for _, c in ipairs(entries(w)) do by[c.p.entity] = c.p.modifications.Pollution end
 	T.eq(by[1], 2); T.eq(by[2], 1.5)
 	-- 12,000 x 2 / 12 + 12,000 x 1 / 12
 	T.eq(sent(w, "journal")[1].entry.amount, -3000)
@@ -561,7 +728,7 @@ T.test("edge cases: broken state, no vehicles, unreadable parts, vehicles gone",
 	vehicle(w3, 6, { { 99, -100 * YEAR } })
 	vehicle(w3, 7, { { MODEL, -10 * YEAR } })
 	tick(w3)
-	T.eq(#sent(w3, "vehmod"), 1)
+	T.eq(#entries(w3), 1)
 	apply(w3)
 	w3.byType.TRANSPORT_VEHICLE[7] = nil
 	w3.components[7] = nil
@@ -575,7 +742,7 @@ T.test("edge cases: broken state, no vehicles, unreadable parts, vehicles gone",
 	w4.runningCost[1] = nil
 	tick(w4)
 	T.eq(#sent(w4, "journal"), 0)
-	T.eq(#sent(w4, "vehmod"), 1)
+	T.eq(#entries(w4), 1)
 end)
 
 T.test("measurement lines for the first 3 months only", function()
@@ -631,7 +798,7 @@ T.test("measurement: lifespans by part, the placeholders of missing models apart
 	T.eq(w2.logsWith("by part: min 15.0, median 22.5, max 30.0 years; years x parts: 15.0 x1 (e.g. model 2), 30.0 x1 (e.g. model 1) | placeholders of missing models (not in the figures, not aged): 0 parts"), 1, w2.logs[#w2.logs])
 end)
 
-T.test("placeholders of missing models do not age: no bill, no scales, scales written before put back", function()
+T.test("placeholders of missing models do not age: no bill, no scales, an entry sent before taken out", function()
 	-- a removed mod's vehicle stands on base's placeholder (lifespan 1 s):
 	-- it got the full ageing at once, not the player's doing
 	local w = world()
@@ -642,15 +809,19 @@ T.test("placeholders of missing models do not age: no bill, no scales, scales wr
 	vehicle(w, 1, { { PL, 0 }, { PL, 0 } })
 	-- mixed: the placeholder part left out, the real one 5 years past (0.5)
 	vehicle(w, 2, { { PL, 0 }, { MODEL, -5 * YEAR } })
-	-- written in an earlier version, when placeholders aged
-	vehicle(w, 3, { { PL, 0 } }, { modifiers = { topSpeedScale = 1, noiseScale = 1.5, pollutionScale = 1.5, comfortScale = 1 } })
-	w.state.data = { f = { vehicle_aging = { veh = { ["3"] = { k = 1.5, p = 1.5, n = 1.5, m = 1 } } } }, v = { vehicle_aging = f.gameScript.stateVersion }, core = {} }
+	-- an entry sent when its model was still there (its mod since removed)
+	vehicle(w, 3, { { PL, 0 } })
+	w.state.data = { f = { vehicle_aging = { veh = { ["3"] = 1.5 } } }, v = { vehicle_aging = f.gameScript.stateVersion }, core = {} }
+	w.vmod = { [3] = { ["hummer_age_of_mobility.vehicle_aging"] = { Noise = 1.5, Pollution = 1.5 } } }
+	vanillaWrite(w, 3, w.vmod[3])
 	tick(w)
 	local mods = {}
-	for _, c in ipairs(sent(w, "vehmod")) do mods[c.v] = c.m end
+	for _, c in ipairs(entries(w)) do mods[c.p.entity] = c.p.modifications end
 	T.eq(mods[1], nil, "placeholders only: nothing sent")
-	T.near(mods[2].pollutionScale, 1.25, 1e-9)
-	T.near(mods[3].pollutionScale, 1, 1e-9, "put back")
+	T.eq(mods[2].Pollution, 1.25)
+	T.eq(next(mods[3]), nil, "taken out")
+	apply(w)
+	T.eq(scales(w, 3).pollutionScale, 1)
 	T.eq(slice(w).veh["3"], nil)
 	T.eq(slice(w).veh["1"], nil)
 	-- the bill is vehicle 2's half only: 12000 x 0.5 / 12
@@ -665,7 +836,7 @@ T.test("placeholders of missing models do not age: no bill, no scales, scales wr
 	api.res.modelRep.getName = nil
 	vehicle(w2, 1, { { PL, 0 } })
 	tick(w2)
-	T.eq(#sent(w2, "vehmod"), 1)
+	T.eq(#entries(w2), 1)
 end)
 
 T.test("placeholder test shared with vehicle_lifespans: load names and getName names", function()
@@ -677,192 +848,6 @@ T.test("placeholder test shared with vehicle_lifespans: load names and getName n
 	T.eq(lm.isPlaceholder("mymod::/vehicle/placeholders/tram.mdl"), false)
 	T.eq(lm.isPlaceholder("::/vehicle/bus/a.mdl"), false)
 	T.eq(lm.isPlaceholder(nil), false)
-end)
-
-T.test("month line: the vehicles whose scales someone else changed, by id, and whether again", function()
-	-- in game 9-10 vehicles every month were "changed by someone else"
-	-- (docs 4: report when it happens every month): the line names them
-	local w = world()
-	api.res.modelRep.getName = function(id) return "::/m" .. id .. ".mdl" end
-	w.lifespans[7] = 1
-	vehicle(w, 1, { { MODEL, -10 * YEAR } })
-	vehicle(w, 2, { { 7, 0 } }, { carrier = "TRAM" })
-	vehicle(w, 3, { { MODEL, -10 * YEAR } })
-	tick(w)
-	apply(w)
-	-- the engine drops vehicle 2's scales (a reset); vehicle 3's are set by
-	-- another mod
-	w.components[2].TRANSPORT_VEHICLE.modifiers = { topSpeedScale = 1, noiseScale = 1, pollutionScale = 1, comfortScale = 1 }
-	w.components[3].TRANSPORT_VEHICLE.modifiers = { topSpeedScale = 1, noiseScale = 1, pollutionScale = 2, comfortScale = 1 }
-	nextMonth(w)
-	tick(w)
-	T.eq(w.logsWith("1 of 3 kept since they were written, 2 changed by someone else"), 1)
-	local m0 = slice(w).month - 1
-	T.eq(w.logsWith("month " .. (m0 + 1) .. ": changed by someone else: 2 (0 of them last month too), e.g. 2 (now p 1.0000 n 1.0000, written p 1.5000 n 1.5000 x1.5000 in month " .. m0 .. "; state nil, line nil, 1 parts, ::/m7.mdl); 3 (now p 2.0000 n 1.0000, written p 1.5000 n 1.5000 x1.5000 in month " .. m0 .. "; state nil, line nil, 1 parts, ::/m1.mdl)"), 1, w.logs[#w.logs])
-	T.eq(slice(w).foreign[1], "2")
-	-- vehicle 2 dropped again: "last month too"
-	apply(w)
-	w.components[2].TRANSPORT_VEHICLE.modifiers = { topSpeedScale = 1, noiseScale = 1, pollutionScale = 1, comfortScale = 1 }
-	nextMonth(w)
-	tick(w)
-	T.eq(w.logsWith("month " .. (m0 + 2) .. ": changed by someone else: 1 (1 of them last month too), e.g. 2 "), 1)
-	-- a month with none: no such line, the ids go
-	apply(w)
-	nextMonth(w)
-	tick(w)
-	T.eq(w.logsWith("month " .. (m0 + 3) .. ": changed by someone else"), 0)
-	T.eq(slice(w).foreign, nil)
-end)
-
-local function reset(w, e)
-	w.components[e].TRANSPORT_VEHICLE.modifiers = { topSpeedScale = 1, noiseScale = 1, pollutionScale = 1, comfortScale = 1 }
-end
--- a look's length in the mock: a month of 100 ms / 6
-local LOOK = MONTH / 6
-
-T.test("between the passes: a reset ship gets its scales again at the next look, with what it was doing", function()
-	-- in game 4-10 ships a month were back at 1 / 1 by the next month pass
-	-- (2046-11 .. 2047-03): put back within days, not after up to a month
-	local w = world()
-	api.res.modelRep.getName = function(id) return "::/vehicle/ship/m" .. id .. ".mdl" end
-	w.gameTime = w.gameTime + LOOK / 2
-	vehicle(w, 1, { { MODEL, -10 * YEAR } }, { carrier = "WATER" })
-	vehicle(w, 2, { { MODEL, -10 * YEAR } })
-	tick(w)
-	apply(w)
-	T.eq(#sent(w, "vehmod"), 2)
-	T.truthy(slice(w).veh["1"].t, "the write time is kept")
-	-- the engine drops the ship's scales during the month
-	reset(w, 1)
-	w.components[1].TRANSPORT_VEHICLE.loadState = 3
-	w.components[1].TRANSPORT_VEHICLE.stopIndex = 1
-	w.gameTime = w.gameTime + LOOK
-	tick(w)
-	T.eq(#sent(w, "vehmod"), 3, "put on again at the look")
-	local last = sent(w, "vehmod")[3]
-	T.eq(last.v, 1); T.eq(last.m.pollutionScale, 1.5); T.eq(last.m.noiseScale, 1.5)
-	T.eq(w.logsWith("look 1 of 5 between the passes: 1 vehicles' scales found changed by someone else (0 of them reset before), 1 sent again, e.g. 1 (::/vehicle/ship/m1.mdl, WATER; now p 1.0000 n 1.0000, written p 1.5000 n 1.5000"), 1, w.logs[#w.logs])
-	T.eq(w.logsWith("load state 3, stop 1,"), 1)
-	T.eq(w.logsWith("doors open nil, stopped nil"), 1, "fields the mock lacks")
-	T.eq(slice(w).veh["1"].t, w.gameTime, "the new write time: the next look holds it")
-	T.eq(slice(w).foreign[1], "1", "kept for the next month line's last month too")
-	-- the same look in another worker: not again, even for a vehicle reset
-	-- now whose write is old (only the saved look number stops it)
-	reset(w, 2)
-	tick(w)
-	T.eq(#sent(w, "vehmod"), 3)
-	-- the next look puts vehicle 2 back
-	apply(w)
-	w.gameTime = w.gameTime + LOOK
-	tick(w)
-	T.eq(#sent(w, "vehmod"), 4)
-	T.eq(sent(w, "vehmod")[4].v, 2)
-	-- vehicle 1 reset again: "reset before"
-	apply(w)
-	reset(w, 1)
-	w.gameTime = w.gameTime + LOOK
-	tick(w)
-	T.eq(w.logsWith("(1 of them reset before)"), 1)
-	T.eq(w.logsWith("WATER, reset before;"), 1)
-	-- the next look: written just now, kept
-	apply(w)
-	local n = #sent(w, "vehmod")
-	w.gameTime = w.gameTime + LOOK
-	tick(w)
-	T.eq(#sent(w, "vehmod"), n)
-	T.eq(w.logsWith("between the passes"), 3, "no line for a look with nothing found")
-	-- the month line counts the one found between the passes, not as kept-or-not
-	nextMonth(w)
-	tick(w)
-	T.eq(w.logsWith("2 of 2 kept since they were written, 0 changed by someone else (and 3 found and put back between last month's passes)"), 1, w.logs[#w.logs])
-	T.eq(slice(w).between, nil)
-	-- a month after that: no such words
-	nextMonth(w)
-	tick(w)
-	T.eq(w.logsWith("between last month's passes"), 1)
-end)
-
-T.test("between the passes: a scale not back at its base is only logged (no piling up five times a month)", function()
-	local w = world()
-	w.gameTime = w.gameTime + LOOK / 2
-	vehicle(w, 1, { { MODEL, -10 * YEAR } })
-	tick(w)
-	apply(w)
-	-- an older value of ours, or another mod's: not 1 / 1, not 1.5 / 1.5
-	w.components[1].TRANSPORT_VEHICLE.modifiers = { topSpeedScale = 1, noiseScale = 1.25, pollutionScale = 1.25, comfortScale = 1 }
-	w.gameTime = w.gameTime + LOOK
-	tick(w)
-	T.eq(#sent(w, "vehmod"), 1, "left to the month pass")
-	T.eq(w.logsWith("0 sent again, 1 not back at their base, left to the month pass"), 1)
-	-- the month pass takes it as the base, once
-	nextMonth(w)
-	tick(w)
-	T.eq(#sent(w, "vehmod"), 2)
-end)
-
-T.test("between the passes: a scale written under 2 days ago waits; old records without a time from an earlier month are looked at", function()
-	local w = world()
-	w.gameTime = w.gameTime + LOOK / 2
-	vehicle(w, 1, { { MODEL, -10 * YEAR } })
-	vehicle(w, 2, { { MODEL, -10 * YEAR } })
-	tick(w)
-	-- not applied yet; the next look is only a day later: too early
-	slice(w).veh["1"].t = w.gameTime + LOOK - YEAR / 365
-	slice(w).veh["2"].t = w.gameTime + LOOK - YEAR / 365
-	w.gameTime = w.gameTime + LOOK
-	tick(w)
-	T.eq(#sent(w, "vehmod"), 2, "its command may not be in yet")
-	-- a record of an older version (no t), written in an earlier month
-	apply(w)
-	reset(w, 1)
-	slice(w).veh["1"].t = nil
-	slice(w).veh["1"].m = slice(w).month - 1
-	-- one of this month without t: left to the month pass
-	reset(w, 2)
-	slice(w).veh["2"].t = nil
-	w.gameTime = w.gameTime + LOOK
-	tick(w)
-	T.eq(#sent(w, "vehmod"), 3)
-	T.eq(sent(w, "vehmod")[3].v, 1)
-end)
-
-T.test("between the passes: nothing for vehicles without our scales, nothing in a build, nothing on a broken state", function()
-	local w = world()
-	w.gameTime = w.gameTime + LOOK / 2
-	vehicle(w, 1, { { MODEL, -10 * YEAR } })
-	vehicle(w, 2, { { MODEL, YEAR } })
-	tick(w)
-	apply(w)
-	T.eq(#sent(w, "vehmod"), 1)
-	-- another mod sets a vehicle this feature never scaled: not ours to touch
-	w.components[2].TRANSPORT_VEHICLE.modifiers = { topSpeedScale = 1, noiseScale = 1, pollutionScale = 2, comfortScale = 1 }
-	reset(w, 1)
-	-- a build in progress holds the look
-	slice(w).inBuild = os.time()
-	w.gameTime = w.gameTime + LOOK
-	tick(w)
-	T.eq(#sent(w, "vehmod"), 1)
-	slice(w).inBuild = nil
-	tick(w)
-	T.eq(#sent(w, "vehmod"), 2)
-	T.eq(sent(w, "vehmod")[2].v, 1)
-	-- a vehicle gone between the passes: no error, no line about it
-	apply(w)
-	w.components[1] = nil
-	w.gameTime = w.gameTime + LOOK
-	tick(w)
-	T.eq(#sent(w, "vehmod"), 2)
-	-- an unreadable state at a look: nothing (it would be sent at every look)
-	local b = world()
-	b.gameTime = b.gameTime + LOOK / 2
-	vehicle(b, 1, { { MODEL, -10 * YEAR } })
-	tick(b)
-	apply(b)
-	reset(b, 1)
-	b.state.get = function() error("busy") end
-	b.gameTime = b.gameTime + LOOK
-	tick(b)
-	T.eq(#sent(b, "vehmod"), 1)
 end)
 
 ------------------------------------------------------------------------

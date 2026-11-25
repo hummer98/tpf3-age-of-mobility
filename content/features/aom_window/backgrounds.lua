@@ -62,8 +62,8 @@ M.TEXTS = {
 		en = "As the tea clippers racing to bring the new season's tea to London show, the history of transport has always been a battle for speed too. Yet vanilla offers little reward for carrying things fast; the penalty for being late is what stands out, and there is little to drive you towards efficient transport. So this mod brings in what passengers expect of their transport, the expected speed, and towns served faster than that earn more experience. The expected speed rises with the times, and what residents demand keeps getting stricter.",
 	},
 	["S-B2"] = {
-		ja = "とはいえ、町の中の道路の速さは1920年ごろからほとんど変わっていません。そのため市内の期待速度は早い時期に頭打ちになるようにしました。一方、町と町の間の期待速度は、高速道路と高速鉄道が当たり前になる時代まで上がり続けます。",
-		en = "Even so, the speed of town streets has barely changed since about 1920, so the expected speed within towns levels off early. Between towns, on the other hand, it keeps rising until motorways and high-speed railways become commonplace.",
+		ja = "とはいえ、町の中の移動は、速さで差がつきにくいものです。停留所の間が短いので、速い車両を入れても時間はほとんど縮まらず、町の中では、速いトラムは騒音を増やすだけです。そこで、期待速度と比べるのは町と町の間の移動だけにしました。その期待速度は、高速道路と高速鉄道が当たり前になる時代まで上がり続けます。",
+		en = "Even so, within a town speed makes little difference. Stops are close together, so a faster vehicle saves hardly any time, and in town a faster tram mostly just makes more noise. That is why only trips between towns are compared with the expected speed, and that expectation keeps rising until motorways and high-speed railways become commonplace.",
 	},
 	["P-B1"] = {
 		ja = "バニラでは、運び出すほど産業が自動的に大きくなり、そのぶん公害も増えていきます。この MOD には産業ごとの公害対策があるので、自動的な拡張はバニラと同じにしてあります。そのうえで、どの産業をさらに育てるかは、産業のアップグレード（増産と在庫の増強）でプレイヤーが選べます。",

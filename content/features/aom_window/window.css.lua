@@ -96,6 +96,7 @@ local FALLBACK = {
 	BaseLight = { 0.204, 0.235, 0.271, 1.0 },
 	BaseVeryLight = { 0.263, 0.306, 0.349, 1.0 },
 	AccentLight = { 0.541, 0.725, 0.945, 1.0 },
+	NeutralLight = { 0xb3 / 255, 0xb3 / 255, 0xb3 / 255, 1.0 },
 }
 -- base's TabWidget page textures (builtin.css.lua TabWidget::Content):
 -- the page box keeps the look the page had inside the TabWidget
@@ -318,6 +319,9 @@ function data()
 	-- on a fixed-size TextView in the game)
 	a("Window!aom-window TextView!aom-cell-mid", { textAlignment = { 0.5, 0 } })
 	a("Window!aom-window TextView!aom-small", wrapping(TEXT_W, { margin = { 2, 0, 2, 0 }, color = { 0.75, 0.75, 0.75, 1.0 } }))
+	-- the same in base's NeutralLight (#b3b3b3): a state the player cannot
+	-- change (D-20261117-42), as the cards' aom-note (ui.lua kind "note", grey)
+	a("Window!aom-window TextView!aom-small-grey", wrapping(TEXT_W, { margin = { 2, 0, 2, 0 }, color = colors.NeutralLight }))
 	-- the footer under the welcome's scroll area (ui.lua M.content): the
 	-- page turning; the other tabs have none and a taller scroll area
 	-- (aom-scroll-tall), so the window keeps its height. As wide as the

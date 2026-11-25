@@ -88,6 +88,18 @@ function M.classOf(tier)
 	return nil
 end
 
+-- Classes whose speed is rated (sampled, kept in the history, given a
+-- multiplier). In town is not (D-20261126-04): trips within a town leave
+-- little choice of speed (fast trams spread noise, stops are close), so
+-- its arrivals stay at x1 and are only counted (prosperity_xp's extra
+-- still applies to them). The in-town column of M.TABLE stays but rates
+-- nothing.
+M.RATED = { "o" }
+local RATED = { o = true }
+function M.rated(class)
+	return RATED[class] == true
+end
+
 -- Car speed table from the models residents drive: models is a list of
 -- { name, yearFrom, yearTo, topSpeed (m/s), spawnWeight } (yearTo 0 or nil:
 -- no end, as in base's availability). Returns rows { year, speed (m/s),

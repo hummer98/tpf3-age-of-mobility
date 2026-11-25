@@ -138,8 +138,8 @@ end
 -- the API may be restricted (window.script.lua). A run of any length is
 -- split into powers of two, so a few classes cover every length.
 M.CHART = {
-	W = 500, H = 170,          -- the chart's box (window.css aom-ch-box); two side by side
-	gap = 16,                  -- between the two charts (aom-ch-col)
+	W = 500, H = 170,          -- the chart's box (window.css aom-ch-box); room for two side by side
+	gap = 16,                  -- after a chart's column (aom-ch-col)
 	left = 40,                 -- the km/h labels
 	top = 26,                  -- room for the value label above a line at the top
 	plotW = 448, plotH = 112,  -- 14 decades of 32 px (448 / 14), split into powers of two
@@ -386,8 +386,8 @@ local function speedChart(b, blk, out)
 	for i, it in ipairs(items) do
 		if i <= #(blk.legend or {}) then first[#first + 1] = it else second[#second + 1] = it end
 	end
-	-- the two charts side by side (between towns, in town), each with its
-	-- title and note, and one legend under both (the large window)
+	-- the charts side by side (one since D-20261126-04: between towns),
+	-- each with its title and note, and one legend under them (the large window)
 	local cols = {}
 	for _, chart in ipairs(blk.charts or {}) do
 		local parts = { text(b, chart.title, "aom-ch-title"), chartBox(b, M.chartPieces(blk, chart), c.W, c.H, "aom-ch-box") }
@@ -642,8 +642,10 @@ function M.tabContent(b, snap, tab, cb, sel)
 				}))
 			end
 		elseif blk.kind == "note" then
-			-- a small grey note (under a levels table)
-			out[#out + 1] = text(b, blk.text, "aom-small, font-scale-annotation")
+			-- a small grey note (under a levels table); grey: base's
+			-- NeutralLight (#b3b3b3), for a state the player cannot change
+			-- (D-20261117-42; aom-small's own grey is a little lighter)
+			out[#out + 1] = text(b, blk.text, (blk.grey and "aom-small-grey" or "aom-small") .. ", font-scale-annotation")
 		elseif blk.kind == "hint" then
 			-- base's info icon (content_card.css.lua info-hint-icon) in a
 			-- blue box (the UI review 14)

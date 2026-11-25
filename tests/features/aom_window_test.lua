@@ -634,15 +634,17 @@ T.test("snapshot: speed tab fills the tuning into its text and shows this year's
 	T.truthy(s:find("12か月", 1, true) and s:find("最大 ×1.5", 1, true), s)
 	-- the table's value with its decimal (1950 Europe: 3.8 / 7.9), not a
 	-- whole km/h that hides the decade's step
-	T.truthy(s:find("市内 3.8 km/h・市外 7.9 km/h", 1, true), s)
+	-- between towns only (D-20261126-04)
+	T.truthy(s:find("今年の期待速度（市外）: 7.9 km/h", 1, true), s)
+	T.eq(s:find("3.8 km/h", 1, true), nil, "no in-town value")
 	T.truthy(s:find("値のある町はありません", 1, true), "no history: no table")
 	T.eq(#blocks(sp, "table"), 1, "only the expected speed table")
 	T.eq(blocks(sp, "table")[1].header[1], "年代")
-	-- the region of the save: North America's 1950 (4.2 / 9.9)
+	-- the region of the save: North America's 1950 (between towns 9.9)
 	local na = view.snapshot(input({ year = 1950, era = { region = "north_america", setting = "auto", recordedYear = 1900 } }))
 	local t = {}
 	for _, b in ipairs(tabByKey(na, "speed").blocks) do t[#t + 1] = b.text or "" end
-	T.truthy(table.concat(t, "\n"):find("市内 4.2 km/h・市外 9.9 km/h", 1, true))
+	T.truthy(table.concat(t, "\n"):find("今年の期待速度（市外）: 9.9 km/h", 1, true))
 	-- no year: no expected line, the heading without a year
 	local noYear = input()
 	noYear.year = nil
@@ -653,8 +655,9 @@ end)
 
 T.test("snapshot: speed rows from passenger_speed_xp's history, best multiplier first, names from the towns", function()
 	local hist = {
-		["10"] = { i = { { 10, 15 } }, o = {} },                -- mean 1.5 in town
-		["20"] = { i = { { 40, 40 } }, o = { { 40, 80 } } },    -- 1.0 / 2.0
+		["10"] = { i = { { 10, 15 } }, o = {} },                -- in town only (an older save's): no row
+		["20"] = { i = { { 40, 40 } }, o = { { 40, 80 } } },    -- 2.0 between towns
+		["40"] = { o = { { 30, 36 } } },                        -- 1.2 between towns
 		["30"] = "odd",
 	}
 	local snap = view.snapshot(input({
@@ -664,13 +667,22 @@ T.test("snapshot: speed rows from passenger_speed_xp's history, best multiplier 
 	}))
 	local tb = blocks(tabByKey(snap, "speed"), "table")[2]
 	T.truthy(tb, "a table after the car table")
-	T.eq(#tb.header, 4)
-	T.eq(tb.header[1], "町")
-	T.eq(tb.rows[1][1], "town20", "x1.5 out of town first")
-	T.eq(tb.rows[1][3], "2.00")
-	T.eq(tb.rows[2][1], "Aberg")
-	T.eq(tb.rows[2][3], "—", "no out-of-town samples")
-	T.eq(#tb.rows, 2, "the odd entry is skipped")
+	-- town, ratio between towns, multiplier: no in-town column (D-20261126-04)
+	T.eq(table.concat(tb.header, ","), "町,市外の比,倍率")
+	T.eq(tb.rows[1][1], "town20", "the larger multiplier between towns first")
+	T.eq(tb.rows[1][2], "2.00")
+	T.eq(tb.rows[1][3], string.format("x%.2f", psxModel.multiplier(psxModel.mean(hist["20"].o))))
+	T.eq(tb.rows[2][1], "town40")
+	T.eq(tb.rows[2][2], "1.20")
+	for _, r in ipairs(tb.rows) do
+		T.eq(#r, 3)
+		T.eq(r[3]:find("/", 1, true), nil, "one multiplier")
+	end
+	T.eq(#tb.rows, 2, "the in-town-only town and the odd entry are skipped")
+	-- English: the same three columns
+	local en = view.snapshot(input({ lang = "en", tr = function(id, key, fb) return tr(id, key, fb, "en") end,
+		psx = { hist = hist }, towns = { { id = 10, name = "Aberg" } }, nameOf = function(id) return "town" .. tostring(id) end }))
+	T.eq(table.concat(blocks(tabByKey(en, "speed"), "table")[2].header, ","), "Town,Ratio between towns,Multiplier")
 end)
 
 T.test("snapshot: growth rows: level, lowest rating, demands; columns nobody has are dropped", function()
@@ -968,7 +980,9 @@ T.test("popup: the expected speed lines only while passenger_speed_xp is on (as 
 		local trl = function(id, key, fb) return tr(id, key, fb, lang) end
 		-- wrapping drops the space at a break: compared without white space
 		local function bare(x) return (x:gsub("%s", "")) end
-		local label, townLabel, start = bare(texts.expected.label.intercity[lang]), bare(texts.expected.label.town[lang]), bare(texts.expected.start[lang])
+		-- the in-town label is gone from the texts (D-20261126-04): its old words
+		local townLabel = bare(({ ja = "市内の期待速度", en = "Expected speed in town" })[lang])
+		local label, start = bare(texts.expected.label.intercity[lang]), bare(texts.expected.start[lang])
 		for _, r in ipairs(region.REGIONS) do
 			for d = texts.FIRST_DECADE, texts.LAST_DECADE, 10 do
 				local where = lang .. " " .. r .. " " .. d
@@ -985,7 +999,8 @@ T.test("popup: the expected speed lines only while passenger_speed_xp is on (as 
 		local on = bare(popupText(view.popup(input({ era = { region = "europe" }, decade = 1900, lang = lang, tr = trl, isOn = isOnWith(true) }))))
 		T.truthy(on:find(start, 1, true), lang .. " on: bonus line")
 		T.truthy(on:find(label, 1, true), lang .. " on: expected speed line")
-		T.truthy(on:find(townLabel, 1, true), lang .. " on: expected speed in town")
+		-- in town is not stated even when on (D-20261126-04)
+		T.eq(on:find(townLabel, 1, true), nil, lang .. " on: no expected speed in town")
 	end
 	-- the 1900s' bonus line (ja is wrapped by width: compare without breaks)
 	local on = popupText(view.popup(input({ era = { region = "europe" }, decade = 1900, isOn = isOnWith(true) }))):gsub("\n", "")
@@ -2779,35 +2794,36 @@ T.test("expected table: 14 decades of passenger_speed_xp's expectedTable for the
 	-- 1985, Europe: the 1980s row 4.2 / 15.0, marked
 	local t, sp, idx = expectedTab({ year = 1985, era = { region = "europe", setting = "auto", recordedYear = 1900 } })
 	-- no car column: the cars are a table of their own
-	T.eq(table.concat(t.header, ","), "年代,市内の期待速度,市外の期待速度")
-	for _, row in ipairs(t.rows) do T.eq(#row, 3) end
+	-- the year and between towns only (D-20261126-04)
+	T.eq(table.concat(t.header, ","), "年代,市外の期待速度")
+	for _, row in ipairs(t.rows) do T.eq(#row, 2) end
 	T.eq(#t.rows, 14, "1900s to 2030s")
 	local want = psxModel.expectedTable("europe")
 	for i, e in ipairs(want) do
 		T.eq(t.rows[i][1], (e.decade == 1980 and "▶ " or "　") .. e.decade .. "年代")
-		T.eq(t.rows[i][2], string.format("%.1f km/h", e.townKmh))
-		T.eq(t.rows[i][3], string.format("%.1f km/h", e.intercityKmh))
+		T.eq(t.rows[i][2], string.format("%.1f km/h", e.intercityKmh))
 	end
-	T.eq(t.rows[9][1], "▶ 1980年代"); T.eq(t.rows[9][2], "4.2 km/h"); T.eq(t.rows[9][3], "15.0 km/h")
-	T.eq(t.rows[6][2], "3.8 km/h", "1950 Europe in town keeps its decimal")
-	-- the heading, the chart, the note, then the table folded under the chart
-	T.eq(sp.blocks[idx - 2].text, "期待速度の推移（このゲームは欧州）")
+	T.eq(t.rows[9][1], "▶ 1980年代"); T.eq(t.rows[9][2], "15.0 km/h")
+	T.eq(t.rows[6][2], "7.9 km/h", "1950 Europe keeps its decimal")
+	-- the heading, the grey line, the chart, then the table folded under the chart
+	T.eq(sp.blocks[idx - 3].text, "期待速度の推移（このゲームは欧州）")
+	T.eq(sp.blocks[idx - 2].kind, "note"); T.eq(sp.blocks[idx - 2].grey, true)
 	T.eq(sp.blocks[idx - 1].kind, "speedchart")
 	T.eq(t.note, "▶ が今の年代です。", "the note goes with the folded table")
 	T.eq(t.fold, "expected", "folded under the chart")
 	-- another region: its own values and name
 	local j = expectedTab({ year = 1985, era = { region = "japan", setting = "japan", recordedYear = 1900 } })
 	local jt = psxModel.expectedTable("japan")
-	T.eq(j.rows[9][3], string.format("%.1f km/h", jt[9].intercityKmh))
+	T.eq(j.rows[9][2], string.format("%.1f km/h", jt[9].intercityKmh))
 	T.truthy(jt[9].intercityKmh ~= 15, "Japan is not on the motorway ceiling in the 1980s")
 	-- no record yet: the default region (Europe), as passenger_speed_xp rates
-	T.eq(expectedTab({ year = 1985 }).rows[9][3], "15.0 km/h")
+	T.eq(expectedTab({ year = 1985 }).rows[9][2], "15.0 km/h")
 	-- no region module: the model's region (useRegion), its key shown as a name
 	psxModel.useRegion("north_america")
 	local nr, nsp, nidx = expectedTab({ year = 1985, region = false })
 	psxModel.useRegion(nil)
-	T.eq(nr.rows[6][2], string.format("%.1f km/h", psxModel.expectedTable("north_america")[6].townKmh))
-	T.eq(nsp.blocks[nidx - 2].text, "期待速度の推移（このゲームはnorth_america）", "the era_and_region name, not the table key")
+	T.eq(nr.rows[6][2], string.format("%.1f km/h", psxModel.expectedTable("north_america")[6].intercityKmh))
+	T.eq(nsp.blocks[nidx - 3].text, "期待速度の推移（このゲームはnorth_america）", "the era_and_region name, not the table key")
 	-- past the shown decades (2040s on): 14 rows, none marked; no year: no mark
 	local late = expectedTab({ year = 2071 })
 	T.eq(#late.rows, 14); T.eq(late.rows[14][1], "　2030年代")
@@ -2910,7 +2926,7 @@ T.test("expected table: odd models leave the table out, no error", function()
 	T.eq(expectedTab({ isOn = function(id) if id == "passenger_speed_xp" then return false end return true end }), nil)
 	-- English
 	local en = expectedTab({ lang = "en", tr = function(id, key, fb) return tr(id, key, fb, "en") end, year = 1934 })
-	T.eq(en.rows[1][1], "　1900s"); T.eq(#en.header, 3)
+	T.eq(en.rows[1][1], "　1900s"); T.eq(#en.header, 2)
 end)
 
 T.test("words: the expected speed is the designed table; no trace of the old car / road formula", function()
@@ -2931,13 +2947,16 @@ T.test("words: the expected speed is the designed table; no trace of the old car
 	-- the new spec: spread to ordinary people, by decade, regions apart then
 	-- the same, motorways for long trips, no call for speed in town
 	local tab = tabText(tabByKey(ja, "speed"))
-	for _, w in ipairs({ "庶民に普及", "10年ごと", "北米 → 欧州 → 日本", "最後はどの文化圏も同じ値", "高速道路と高速鉄道が当たり前", "市内" }) do
+	for _, w in ipairs({ "庶民に普及", "10年ごと", "北米 → 欧州 → 日本", "最後はどの文化圏も同じ値", "高速道路と高速鉄道が当たり前" }) do
 		T.truthy(tab:find(w, 1, true), w)
 	end
 	T.truthy(f.strings.tab_speed_why2.ja:find("道路の制限速度の移り変わりを参考にしました", 1, true))
-	-- the town ceiling's reason is the decided one (J-8, S-B2), not "no call for speed in town"
+	-- why trips within a town are not rated (S-B2, D-20261126-04): the stops,
+	-- not "no call for speed in town" nor the old in-town ceiling
 	T.eq(tab:find("ニーズはない", 1, true), nil)
-	T.truthy(tab:find("1920年ごろから", 1, true))
+	T.eq(tab:find("1920年ごろから", 1, true), nil)
+	T.truthy(tab:find("停留所の間が短い", 1, true))
+	T.truthy(tab:find("町と町の間の移動だけ", 1, true))
 	-- the tab's own background says why, the rows say how (J-14): the
 	-- order, the end values and the ceiling are rows, not in the paragraphs
 	for _, k in ipairs({ "why1", "why2" }) do
@@ -2945,7 +2964,8 @@ T.test("words: the expected speed is the designed table; no trace of the old car
 		for _, w in ipairs({ "頭打ち", "北米", "同じ値", "乗り換え" }) do T.eq(t.ja:find(w, 1, true), nil, k .. ": " .. w) end
 	end
 	local en1 = tabText(tabByKey(en, "speed"))
-	for _, w in ipairs({ "levels off", "North America first", "same values" }) do T.truthy(en1:find(w, 1, true), w) end
+	-- (S-B2 no longer says the in-town value "levels off": D-20261126-04)
+	for _, w in ipairs({ "Stops are close together", "only trips between towns", "North America first", "same values" }) do T.truthy(en1:find(w, 1, true), w) end
 	-- the source the window reads from: no road table nor factors in the model
 	T.eq(psxModel.ROAD_SPEEDS, nil)
 	T.eq(psxModel.TUNING.factorTown, nil); T.eq(psxModel.TUNING.factorIntercity, nil)
@@ -3134,7 +3154,7 @@ local function levelPieces(pieces, region, i, n, thick)
 	return out, w
 end
 
-T.test("speed chart: two charts, three regions' lines, values as expectedTable, the save's region current", function()
+T.test("speed chart: one chart (between towns), three regions' lines, values as expectedTable, the save's region current", function()
 	local blk = speedChartBlock({ year = 1985, era = { region = "europe", setting = "auto", recordedYear = 1900 } })
 	T.truthy(blk, "a chart block")
 	T.eq(#blk.decades, 14, "1900s to 2030s")
@@ -3143,8 +3163,9 @@ T.test("speed chart: two charts, three regions' lines, values as expectedTable, 
 		for _, l in ipairs(c.lines) do T.eq(#l.values, 14, c.key .. " " .. l.region) end
 	end
 	T.eq(blk.now, 9, "1985: the 1980s")
-	T.eq(#blk.charts, 2)
-	T.eq(blk.charts[1].key, "intercity"); T.eq(blk.charts[2].key, "town")
+	-- one chart: in town went with D-20261126-04
+	T.eq(#blk.charts, 1)
+	T.eq(blk.charts[1].key, "intercity")
 	for _, c in ipairs(blk.charts) do
 		T.eq(#c.lines, 3)
 		local regions = {}
@@ -3153,21 +3174,21 @@ T.test("speed chart: two charts, three regions' lines, values as expectedTable, 
 			local want = psxModel.expectedTable(l.region)
 			T.eq(#l.values, 14)
 			for i, e in ipairs(want) do
-				T.eq(l.values[i], c.key == "town" and e.townKmh or e.intercityKmh, c.key .. " " .. l.region .. " " .. e.decade)
+				T.eq(l.values[i], e.intercityKmh, c.key .. " " .. l.region .. " " .. e.decade)
 			end
 			T.eq(l.current, l.region == "europe")
 		end
 		T.eq(table.concat(regions, ","), "north_america,europe,japan")
 	end
-	local inter, town = chartByKey(blk, "intercity"), chartByKey(blk, "town")
+	local inter = chartByKey(blk, "intercity")
+	T.eq(chartByKey(blk, "town"), nil)
 	T.eq(inter.top, 15); T.eq(inter.step, 5)
-	T.eq(town.top, 5); T.eq(town.step, 1)
 	-- the value of this decade, the current region's only
-	T.eq(inter.value, "15.0 km/h"); T.eq(town.value, "4.2 km/h")
-	-- Europe levels off between towns in the 1980s, in town in the 1960s
-	T.eq(inter.plateau, 9); T.eq(town.plateau, 7)
+	T.eq(inter.value, "15.0 km/h")
+	-- Europe levels off between towns in the 1980s
+	T.eq(inter.plateau, 9)
 	T.eq(inter.note, "欧州は1980年代から 15.0 km/h で一定。")
-	T.eq(town.note, "欧州は1960年代から 4.2 km/h で一定。")
+	T.eq(blk.scaleNote, "縦軸は km/h。線が重なる所は同じ値です。")
 	-- the legend names the save's region as this game's
 	T.eq(blk.legend[2].text, "欧州（このゲーム、太線）")
 	T.eq(blk.legend[1].text, "北米")
@@ -3197,7 +3218,7 @@ T.test("speed chart: the pieces' heights follow the values, the current line thi
 		local pieces = ui.chartPieces(blk, chart)
 		local eu = psxModel.expectedTable("europe")
 		for i, e in ipairs(eu) do
-			local v = chart.key == "town" and e.townKmh or e.intercityKmh
+			local v = e.intercityKmh
 			local ps, w = levelPieces(pieces, "europe", i, 14, c.thick)
 			T.truthy(#ps > 0, chart.key .. " " .. e.decade)
 			T.eq(w, dw, "Europe is solid: the whole decade")
@@ -3217,7 +3238,7 @@ T.test("speed chart: the pieces' heights follow the values, the current line thi
 		for _, p in ipairs(pieces) do
 			if p.class:find("aom-ch-c-japan", 1, true) then T.truthy(p.class:find("-dim", 1, true), "dimmed") end
 		end
-		-- a riser where the value changes (Europe in town: 1950s -> 1960s)
+		-- a riser where the value changes (Europe: 1970s -> 1980s)
 		local risers = 0
 		for _, p in ipairs(pieces) do
 			if p.class:find("aom-ch-v" .. c.thick .. "-", 1, true) and p.class:find("aom-ch-c-europe", 1, true) then risers = risers + 1 end
@@ -3307,7 +3328,7 @@ T.test("speed chart: widgets placed by fractions that give back the pixels; lege
 		for k, v in pairs(t) do if k ~= "type" and type(v) == "table" then walk(v) end end
 	end
 	walk(tree)
-	T.eq(#boxes, 2)
+	T.eq(#boxes, 1, "one chart")
 	local c = ui.CHART
 	local pieces = ui.chartPieces(blk, blk.charts[1])
 	local kids = boxes[1].layout.children
@@ -3375,7 +3396,8 @@ end)
 T.test("speed chart: English", function()
 	local en = speedChartBlock({ lang = "en", tr = function(id, key, fb) return tr(id, key, fb, "en") end, year = 1985 })
 	T.eq(en.charts[1].title, "Between towns")
-	T.eq(en.charts[2].title, "In town")
+	T.eq(en.charts[2], nil, "no in-town chart")
+	T.eq(en.scaleNote, "Speeds in km/h. Where lines overlap, the values are the same.")
 	T.eq(en.charts[1].note, "Europe: level at 15.0 km/h from the 1980s.")
 	T.eq(en.legend[2].text, "Europe (this game, thick)")
 	T.eq(en.charts[1].value, "15.0 km/h")
@@ -5788,6 +5810,125 @@ T.test("test hide: hide closes the welcome and the era popup, marks nothing seen
 	T.truthy(ok, tostring(err))
 end)
 
+-- every string in a table, nested (blocks, drawn widgets), cycles skipped
+local function allStrings(t, out, seen)
+	out, seen = out or {}, seen or {}
+	if type(t) == "string" then out[#out + 1] = t return out end
+	if type(t) ~= "table" or seen[t] then return out end
+	seen[t] = true
+	for k, v in pairs(t) do
+		if k ~= "type" then allStrings(v, out, seen) end
+	end
+	return out
+end
+
+-- the speed tab of a game with a town's values, as data and drawn with the
+-- table open, in a language
+local function speedTabAll(lang, extra)
+	local x = { year = 1985, psx = { hist = { ["20"] = { o = { { 40, 80 } } } } }, towns = { { id = 20, name = "Aberg" } } }
+	if lang == "en" then
+		x.lang = "en"
+		x.tr = function(id, key, fb) return tr(id, key, fb, "en") end
+	end
+	for k, v in pairs(extra or {}) do x[k] = v end
+	local snap = view.snapshot(input(x))
+	local tab = tabByKey(snap, "speed")
+	local tree = ui.tabContent(mockBuiltin(), snap, tab, {}, { tab = "speed", open = { expected = true } })
+	return tab, tree
+end
+
+-- D-20261126-04: trips within a town earn no bonus, so the speed tab shows
+-- between towns only, and says so once in grey where the in-town column was
+T.test("speed tab, between towns only: no in-town word, the grey line once, one chart, three town columns", function()
+	local want = { ja = "同じ町の中の移動には、速達性の上乗せは付きません。", en = "Trips within one town earn no trip speed bonus." }
+	for _, lang in ipairs({ "ja", "en" }) do
+		local tab, tree = speedTabAll(lang)
+		-- the background (why, aom-text's S-B2) may tell why a town's own
+		-- trips are left out ("in town a faster tram ..."): the rules and
+		-- values are what must not offer an in-town figure
+		local kept, why = {}, {}
+		for _, blk in ipairs(tab.blocks) do
+			if blk.kind == "why" then why[blk.text] = true else kept[#kept + 1] = blk end
+		end
+		local drawnWords = {}
+		for _, w in ipairs(allStrings(tree)) do
+			if not why[w] then drawnWords[#drawnWords + 1] = w end
+		end
+		local words = table.concat(allStrings(kept), "\n") .. "\n" .. table.concat(drawnWords, "\n")
+		for _, w in ipairs({ "市内", "In town", "in town", "in/out", "Ratio out" }) do
+			T.eq(words:find(w, 1, true), nil, lang .. ": " .. w)
+		end
+		-- the grey line: one block, once in the drawn tab, grey
+		local notes = {}
+		for i, b in ipairs(tab.blocks) do
+			if b.text == want[lang] then notes[#notes + 1] = { i = i, b = b } end
+		end
+		T.eq(#notes, 1, lang .. ": one grey line")
+		T.eq(notes[1].b.kind, "note"); T.eq(notes[1].b.grey, true)
+		T.eq(tab.blocks[notes[1].i - 1].kind, "sub", lang .. ": right under the expected speed heading")
+		local drawn = 0
+		eachWidget(tree, function(t)
+			if t.w == "TextView" and t.text == want[lang] then
+				drawn = drawn + 1
+				T.eq(classesOf(t)[1], "aom-small-grey", lang .. ": grey class")
+			end
+		end)
+		T.eq(drawn, 1, lang .. ": drawn once")
+		-- one chart, between towns
+		local charts = 0
+		for _, b in ipairs(tab.blocks) do
+			if b.kind == "speedchart" then
+				charts = charts + 1
+				T.eq(#b.charts, 1); T.eq(b.charts[1].key, "intercity")
+			end
+		end
+		T.eq(charts, 1)
+		local boxes = 0
+		eachWidget(tree, function(t) if t.w == "Component" and t.meta and t.meta.class == "aom-ch-box" then boxes = boxes + 1 end end)
+		T.eq(boxes, 1, lang .. ": one chart drawn")
+		-- the town table: town, ratio between towns, multiplier
+		local tb = townTable(tab)
+		T.eq(#tb.header, 3, lang)
+		T.eq(tb.rows[1][1], "Aberg")
+		-- one short number each now: both number columns centred, as the ratio
+		T.eq(tb.center[1], nil); T.eq(tb.center[2], true); T.eq(tb.center[3], true)
+		T.eq(table.concat(tb.weights, ","), "2,1,1")
+	end
+	-- the grey: base's NeutralLight #b3b3b3, the small text's size and wrap
+	local css = windowCss()
+	local g, small = css["Window!aom-window TextView!aom-small-grey"], css["Window!aom-window TextView!aom-small"]
+	T.truthy(g, "a rule of its own")
+	for i, v in ipairs({ 0xb3 / 255, 0xb3 / 255, 0xb3 / 255, 1.0 }) do T.near(g.color[i], v, 1e-6) end
+	T.eq(g.size[1], small.size[1]); T.eq(g.textAutoWrap, true)
+	T.eq(table.concat(g.margin, ","), table.concat(small.margin, ","))
+end)
+
+T.test("speed tab, between towns only: the grey line also over the open table; none while the feature is off", function()
+	-- no chart (no region's own table): the table open, the grey line still there once
+	local same = setmetatable({ expectedTable = function()
+		local l = psxModel.expectedTable("europe")
+		for _, e in ipairs(l) do e.region = "elsewhere" end
+		return l
+	end }, { __index = psxModel })
+	local tab = speedTabAll("ja", { models = { speed = same }, era = { region = "japan" } })
+	local n, chart = 0, false
+	for _, b in ipairs(tab.blocks) do
+		if b.kind == "note" and b.grey then n = n + 1 end
+		if b.kind == "speedchart" then chart = true end
+	end
+	T.eq(chart, false); T.eq(n, 1)
+	T.eq(expectedTab({ models = { speed = same }, era = { region = "japan" } }).fold, nil, "the table open")
+	-- passenger_speed_xp off: no values, no grey line (in either language)
+	local off = function(id) if id == "passenger_speed_xp" then return false end return true end
+	for _, lang in ipairs({ "ja", "en" }) do
+		local t, tree = speedTabAll(lang, { isOn = off })
+		for _, b in ipairs(t.blocks) do T.truthy(not (b.kind == "note" and b.grey), lang .. ": no grey line while off") end
+		local words = table.concat(allStrings(tree), "\n")
+		T.eq(words:find("速達性の上乗せは付きません", 1, true), nil)
+		T.eq(words:find("earn no trip speed bonus", 1, true), nil)
+	end
+end)
+
 T.test("speed chart: every legend swatch box starts with its own fill child (28 x 12)", function()
 	local blk = speedChartBlock({ year = 1985 })
 	local b = mockBuiltin()
@@ -5804,8 +5945,8 @@ T.test("speed chart: every legend swatch box starts with its own fill child (28 
 		local first = sw.layout.children[1]
 		T.eq(first.h, 0); T.eq(first.v, 0); T.eq(first.item.meta.class, "aom-ch-swatch-fill")
 	end
-	T.eq(#boxes, 2)
-	for _, bx in ipairs(boxes) do T.eq(bx.layout.children[1].item.meta.class, "aom-ch-box-fill", "both charts") end
+	T.eq(#boxes, 1)
+	for _, bx in ipairs(boxes) do T.eq(bx.layout.children[1].item.meta.class, "aom-ch-box-fill", "the chart") end
 	local css = windowCss()["Window!aom-window !aom-ch-swatch-fill"]
 	T.eq(table.concat(css.size, "x"), ui.CHART.swatchW .. "x" .. ui.CHART.swatchH)
 	T.eq(table.concat(css.maxSize, "x"), "28x12")
@@ -5923,12 +6064,12 @@ T.test("review A2/A4/B7/B10/13/14/16/21: margins, the 1 : 2 table, stripes, on/o
 	T.eq(st.size[2] - s.size[2], css["Window!aom-window !aom-footer"].minSize[2])
 end)
 
-T.test("large window: the two speed charts side by side, one legend under both", function()
+T.test("large window: the speed chart (between towns) in its column, one legend under it", function()
 	local blk = speedChartBlock({ year = 1985 })
 	local ws = ui.speedChart(mockBuiltin(), blk)
-	-- first a row of the two chart columns, each its title, box and note
+	-- first a row of the chart's column: its title, box and note
 	local first = ws[1]
-	T.eq(first.w, "BoxLayout"); T.eq(#first.children, 2)
+	T.eq(first.w, "BoxLayout"); T.eq(#first.children, 1)
 	for i, col in ipairs(first.children) do
 		T.eq(classesOf(col)[1], "aom-ch-col")
 		local kids = col.layout.children

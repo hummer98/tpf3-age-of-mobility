@@ -213,6 +213,12 @@ local NAMED = {
 	canadair_cl_44 = "gas_turbine", hercules_l100 = "gas_turbine", short_330 = "gas_turbine",
 	bombardier_q400 = "gas_turbine", bombardier_dhc_8_402pf = "gas_turbine",
 	de_havilland_comet_4b = "jet_early", convair_cv_990 = "jet_early",
+	-- the Deluxe Upgrade Pack DLC's Concorde (1980 in the game,
+	-- D-20261125-09): a turbojet with afterburners, as loud as the first
+	-- jets, which the year rule would take for a high-bypass jet (the class
+	-- sets its pollution too: early jets burn more). By base name like the
+	-- others, so another mod's concorde.mdl is an early jet as well
+	concorde = "jet_early",
 	-- ships
 	hovercraft_ap1_88 = "ship_hover", oita_hovercraft = "ship_hover",
 	yara_birkeland = "ship_battery", solar_shuttle = "ship_battery",
