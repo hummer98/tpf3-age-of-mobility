@@ -11,6 +11,8 @@ copies of the same version taken between releases.
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-11-26
+
 ### Changed
 - Expectations that rise with the era now time only trips between towns:
   residents arriving from another town are compared with the expected
