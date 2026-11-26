@@ -62,7 +62,7 @@ M.blocks = {
 	{ kind = "rows", rows = {
 		{ ja = "版", en = "Version", right = { ja = "このページの一番上の版の行", en = "The version line at the top of this page" } },
 		{ ja = "年と文化圏", en = "Year and cultural region", right = { ja = "起きたときのゲームの年と、文化圏（欧州・北米・日本）", en = "The game year when it happened, and the cultural region (Europe, North America, Japan)" } },
-		{ ja = "していた操作", en = "What you were doing", right = { ja = "何をしたときに起きたか（例: 産業の窓でアップグレードを導入した）", en = "What you did when it happened (e.g. installed an upgrade in an industry window)" } },
+		{ ja = "していた操作", en = "What you were doing", right = { ja = "何をしたときに起きたか（例: 産業ウィンドウでアップグレードを導入した）", en = "What you did when it happened (e.g. installed an upgrade in an industry window)" } },
 		{ ja = "ログの行", en = "Log lines", right = { ja = "ゲームのログ（stdout.txt）の、[AgeOfMobility] で始まる行", en = "The lines starting with [AgeOfMobility] in the game log (stdout.txt)" } },
 		{ ja = "いっしょに使っている MOD", en = "Other mods", right = { ja = "有効にしているほかの MOD の名前", en = "The names of the other mods you have enabled" } },
 	} },

@@ -75,8 +75,36 @@ local OFF_BY_DEFAULT = { dev_tests = true, perf_meter = true }
 
 T.test("headings say on by default but for the development settings: every feature of the index is, but those", function()
 	for _, f in ipairs(index()) do
-		T.eq(f.defaultEnabled == false, OFF_BY_DEFAULT[f.id] == true, f.id .. " default: change featuresHeading in tools/generate.lua")
+		-- a hidden feature is off too, but not offered at all (below)
+		if not f.hidden then
+			T.eq(f.defaultEnabled == false, OFF_BY_DEFAULT[f.id] == true, f.id .. " default: change featuresHeading in tools/generate.lua")
+		end
 	end
+end)
+
+-- transit_subsidy is off and hidden (D-20261126-21): no setting in mod.json,
+-- and the description neither lists it nor names it among the development
+-- settings
+T.test("hidden: transit_subsidy is off, has no param, and the description says nothing of it", function()
+	local ts
+	for _, f in ipairs(index()) do if f.id == "transit_subsidy" then ts = f end end
+	T.truthy(ts, "still in the index: the code stays")
+	T.eq(ts.hidden, true); T.eq(ts.defaultEnabled, false)
+	for _, p in ipairs(G.params(index())) do
+		T.eq(p.key:find("^transit_subsidy"), nil, "no param: " .. p.key)
+	end
+	local mj = G.modJson(index())
+	T.eq(mj:find("transit_subsidy", 1, true), nil, "nothing in mod.json")
+	T.eq(T.registry.options(index(), {}).transit_subsidy.enabled, false, "a new game reads it as off")
+	for _, lang in ipairs({ "en", "ja" }) do
+		local d = G.description(index(), lang)
+		T.eq(d:find(ts.name[lang], 1, true), nil, lang .. ": not named")
+		T.eq(d:find(lang == "ja" and "補助" or "ubsid", 1, true), nil, lang .. ": no subsidy at all")
+	end
+	-- a hidden feature must be off by default
+	local errs = T.registry.validate({ id = "x", name = { ja = "x", en = "x" }, hidden = true }, "x")
+	T.truthy(#errs > 0 and table.concat(errs):find("hidden", 1, true), table.concat(errs, "; "))
+	T.eq(#T.registry.validate({ id = "x", name = { ja = "x", en = "x" }, hidden = true, defaultEnabled = false }, "x"), 0)
 end)
 
 T.test("description: a feature off by default is left out of the list and named in the notes", function()
@@ -159,7 +187,7 @@ end)
 
 local IPD = {
 	en = { "Industry Pollution Display (mod.io 6536959): ", "depot and maintenance building windows", "shows pollution and noise as numbers in the industry window" },
-	ja = { "Industry Pollution Display（mod.io 6536959）：", "車庫・メンテナンス設備の窓", "この MOD が変えた後の値が見えます。" },
+	ja = { "Industry Pollution Display（mod.io 6536959）：", "車庫・メンテナンス設備のウィンドウ", "この MOD が変えた後の値が見えます。" },
 }
 -- town buildings no longer pollute (D-20261119-02), so the line that IPD
 -- does not show their pollution went with them
@@ -233,8 +261,12 @@ T.test("description: every feature of the index by its name and line, in both la
 		local d = G.description(list, lang)
 		for _, f in ipairs(list) do
 			local line = G.META.features[f.id]
-			T.truthy(d:find((f.defaultEnabled == false and "" or "- ") .. f.name[lang], 1, true), lang .. " name of " .. f.id)
-			if line then T.truthy(d:find(line[lang], 1, true), lang .. " line of " .. f.id) end
+			if f.hidden then
+				T.eq(d:find(f.name[lang], 1, true), nil, lang .. " hidden, not named: " .. f.id)
+			else
+				T.truthy(d:find((f.defaultEnabled == false and "" or "- ") .. f.name[lang], 1, true), lang .. " name of " .. f.id)
+				if line then T.truthy(d:find(line[lang], 1, true), lang .. " line of " .. f.id) end
+			end
 		end
 		T.truthy(d:find("6460963", 1, true) and d:find("6432974", 1, true), lang .. " recommended mods")
 		hasIPD(d, lang)

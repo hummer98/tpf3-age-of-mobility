@@ -402,57 +402,193 @@ class CopyHeadTest(unittest.TestCase):
             self.assertEqual(sorted(os.listdir(dest)), ["CHANGELOG.md"])
 
 
+def nothing_to_cut(changelog, version):
+    """Why a tree whose CHANGELOG.md reads `changelog` and whose version
+    file says `version` has no release to cut, or None when it has one.
+
+    The working repository keeps no v* tags (its history is not published):
+    a version is cut in the public repository and the cut's files are
+    copied back. A tree past that copy has the version's section already,
+    and a tree between it and the next change has an empty Unreleased.
+    Neither is a broken tree, so a cut there is not tried. A missing
+    Unreleased section is broken, so it gets None and the cut fails."""
+    unreleased = release.section(changelog, "Unreleased")
+    if unreleased is None:
+        return None
+    if release.section(changelog, version) is not None:
+        return ("CHANGELOG.md has a [%s] section already: %s is cut, and "
+                "this tree has the cut's files" % (version, version))
+    if not release.has_entries(unreleased):
+        return ("CHANGELOG.md's Unreleased section is empty: nothing to "
+                "cut at %s" % version)
+    return None
+
+
+def cut_a_copy(case, repo, base, **kwargs):
+    """Cuts the version in repo's version file on a fresh git repository
+    holding repo's HEAD; kwargs go to release.Release. Skips the case when
+    repo has that version's tag or nothing_to_cut gives a reason. Returns
+    the copy's root."""
+    root = os.path.join(base, "repo")
+    copy_head(repo, root)
+    gitconfig = os.path.join(base, "gitconfig")
+    write(gitconfig, "")
+    env = dict(os.environ, GIT_CONFIG_GLOBAL=gitconfig,
+               GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="Test",
+               GIT_AUTHOR_EMAIL="test@example.com",
+               GIT_COMMITTER_NAME="Test",
+               GIT_COMMITTER_EMAIL="test@example.com")
+    with mock.patch.dict(os.environ, env):
+        for cmd in (["init", "-q", "-b", "master"], ["add", "-A"],
+                    ["commit", "-q", "-m", "copy"]):
+            subprocess.run(["git"] + cmd, cwd=root, check=True,
+                           capture_output=True)
+        version = release.read_version(root)
+        if subprocess.run(["git", "tag", "--list", "v" + version],
+                          cwd=repo, capture_output=True, text=True
+                          ).stdout.strip():
+            case.skipTest("v%s is released already" % version)
+        reason = nothing_to_cut(read(os.path.join(root, release.CHANGELOG)),
+                                version)
+        if reason:
+            case.skipTest(reason)
+        lines = []
+        rel = release.Release(root, out=lines.append, **kwargs)
+        case.assertEqual(rel.cut(version, "2026-11-18"), version)
+        case.assertEqual(subprocess.run(
+            ["git", "tag", "--list"], cwd=root, capture_output=True,
+            text=True).stdout.split(), ["v" + version])
+    return root
+
+
+class NothingToCutTest(unittest.TestCase):
+    def test_a_cut_changelog_has_nothing_to_cut(self):
+        once = release.cut_changelog(CHANGELOG, "0.2.0", "2026-11-18")
+        self.assertIn("[0.2.0] section already", nothing_to_cut(once,
+                                                                "0.2.0"))
+        # entries written after the cut, the version not raised yet
+        later = once.replace("## [Unreleased]\n",
+                             "## [Unreleased]\n\n### Fixed\n- More.\n", 1)
+        self.assertIn("already", nothing_to_cut(later, "0.2.0"))
+
+    def test_an_empty_unreleased_has_nothing_to_cut(self):
+        once = release.cut_changelog(CHANGELOG, "0.2.0", "2026-11-18")
+        self.assertIn("empty", nothing_to_cut(once, "0.3.0"))
+        only_headings = CHANGELOG.replace("- New thing.\n", "").replace(
+            "- Old bug.\n", "")
+        self.assertIn("empty", nothing_to_cut(only_headings, "0.2.0"))
+
+    def test_entries_to_cut_or_a_broken_changelog_give_no_reason(self):
+        self.assertIsNone(nothing_to_cut(CHANGELOG, "0.2.0"))
+        # no Unreleased at all: the cut must fail, not be skipped
+        self.assertIsNone(nothing_to_cut("# Changelog\n", "0.2.0"))
+        self.assertIsNone(nothing_to_cut(
+            "# Changelog\n\n## [0.2.0] - 2026-11-18\n- x\n", "0.2.0"))
+
+
+@unittest.skipUnless(shutil.which("git"), "needs git")
+class CutACopyTest(unittest.TestCase):
+    """cut_a_copy on made-up trees: skipped only where there is nothing
+    to cut, a real cut otherwise, and a failing check still fails."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.checked = []
+
+    def tree(self, version, changelog):
+        repo = os.path.join(self.tmp.name, "src")
+        write(os.path.join(repo, release.VERSION_FILE), VERSION_LUA % version)
+        write(os.path.join(repo, release.CHANGELOG), changelog)
+        for rel in release.GENERATED:
+            write(os.path.join(repo, rel), "gen\n")
+        write(os.path.join(repo, "mod.json"), '{"modId": "m_x"}\n')
+        env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull,
+                   GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="Test",
+                   GIT_AUTHOR_EMAIL="test@example.com",
+                   GIT_COMMITTER_NAME="Test",
+                   GIT_COMMITTER_EMAIL="test@example.com")
+        for cmd in (["init", "-q", "-b", "master"], ["add", "-A"],
+                    ["commit", "-q", "-m", "c"]):
+            subprocess.run(["git"] + cmd, cwd=repo, check=True,
+                           capture_output=True, env=env)
+        return repo
+
+    def cut(self, repo, checks=None):
+        def ok(root):
+            self.checked.append(root)
+            return []
+        return cut_a_copy(self, repo, os.path.join(self.tmp.name, "copy"),
+                          generate=lambda r: None, checks=checks or ok,
+                          build=lambda r, o: None, run=lambda c, r: None)
+
+    def test_a_tree_past_the_cut_is_skipped_untouched(self):
+        cut = release.cut_changelog(CHANGELOG, "0.2.0", "2026-11-18")
+        repo = self.tree("0.2.0", cut)
+        with self.assertRaisesRegex(unittest.SkipTest, r"\[0.2.0\] section"):
+            self.cut(repo)
+        self.assertEqual(self.checked, [], "no cut was tried")
+
+    def test_a_tree_with_an_empty_unreleased_is_skipped_untouched(self):
+        once = release.cut_changelog(CHANGELOG, "0.2.0", "2026-11-18")
+        repo = self.tree("0.3.0", once)
+        with self.assertRaisesRegex(unittest.SkipTest, "Unreleased section "
+                                    "is empty"):
+            self.cut(repo)
+        self.assertEqual(self.checked, [], "no cut was tried")
+
+    def test_a_tagged_version_is_skipped_untouched(self):
+        repo = self.tree("0.2.0", CHANGELOG)
+        subprocess.run(["git", "tag", "v0.2.0"], cwd=repo, check=True,
+                       capture_output=True)
+        with self.assertRaisesRegex(unittest.SkipTest, "released already"):
+            self.cut(repo)
+        self.assertEqual(self.checked, [], "no cut was tried")
+
+    def test_a_tree_with_entries_is_cut(self):
+        repo = self.tree("0.2.0", CHANGELOG)
+        root = self.cut(repo)
+        self.assertEqual(self.checked, [root])
+        self.assertIn("## [Unreleased]\n\n## [0.2.0] - 2026-11-18",
+                      read(os.path.join(root, release.CHANGELOG)))
+
+    def test_a_failing_check_still_fails(self):
+        def failing(root):
+            raise release.ReleaseError("tests/run.lua: FAIL something")
+        repo = self.tree("0.2.0", CHANGELOG)
+        with self.assertRaisesRegex(release.ReleaseError, "FAIL something"):
+            self.cut(repo, checks=failing)
+
+    def test_a_tree_without_unreleased_still_fails(self):
+        repo = self.tree("0.2.0", "# Changelog\n")
+        with self.assertRaisesRegex(release.ReleaseError, "no ## \\[Unrel"):
+            self.cut(repo)
+
+
 @unittest.skipUnless(shutil.which("luajit") and shutil.which("git")
                      and os.path.exists(os.path.join(REPO, ".git")),
                      "needs luajit and a git checkout")
 class RealTreeTest(unittest.TestCase):
     """A release cut on a copy of this repository with the real generate
     and the real Lua tests: what the tests check about the changelog and
-    the version must still hold once a release section exists."""
+    the version must still hold once a release section exists. A tree
+    with nothing to cut (see nothing_to_cut) is skipped."""
 
     def test_cutting_the_current_version_passes_generate_and_lua_tests(self):
+        def lua_tests(r):
+            for cmd in (["luajit", "tools/generate.lua", "--check"],
+                        ["luajit", "tests/run.lua"]):
+                p = subprocess.run(cmd, cwd=r, capture_output=True,
+                                   text=True)
+                fails = [l for l in p.stdout.splitlines()
+                         if l.startswith("FAIL")]
+                if p.returncode != 0 or fails:
+                    raise release.ReleaseError(
+                        "%s: %s%s" % (cmd[1], "\n".join(fails), p.stderr))
+            return []
         with tempfile.TemporaryDirectory() as base:
-            root = os.path.join(base, "repo")
-            copy_head(REPO, root)
-            gitconfig = os.path.join(base, "gitconfig")
-            write(gitconfig, "")
-            env = dict(os.environ, GIT_CONFIG_GLOBAL=gitconfig,
-                       GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="Test",
-                       GIT_AUTHOR_EMAIL="test@example.com",
-                       GIT_COMMITTER_NAME="Test",
-                       GIT_COMMITTER_EMAIL="test@example.com")
-            with mock.patch.dict(os.environ, env):
-                for cmd in (["init", "-q", "-b", "master"], ["add", "-A"],
-                            ["commit", "-q", "-m", "copy"]):
-                    subprocess.run(["git"] + cmd, cwd=root, check=True,
-                                   capture_output=True)
-                version = release.read_version(root)
-                if subprocess.run(["git", "tag", "--list", "v" + version],
-                                  cwd=REPO, capture_output=True, text=True
-                                  ).stdout.strip():
-                    self.skipTest("v%s is released already" % version)
-
-                def lua_tests(r):
-                    for cmd in (["luajit", "tools/generate.lua", "--check"],
-                                ["luajit", "tests/run.lua"]):
-                        p = subprocess.run(cmd, cwd=r, capture_output=True,
-                                           text=True)
-                        fails = [l for l in p.stdout.splitlines()
-                                 if l.startswith("FAIL")]
-                        if p.returncode != 0 or fails:
-                            raise release.ReleaseError(
-                                "%s: %s%s" % (cmd[1], "\n".join(fails),
-                                              p.stderr))
-                    return []
-                lines = []
-                rel = release.Release(root, out=lines.append,
-                                      checks=lua_tests,
-                                      build=lambda r, o: None,
-                                      run=lambda c, r: None)
-                self.assertEqual(rel.cut(version, "2026-11-18"), version)
-                self.assertEqual(subprocess.run(
-                    ["git", "tag", "--list"], cwd=root, capture_output=True,
-                    text=True).stdout.split(), ["v" + version])
+            cut_a_copy(self, REPO, base, checks=lua_tests,
+                       build=lambda r, o: None, run=lambda c, r: None)
 
 
 if __name__ == "__main__":

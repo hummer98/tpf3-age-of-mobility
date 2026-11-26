@@ -44,7 +44,7 @@ local F = {}
 F.id = "prosperity_xp"
 F.name = { ja = "豊かさで終盤の経験値を増やす", en = "Late-game XP by prosperity" }
 F.description = {
-	ja = "Lv12 以上の町で、需要している貨物のうち安定して届いている種類が多いほど、公共交通の到着の経験値を増やします（全種類で×1.5、届いている割合に比例。月1回）。「安定して」は、3か月続けて毎月届き、平均で需要の半分以上が届いていること。速達性の上乗せとは足し算です（両方最大なら×2.0）。速達性の機能がオフでも有効です。貨物の配達の経験値には掛かりません。町のウィンドウに、届いている種類の数とまだ届いていない貨物が出ます。バニラのレベルの曲線と町の容量は変えません。",
+	ja = "Lv12 以上の町で、需要している貨物のうち安定して届いている種類が多いほど、公共交通の到着の経験値を増やします（全種類で×1.5、届いている割合に比例。月1回）。「安定して」は、3か月続けて毎月届き、平均で需要の半分以上が届いていること。速達性のボーナスと足し合わせます（両方最大なら×2.0）。速達性の機能がオフでも有効です。貨物の配達の経験値には掛かりません。町ウィンドウに、届いている種類の数とまだ届いていない貨物が出ます。バニラのレベルの曲線と町の容量は変えません。",
 	en = "In towns of level 12 and up, transit arrivals give more experience the more of the town's demanded cargo types are delivered steadily (x1.5 with all of them, in proportion; monthly). \"Steadily\" means delivered every month for 3 months, on average at least half the demand. It adds to the trip speed bonus (x2.0 with both at their best) and works with that one off too; cargo delivery experience is not scaled. The town window shows how many types arrive and which do not yet. Vanilla's level curve and town capacities are unchanged.",
 }
 F.defaultEnabled = true

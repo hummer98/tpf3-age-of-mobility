@@ -16,12 +16,16 @@ local CASES = {
 	-- its own tick only while vehicle_aging is off (not loaded here)
 	{ id = "vehicle_lifespans", seconds = 2, event = "vehicle_aging.tick" },
 	{ id = "price_index", seconds = 2, look = true },
-	{ id = "transit_subsidy", seconds = 2, look = true },
+	-- off and hidden (D-20261126-21): switched on as a param would
+	{ id = "transit_subsidy", seconds = 2, look = true, params = { transit_subsidy = 2 } },
 }
 
 for _, c in ipairs(CASES) do
-	T.test(c.id .. ": the GUI tick every " .. c.seconds .. " s by base's clock, also at a low frame rate", function()
+	-- a hidden feature runs only with its mark taken off (registry.options)
+	local function run(fn) return c.params and T.unhiding(c.id, fn) or fn end
+	T.test(c.id .. ": the GUI tick every " .. c.seconds .. " s by base's clock, also at a low frame rate", run(function()
 		local w = T.mock.world()
+		if c.params then w.modParams = c.params end
 		local t = 1000
 		local n = 0
 		api.util.getApplicationTime = function() return t end
@@ -49,5 +53,5 @@ for _, c in ipairs(CASES) do
 		end
 		T.eq(n, 5, "one frame each " .. c.seconds .. " s")
 		api.gui = nil
-	end)
+	end))
 end

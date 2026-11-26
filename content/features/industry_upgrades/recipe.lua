@@ -35,6 +35,7 @@ local pollution = require "hummer_age_of_mobility::/features/industry_upgrades/p
 local boost = require "hummer_age_of_mobility::/features/industry_upgrades/boost.lua"
 local groups = require "hummer_age_of_mobility::/features/industry_upgrades/groups.lua"
 local rawBoost = require "hummer_age_of_mobility::/features/industry_upgrades/raw_boost.lua"
+local storage = require "hummer_age_of_mobility::/features/industry_upgrades/storage.lua"
 
 local M = {}
 
@@ -125,38 +126,47 @@ end
 
 -- The cargo a step of an upgrade kind (default: pollution control) asks of
 -- an industry with these stocks and rules: { { cargo, lot, capacity,
--- perYear }, ... } (lot: per cycle of our rule). params: the
--- construction's (the chosen cargo, choice.lua).
+-- perYear, rate }, ... } (lot: per cycle of our rule, rate: its cycles a
+-- year, M.RATE but for a food's own rule). params: the construction's
+-- (the chosen cargo, choice.lua).
 -- ctx: { industry (its original script or file, groups.of), stocks and
 -- rules (its own, before any upgrade) } handed to the kind's cargoFor.
 -- A year: the step's unit (M.referenceWeight) x the cargo's weight x the
--- yearly production; at least one unit a cycle, and for a raw industry's
--- food (opts.workers) at least the level's share against level 1's,
--- rounded (1, 2, 2, 4, 3, 6, 18): a small one's tinned food rounded to 1
--- at Lv1 and Lv2 alike, which showed on the card as a level that asks no
--- more. By the share, not the level's number, so the floor follows the
--- levels' amounts (Lv5 asks less than Lv4) and lifts no fish or meat a
--- small industry asked before.
+-- yearly production; at least one unit a cycle.
 -- A kind's cargoFor may hand a third value, opts: { any (the cargo is an
 -- "or": any one of it feeds the rule, each need marked any), referenceWeight
--- (in place of the kind's: a raw industry's food, raw_boost.lua), workers
--- (the level sets the person capacity too, recipe.apply) }; returned as
--- the second value.
+-- (in place of the kind's), workers (the level sets the person capacity
+-- too, recipe.apply), perYear (function(cargo): the year's amount itself,
+-- not by the production: a raw industry's food, raw_boost.foodPerYear) };
+-- returned as the second value.
+-- With perYear and the food's own rules (an "or" under raw_boost.FOOD_OR
+-- "rules", M.oneRuleEach) a need is one unit a cycle, perYear cycles a
+-- year (D-20261126-26: 「消費は1個ずつ」); with one rule of sets the
+-- cycles are M.RATE, and the lot the year's amount over them.
+function M.oneRuleEach(opts)
+	return type(opts) == "table" and opts.any == true and rawBoost.FOOD_OR == "rules"
+end
+
 function M.needs(step, stocks, rules, kind, params, ctx)
 	local k = kind or pollution
 	local list, factors, opts = k.cargoFor(step, stocks, params, ctx)
 	opts = type(opts) == "table" and opts or {}
 	local n = #list
 	if n == 0 then return {}, opts end
+	local out = {}
+	if type(opts.perYear) == "function" then
+		local each = M.oneRuleEach(opts)
+		for i, c in ipairs(list) do
+			local want = math.max(1, math.floor((tonumber(opts.perYear(c)) or 1) + 0.5))
+			local lot, rate = 1, want
+			if not each then lot, rate = math.max(1, math.floor(want / M.RATE + 0.5)), M.RATE end
+			out[i] = { cargo = c, lot = lot, rate = rate, capacity = M.stockSize(step, lot), perYear = lot * rate, any = opts.any and true or nil }
+		end
+		return out, opts
+	end
 	local share = k.share and k.share(step) or M.SHARE
 	local ref = tonumber(opts.referenceWeight) or M.referenceWeight(k, step)
 	local production = M.productionPerYear(rules)
-	local least = 1
-	if opts.workers then
-		local first = k.share and k.share(1) or M.SHARE
-		if type(first) == "number" and first > 0 then least = math.max(1, math.floor(share / first + 0.5)) end
-	end
-	local out = {}
 	for i, c in ipairs(list) do
 		local perYear
 		if ref then
@@ -167,9 +177,9 @@ function M.needs(step, stocks, rules, kind, params, ctx)
 		-- a replaced cargo (pollution control's substitutes): its share of
 		-- the original's amount (what a plant makes of each, D-20261117-49)
 		local f = type(factors) == "table" and tonumber(factors[i]) or 1
-		local lot = math.max(least, math.floor(perYear * f / M.RATE + 0.5))
+		local lot = math.max(1, math.floor(perYear * f / M.RATE + 0.5))
 		local cap = M.stockSize(step, lot)
-		out[i] = { cargo = c, lot = lot, capacity = cap, perYear = lot * M.RATE, any = opts.any and true or nil }
+		out[i] = { cargo = c, lot = lot, rate = M.RATE, capacity = cap, perYear = lot * M.RATE, any = opts.any and true or nil }
 	end
 	return out, opts
 end
@@ -205,22 +215,44 @@ end
 -- (M.needs).
 function M.apply(result, step, kind, params, ctx)
 	kind = kind or pollution
-	if kind.applyTo then return kind.applyTo(result, step) end
+	-- (storage: it passes over the stocks our rules alone take, which are
+	-- sized with its level when added, below)
+	if kind.applyTo then return kind.applyTo(result, step, M.isAnyOurs) end
 	local sub = M.industrySub(result)
 	if not sub then return result, nil, "no industry" end
 	sub.stocks = type(sub.stocks) == "table" and sub.stocks or {}
 	sub.rules = type(sub.rules) == "table" and sub.rules or {}
 	local needs, opts = M.needs(step, sub.stocks, sub.rules, kind, params, ctx)
+	-- a cargo the map's economy hides (ctx.visible false: the construction
+	-- script's own look, wrap.cargoVisible) is never stocked: the engine
+	-- asserts on it and the game ends (create_proposal_data.cpp:1047, a
+	-- subarctic crop farm's vegetables on 2026-11-26). The game script asks
+	-- for none (its choices and raw_boost.FOODS_KEY); this is the last guard
+	if type(ctx) == "table" and type(ctx.visible) == "function" then
+		local shown = {}
+		for _, n in ipairs(needs) do
+			if ctx.visible(n.cargo) ~= false then shown[#shown + 1] = n end
+		end
+		needs = shown
+	end
 	if #needs == 0 then return result, nil, "no cargo" end
 	if #sub.stocks + #needs > M.MAX_STOCKS then return result, nil, "too many stocks" end
+	-- storage's level enlarges these stocks too (D-20261126-27: every stock
+	-- of the industry), whether storage is applied before or after this
+	-- kind: storage.applyTo passes over them
+	local m = storage.multiplier(storage.step(params))
+	if m > 1 then
+		for _, need in ipairs(needs) do need.capacity = math.floor((tonumber(need.capacity) or 0) * m + 0.5) end
+	end
 	local factor = kind.boostFactor and kind.boostFactor(step) or M.BOOST
 	-- a raw industry's food only marks that it is eaten: the boost itself
 	-- is the workers script's, on top of the worker bonus (raw_boost.lua)
 	if opts.workers then factor = rawBoost.FOOD_FACTOR end
-	-- any one of the cargo (a raw industry's food): one rule of one input
-	-- set a cargo, or one rule a cargo (raw_boost.FOOD_OR)
+	-- any one of the cargo (a raw industry's food): one rule a cargo, each
+	-- at its need's rate (raw_boost.FOOD_OR "rules"), or one rule of one
+	-- input set a cargo ("sets")
 	local how = nil
-	if opts.any then how = rawBoost.FOOD_OR == "rules" and true or "or" end
+	if opts.any then how = M.oneRuleEach(opts) and true or "or" end
 	M.addInputs(sub, needs, factor, how)
 	if opts.workers then
 		rawBoost.applyCapacity(sub, step)
@@ -233,7 +265,8 @@ end
 -- industry's input stocks, pads every rule to the new number of inputs and
 -- adds booster rules of boostFactor factor consuming them: one for all
 -- (an input set is AND), one per stock with each = true (the stock
--- test, stock_test.lua), or with each = "or" one rule whose input sets
+-- test, stock_test.lua; a raw industry's food), its cycles a year the
+-- need's rate (M.RATE without one), or with each = "or" one rule whose input sets
 -- are one a stock (a set is an "or" of the rule, base/mod.script.tl's
 -- orInput: any one stock feeds it, raw_boost.lua). No limit on the number of stocks: the caller's
 -- (M.apply checks M.MAX_STOCKS). sub: the industry's subconstruction, its
@@ -264,7 +297,7 @@ function M.addInputs(sub, needs, factor, each)
 		elseif each then
 			local one = M.padInputs(nil, inputs)
 			one[1][own + i] = need.lot
-			sub.rules[#sub.rules + 1] = { input = one, output = {}, capacity = M.RATE, booster = true, boostFactor = factor }
+			sub.rules[#sub.rules + 1] = { input = one, output = {}, capacity = tonumber(need.rate) or M.RATE, booster = true, boostFactor = factor }
 		else
 			input[1][own + i] = need.lot
 		end
@@ -332,6 +365,12 @@ function M.isOurs(rule)
 	return b ~= nil and b > M.BOOST_MIN and b < M.BOOST_MAX
 end
 
+-- a rule of any of ours: pollution control's or the boost's (its mark, a
+-- raw industry's food, a level of before)
+function M.isAnyOurs(rule)
+	return M.isOurs(rule) or boost.isOurs(rule)
+end
+
 -- whether a rule's last cycle is not over yet (as vanilla's window tells
 -- a running booster: industry_util getIndustryBoost)
 function M.running(history, now)
@@ -345,23 +384,30 @@ end
 -- { [rule index] = applyHistory }. Returns { ours = rule index or nil,
 -- running = ours runs, other = another booster runs (the output boost's
 -- too), vanilla = a booster not ours runs (the industry's own: its step
--- stays, M.factor), inputs = { input position = lot } of ours, boost =
--- the output boost's rule index or nil, boostRunning, boostInputs,
+-- stays, M.factor), inputs = { input position = lot } of ours, rates =
+-- { input position = cycles a year of the rule taking it }, boost = the
+-- output boost's rule index or nil, boostRunning, boostInputs, boostRates,
 -- boostLegacy (its level of before, boost.legacyLevel) }.
 -- (every input set: a rule of an "or", the raw industries' food, has a
--- set a stock)
-local function inputsOf(r)
+-- set a stock.) The rates: a raw industry's food runs a rule a food at
+-- its own rate (raw_boost.FOOD_OR "rules"), so a stock's year is its lot
+-- x its rule's cycles, not x M.RATE (world.live, the card)
+local function inputsOf(r, rates)
 	local out = {}
+	local rate = tonumber(r.capacity)
 	for _, set in ipairs(type(r.input) == "table" and r.input or {}) do
 		for j, n in ipairs(type(set) == "table" and set or {}) do
-			if (tonumber(n) or 0) > 0 and out[j] == nil then out[j] = tonumber(n) end
+			if (tonumber(n) or 0) > 0 and out[j] == nil then
+				out[j] = tonumber(n)
+				if rates and rates[j] == nil then rates[j] = rate end
+			end
 		end
 	end
 	return out
 end
 
 function M.live(rules, histories, now)
-	local out = { running = false, other = false, inputs = {}, boostRunning = false, boostInputs = {} }
+	local out = { running = false, other = false, inputs = {}, rates = {}, boostRunning = false, boostInputs = {}, boostRates = {} }
 	for i, r in ipairs(type(rules) == "table" and rules or {}) do
 		-- the boost's first: a raw industry's food (raw_boost.FOOD_FACTOR,
 		-- 0.01137) is in pollution control's range too
@@ -370,7 +416,7 @@ function M.live(rules, histories, now)
 			if not out.boost then
 				out.boost = i
 				out.boostRunning = run
-				out.boostInputs = inputsOf(r)
+				out.boostInputs = inputsOf(r, out.boostRates)
 				-- a booster of before: billed and counted as its old level
 				out.boostLegacy = boost.legacyLevel(r.boostFactor)
 				-- a raw industry's food: its boost is the workers script's
@@ -379,7 +425,7 @@ function M.live(rules, histories, now)
 				-- one rule a food (raw_boost.FOOD_OR "rules"): any running
 				-- is the boost running, every rule's stocks its stocks
 				if run then out.boostRunning = true end
-				for j, n in pairs(inputsOf(r)) do
+				for j, n in pairs(inputsOf(r, out.boostRates)) do
 					if out.boostInputs[j] == nil then out.boostInputs[j] = n end
 				end
 			end
@@ -388,7 +434,7 @@ function M.live(rules, histories, now)
 			if not out.ours then
 				out.ours = i
 				out.running = M.running(histories and histories[i], now)
-				out.inputs = inputsOf(r)
+				out.inputs = inputsOf(r, out.rates)
 			end
 		elseif type(r) == "table" and r.booster and M.running(histories and histories[i], now) then
 			-- a booster that is not ours (a raw industry's tools, ...):

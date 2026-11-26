@@ -45,7 +45,7 @@ local F = {}
 F.id = "express_fare"
 F.name = { ja = "特急料金（速い路線の割増）", en = "Express fares" }
 F.description = {
-	ja = "路線ごとに毎月、停車込みの平均速度（停留所間の直線距離の合計 ÷ 停車を含む1周の時間。鉄道でいう表定速度）を測り、基準（その時代の自家用車の速さ × 係数。自家用車がまだ遅い時代は下限の特急 50 km/h・急行 40 km/h）と比べます。基準の0.8倍以上の路線は「急行」で運賃 +15%、基準以上は「特急」で +30%〜+60%（自家用車が速い時代ほど高い）、1981年からは 150 km/h 以上の鉄道の路線が「超特急」で +100%。割増は乗客全員の運賃に、最低距離運賃と物価指数の上から掛かります。初期設定（鉄道だけ）では、ライトレールが含まれる路線は対象外です。超特急は、どの設定でもライトレールを除く鉄道の路線だけです。路線の窓に停車込みの平均速度・基準・あと何 km/h・割増率と、今の運行での見込みが出ます。車両の窓にも、その車両の路線の認定が出ます。基準と率は時代紹介でも知らせます。",
+	ja = "路線ごとに毎月、停車込みの平均速度（停留所間の直線距離の合計 ÷ 停車を含む1周の時間。鉄道でいう表定速度）を測り、基準（その時代の自家用車の速さ × 係数。自家用車がまだ遅い時代は下限の特急 50 km/h・急行 40 km/h）と比べます。基準の0.8倍以上の路線は「急行」で運賃 +15%、基準以上は「特急」で +30%〜+60%（自家用車が速い時代ほど高い）、1981年からは 150 km/h 以上の鉄道の路線が「超特急」で +100%。割増は乗客全員の運賃に、最低距離運賃と物価指数の上から掛かります。初期設定（鉄道だけ）では、ライトレールが含まれる路線は対象外です。超特急は、どの設定でもライトレールを除く鉄道の路線だけです。路線ウィンドウに停車込みの平均速度・基準・あと何 km/h・割増率と、今の運行での見込みが出ます。車両ウィンドウにも、その車両の路線の認定が出ます。基準と率は時代紹介でも知らせます。",
 	en = "Measures each line's average speed with stops every month (the straight-line length between its stops over a lap with stops) and compares it with a threshold (the era's car speed x a factor; while cars are still slow, a floor of limited express 50 km/h, express 40 km/h). Lines at 0.8 of the threshold are expresses (fares +15%), at the threshold limited expresses (+30% to +60%, the faster the era's cars the higher), and from 1981 railway lines at 150 km/h or more super expresses (+100%), for every passenger, on top of the minimum-distance fare and the price index. Under the default (railways only), lines with light rail vehicles are not rated; the super express is for railway lines without light rail whatever the setting. The line window shows the speed, the thresholds, how far off the next tier is, the surcharge and the estimate as the line runs now, and the vehicle window shows its line's rating; the era introductions announce the thresholds and rates.",
 }
 F.defaultEnabled = true
@@ -142,8 +142,8 @@ F.strings = {
 	-- line_est_note, which would read as why the two differ
 	line_est_note_unrated = { ja = "認定は、次の月のはじめに初めて決まります。", en = "The first rating comes at the start of next month." },
 	-- the vehicle window's card: its line's rating (the line's name a link)
-	vehicle_line = { ja = "路線 {1} の認定（路線の窓と同じ）", en = "Rating of line {1} (as in the line window)" },
-	vehicle_line_tip = { ja = "路線の窓を開きます", en = "Opens the line's window" },
+	vehicle_line = { ja = "路線 {1} の認定（路線ウィンドウと同じ）", en = "Rating of line {1} (as in the line window)" },
+	vehicle_line_tip = { ja = "路線ウィンドウを開きます", en = "Opens the line's window" },
 	vehicle_no_line = { ja = "路線に入っていないので、特急料金はありません。", en = "Not on a line, so no express fare." },
 	line_not_eligible = { ja = "この種類の路線は特急料金の対象外です（設定の「対象の路線」）。", en = "Lines of this kind are not rated for express fares (setting \"Lines rated\")." },
 	-- a railway line with light rail while trams are not rated

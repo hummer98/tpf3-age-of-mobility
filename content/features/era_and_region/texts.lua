@@ -3118,16 +3118,16 @@ J[2030] = {
 -- the region explanation shown once when a save first records its region
 M.regionIntro = {
 	europe = {
-		ja = "この地図の文化圏は「欧州」です。鉄道網が早くに整い、自家用車の普及は1950〜60年代。公共交通への補助は厚く、公害の規制は段階的に強まります。",
-		en = "This map uses the Europe cultural region. Railways come early, mass car ownership arrives in the 1950s-60s, public transport is well subsidised and pollution rules tighten step by step.",
+		ja = "この地図の文化圏は「欧州」です。鉄道網が早くに整い、自家用車が広まるのは1950〜60年代です。公害の規制は段階的に強まります。",
+		en = "This map uses the Europe cultural region. Railways come early, mass car ownership arrives in the 1950s-60s and pollution rules tighten step by step.",
 	},
 	north_america = {
-		ja = "この地図の文化圏は「北米」です。自家用車の普及が1920年代からと早いです。公共交通への補助は少なめで、1970年の大気浄化法から公害の規制が強まります。",
-		en = "This map uses the North America cultural region. Cars spread early, from the 1920s. Public transport gets little subsidy, and pollution rules tighten with the Clean Air Act of 1970.",
+		ja = "この地図の文化圏は「北米」です。自家用車の普及が1920年代からと早いです。1970年の大気浄化法から公害の規制が強まります。",
+		en = "This map uses the North America cultural region. Cars spread early, from the 1920s. Pollution rules tighten with the Clean Air Act of 1970.",
 	},
 	japan = {
-		ja = "この地図の文化圏は「日本」です。鉄道が強く、自家用車の普及は1960〜70年代。1960年代後半に公害が大きな社会問題となり、1970年の「公害国会」で規制が一気に強まります。公共交通への補助は少なめです。",
-		en = "This map uses the Japan cultural region. Rail is strong; cars spread in the 1960s-70s. Pollution becomes a national issue in the late 1960s, and the \"Pollution Diet\" of 1970 tightens the rules at once. Public transport gets little subsidy.",
+		ja = "この地図の文化圏は「日本」です。鉄道が強く、自家用車の普及は1960〜70年代。1960年代後半に公害が大きな社会問題となり、1970年の「公害国会」で規制が一気に強まります。",
+		en = "This map uses the Japan cultural region. Rail is strong; cars spread in the 1960s-70s. Pollution becomes a national issue in the late 1960s, and the \"Pollution Diet\" of 1970 tightens the rules at once.",
 	},
 }
 
@@ -3286,22 +3286,14 @@ M.expected = {
 	-- reason: on a long trip public transport now disappoints.
 	cap = {
 		intercity = {
-			ja = "高速道路が当たり前に。長距離の移動は高速道路が前提に。公共交通に失望しやすい時代。市外の期待速度はこれ以上上がりません。",
-			en = "Motorways are now commonplace, so long trips assume the motorway and travellers are easily disappointed by public transport. The expected speed between towns rises no further.",
+			ja = "高速道路が当たり前に。市外の期待速度はこれ以上上がりません。",
+			en = "Motorways are now commonplace. The expected speed between towns rises no further.",
 		},
 	},
-	-- after the first decade's lines only: what the expected speed is for.
-	-- A later switch says nothing more: the bonus moves smoothly with the
-	-- ratio (1 to 2), so nothing is "lost" at a switch, and the loss
-	-- D-20261116-29 asked to announce (no long-distance rise after the
-	-- motorways) is cap.intercity's.
-	-- (ja sentences kept well under the popup's width, about 30
-	-- full-width characters, so each moves to the next line whole: see
-	-- sentences below)
-	start = {
-		ja = "市外からの公共交通の到着に、経験値が上乗せされます。公共交通が期待速度より速い町ほど多く。",
-		en = "Towns reached by public transport from other towns faster than the expected speed get extra experience from those arrivals.",
-	},
+	-- (no line on what the expected speed is for after the first decade's:
+	-- it was an explanation, and "Getting started" has an item for it, N19
+	-- 2026-11-26. The loss D-20261116-29 asked to announce, no long-distance
+	-- rise after the motorways, is cap.intercity's.)
 }
 
 -- Why the value of a decade is what it is, per region (between towns): short
@@ -3430,11 +3422,6 @@ function M.expectedLines(region, decade, lang)
 			if reasons[c.class] then parts[#parts + 1] = rt("exp_why_" .. r .. "_" .. d .. "_" .. c.class, reasons[c.class], l) end
 			if c.cap then parts[#parts + 1] = rt("exp_cap_" .. c.class, M.expected.cap[c.class], l) end
 			out[l][#out[l] + 1] = reasonLine(l, rt("exp_label_" .. c.class, M.expected.label[c.class], l), value, parts)
-		end
-	end
-	if d == M.FIRST_DECADE then
-		for _, l in ipairs(langs) do
-			out[l][#out[l] + 1] = written(rt("exp_start", M.expected.start, l), l)
 		end
 	end
 	return out
@@ -3605,13 +3592,13 @@ M.sensitivity = {
 	label = { ja = "住民の公害の感度", en = "Residents' pollution sensitivity" },
 	-- after the first decade's line only: what the number means
 	start = {
-		ja = "時代とともに感度が上がり、同じ公害でも評価が下がります。現代の水準を100%とした値です。",
-		en = "It rises with the times, so the same pollution rates worse later. 100% is the modern level.",
+		ja = "現代の水準を100%とした値です。",
+		en = "100% is the modern level.",
 	},
 	-- the decade the value reaches its last one, said once
 	cap = {
-		ja = "現代の水準に届きました。これ以上は上がりません。",
-		en = "It has reached the modern level and rises no further.",
+		ja = "これ以上は上がりません。",
+		en = "It rises no further.",
 	},
 	-- hand-written like the expected speed reasons: a changing decade
 	-- without one shows the numbers only (the tests ask for one each)
@@ -3730,40 +3717,38 @@ end
 -- (D-20261119-15): the boost's trade volume only builds up once its next
 -- level is out (D-20261119-11), so the player needs to know when that is.
 -- One line per year, "A and B" when both come out that year, either alone
--- otherwise (or when the other kind cannot be fitted). The pieces: {1} the
--- name, {2} the year; the first step (1900) is there from the start, so it
--- is not "new". en2: the piece after "and".
--- Since D-20261120-26 the boost alone has lines of its own in 1910, 1935,
--- 1955 and 1980, with the same pieces and tail. A level whose group A name
--- differs (boost.lua aName, the furnace works) names both: first_a / new_a,
--- {3} A's name after the year, outside the quotes (chosen
--- 2026-11-20 from aom-text's forms, 「3.A」: 「（炉を使う工場では「…」）」;
--- 「素材・化学」 is no word of the game).
--- A level whose raw industries' name differs (boost.lua rawName) names it
--- too, so a player at a mine or farm finds the name the industry window's
--- card shows (decided 2026-11-23, 「A」: add it): first_raw /
--- new_raw, {3} the raw name; with an A name as well first_a_raw /
--- new_a_raw, {3} A's, {4} the raw one. 「原料産業」/"raw industries" is
--- the AoM window's word (aom_window/tabs.lua st_group_raw).
+-- otherwise (or when the other kind cannot be fitted). Since
+-- D-20261120-26 the boost alone has lines of its own in 1910, 1935, 1955
+-- and 1980, with the same pieces and tail.
+-- The line leads with the year (lead, {1}), then the pieces ({1} the name;
+-- the first step (1900) is there from the start, so it is not "new") and
+-- the tail; the boost's other names follow as a sentence of their own
+-- (N18, 2026-11-26: the old 「（炉を使う工場では「…」）」 inside the line
+-- read as one long sentence): names.a when its group A name differs
+-- (boost.lua aName, the furnace works), names.raw when its raw industries'
+-- name does (boost.lua rawName, so a player at a mine or farm finds the
+-- name the industry window shows, decided 2026-11-23), names.a_raw both.
+-- 「原料産業」/"raw industries" is the AoM window's word (aom_window/tabs.lua
+-- st_group_raw). The en pieces are in lower case: they follow the lead.
 M.upgradeParts = {
 	pollution = {
-		first = { ja = "公害対策「{1}（{2}-）」", en = 'The pollution control "{1}" ({2}-)', en2 = 'the pollution control "{1}" ({2}-)' },
-		new = { ja = "新しい公害対策「{1}（{2}-）」", en = 'A new pollution control, "{1}" ({2}-),', en2 = 'a new pollution control, "{1}" ({2}-),' },
+		first = { ja = "公害対策「{1}」", en = 'the pollution control "{1}"' },
+		new = { ja = "新しい公害対策「{1}」", en = 'a new pollution control, "{1}",' },
 	},
 	boost = {
-		first = { ja = "増産「{1}（{2}-）」", en = 'The boost "{1}" ({2}-)', en2 = 'the boost "{1}" ({2}-)' },
-		new = { ja = "新しい増産「{1}（{2}-）」", en = 'A new boost, "{1}" ({2}-),', en2 = 'a new boost, "{1}" ({2}-),' },
-		first_a = { ja = "増産「{1}（{2}-）」（炉を使う工場では「{3}」）", en = 'The boost "{1}" ({2}-; "{3}" at furnace works)', en2 = 'the boost "{1}" ({2}-; "{3}" at furnace works)' },
-		new_a = { ja = "新しい増産「{1}（{2}-）」（炉を使う工場では「{3}」）", en = 'A new boost, "{1}" ({2}-; "{3}" at furnace works),', en2 = 'a new boost, "{1}" ({2}-; "{3}" at furnace works),' },
-		first_raw = { ja = "増産「{1}（{2}-）」（原料産業では「{3}」）", en = 'The boost "{1}" ({2}-; "{3}" at raw industries)', en2 = 'the boost "{1}" ({2}-; "{3}" at raw industries)' },
-		new_raw = { ja = "新しい増産「{1}（{2}-）」（原料産業では「{3}」）", en = 'A new boost, "{1}" ({2}-; "{3}" at raw industries),', en2 = 'a new boost, "{1}" ({2}-; "{3}" at raw industries),' },
-		first_a_raw = { ja = "増産「{1}（{2}-）」（炉を使う工場では「{3}」、原料産業では「{4}」）", en = 'The boost "{1}" ({2}-; "{3}" at furnace works, "{4}" at raw industries)', en2 = 'the boost "{1}" ({2}-; "{3}" at furnace works, "{4}" at raw industries)' },
-		new_a_raw = { ja = "新しい増産「{1}（{2}-）」（炉を使う工場では「{3}」、原料産業では「{4}」）", en = 'A new boost, "{1}" ({2}-; "{3}" at furnace works, "{4}" at raw industries),', en2 = 'a new boost, "{1}" ({2}-; "{3}" at furnace works, "{4}" at raw industries),' },
+		first = { ja = "増産「{1}」", en = 'the boost "{1}"' },
+		new = { ja = "新しい増産「{1}」", en = 'a new boost, "{1}",' },
 	},
-	-- the names are quoted; a "new" piece carries its own closing comma,
-	-- so join and tail add none (no doubled comma)
+	lead = { ja = "{1}年から、", en = "From {1}, " },
+	-- a "new" piece carries its own closing comma, so join and tail add
+	-- none (no doubled comma)
 	join = { ja = "と、", en = " and " },
-	tail = { ja = "を、産業の窓から入れられます。", en = " can be fitted from the industry window." },
+	tail = { ja = "を、産業ウィンドウから入れられます。", en = " can be fitted from the industry window." },
+	names = {
+		a = { ja = "増産の設備は、炉を使う工場では「{1}」という名前です。", en = 'The boost is called "{1}" at furnace works.' },
+		raw = { ja = "増産の設備は、原料産業では「{1}」という名前です。", en = 'The boost is called "{1}" at raw industries.' },
+		a_raw = { ja = "増産の設備は、炉を使う工場では「{1}」、原料産業では「{2}」という名前です。", en = 'The boost is called "{1}" at furnace works and "{2}" at raw industries.' },
+	},
 }
 
 -- the run-time key of an industry_upgrades level's name (kind "pollution"
@@ -3784,28 +3769,31 @@ function M.stepNameKeyRaw(i)
 	return text.runtimeKey("industry_upgrades", "step_boost_raw_" .. tostring(i))
 end
 
--- a piece of the line; second: after the join ("and" in en: the piece in
--- lower case, en2; the ja piece is the same either way). A boost level
--- with a group A name of its own names it too (first_a / new_a), one with
--- a raw industries' name of its own that too (_raw, after A's); a name
--- the same as the level's is left out (it would say nothing)
-local function upgradePiece(kind, st, lang, second)
+-- a piece of the line, and for a boost level its other names (a name the
+-- same as the level's is left out: it would say nothing)
+local function upgradePiece(kind, st, lang)
 	local which = st.index == 1 and "first" or "new"
 	local name = type(st.name) == "table" and text.pick(st.name, lang, M.stepNameKey(kind, st.index)) or tostring(st.name)
 	local aName, rawName
 	if kind == "boost" and type(st.aName) == "table" then
 		aName = text.pick(st.aName, lang, M.stepNameKeyA(st.index))
-		if aName == name then aName = nil else which = which .. "_a" end
+		if aName == name then aName = nil end
 	end
 	if kind == "boost" and type(st.rawName) == "table" then
 		rawName = text.pick(st.rawName, lang, M.stepNameKeyRaw(st.index))
-		if rawName == name then rawName = nil else which = which .. "_raw" end
+		if rawName == name then rawName = nil end
 	end
-	local t = M.upgradeParts[kind][which]
-	local tmpl = second and rt("upgrade_" .. kind .. "_" .. which .. "_second", { ja = t.ja, en = t.en2 }, lang)
-		or rt("upgrade_" .. kind .. "_" .. which, t, lang)
-	if aName then return M.fill(tmpl, name, st.year, aName, rawName) end
-	return M.fill(tmpl, name, st.year, rawName)
+	local piece = M.fill(rt("upgrade_" .. kind .. "_" .. which, M.upgradeParts[kind][which], lang), name)
+	return piece, aName, rawName
+end
+
+-- the sentence with a boost level's other names, nil when it has none
+local function boostNames(aName, rawName, lang)
+	local n = M.upgradeParts.names
+	if aName and rawName then return M.fill(rt("upgrade_names_a_raw", n.a_raw, lang), aName, rawName) end
+	if aName then return M.fill(rt("upgrade_names_a", n.a, lang), aName) end
+	if rawName then return M.fill(rt("upgrade_names_raw", n.raw, lang), rawName) end
+	return nil
 end
 
 -- The industry upgrade lines of a decade ({ ja, en } lists, empty in a
@@ -3835,13 +3823,17 @@ function M.upgradeLines(decade, controls, boosts, lang)
 		for i = 1, math.max(#y.pollution, #y.boost) do
 			local p, b = y.pollution[i], y.boost[i]
 			for _, l in ipairs(langs) do
-				local s
-				if p and b then
-					s = upgradePiece("pollution", p, l) .. rt("upgrade_join", M.upgradeParts.join, l) .. upgradePiece("boost", b, l, true)
-				else
-					s = p and upgradePiece("pollution", p, l) or upgradePiece("boost", b, l)
+				local s, aName, rawName
+				if p then s = upgradePiece("pollution", p, l) end
+				if b then
+					local piece
+					piece, aName, rawName = upgradePiece("boost", b, l)
+					s = s and (s .. rt("upgrade_join", M.upgradeParts.join, l) .. piece) or piece
 				end
-				out[l][#out[l] + 1] = s .. rt("upgrade_tail", M.upgradeParts.tail, l)
+				s = M.fill(rt("upgrade_lead", M.upgradeParts.lead, l), tostring(year)) .. s .. rt("upgrade_tail", M.upgradeParts.tail, l)
+				local names = boostNames(aName, rawName, l)
+				if names then s = s .. (l10n.isCjk(l) and "" or " ") .. names end
+				out[l][#out[l] + 1] = s
 			end
 		end
 	end
@@ -3922,17 +3914,29 @@ function M.inflationDecade(recordedYear)
 	return d
 end
 
--- {1} the level (price_index levelText), {2} what AoM does with the
--- setting (price_index EXPLAIN)
-M.inflationLine = { ja = "いまの「インフレ」: {1}。{2}", en = "\"Inflation\" now: {1}. {2}" }
+-- The rates only, no explanation: what AoM does with vanilla's setting is
+-- told in the AoM window (price_index EXPLAIN there; D-20261126: 「単純に
+-- インフレ率の表示だけでいいのでは？」). {1} the level's name, {2} / {3}
+-- the yearly rise of prices / wages (price_index rates and percent);
+-- inflationNone for a level with no rise.
+M.inflationLine = { ja = "インフレ： {1}。物価は年 {2}、賃金は年 {3} 上がります。", en = "Inflation: {1}. Prices rise {2} a year, wages {3}." }
+M.inflationNone = { ja = "インフレ： {1}。物価と賃金は上がりません。", en = "Inflation: {1}. Prices and wages do not rise." }
 
 -- The line for a level of the setting (1..5; 0 or anything else: not
--- readable, told as normal): { ja = {line}, en = {line} } (and lang's).
+-- readable, taken as normal, as price_index does): { ja = {line}, en =
+-- {line} } (and lang's).
 function M.inflationLines(level, lang)
-	level = tonumber(level)
+	local r = priceIndex.rates(tonumber(level))
+	local name = r.level or priceIndex.NORMAL_LEVEL
+	local none = r.price == 0 and r.wage == 0
 	local out = {}
 	for _, l in ipairs(langsOf(lang)) do
-		local s = M.fill(rt("inflation_line", M.inflationLine, l), priceIndex.levelText(level, l), priceIndex.explain(l))
+		local s
+		if none then
+			s = M.fill(rt("inflation_none", M.inflationNone, l), priceIndex.levelName(name, l))
+		else
+			s = M.fill(rt("inflation_line", M.inflationLine, l), priceIndex.levelName(name, l), priceIndex.percent(r.price), priceIndex.percent(r.wage))
+		end
 		out[l] = { written(s, l) }
 	end
 	return out
@@ -4105,7 +4109,6 @@ function M.runtimeStrings()
 	local out = {}
 	for class, t in pairs(M.expected.label) do out["exp_label_" .. class] = t end
 	for class, t in pairs(M.expected.cap) do out["exp_cap_" .. class] = t end
-	out.exp_start = M.expected.start
 	for r, byDecade in pairs(M.expected.reasons) do
 		for d, byClass in pairs(byDecade) do
 			for class, t in pairs(byClass) do out["exp_why_" .. r .. "_" .. d .. "_" .. class] = t end
@@ -4119,14 +4122,12 @@ function M.runtimeStrings()
 		for d, t in pairs(byDecade) do out["sens_why_" .. r .. "_" .. d] = t end
 	end
 	for kind, parts in pairs({ pollution = M.upgradeParts.pollution, boost = M.upgradeParts.boost }) do
-		for which, t in pairs(parts) do
-			out["upgrade_" .. kind .. "_" .. which] = { ja = t.ja, en = t.en }
-			out["upgrade_" .. kind .. "_" .. which .. "_second"] = { ja = t.ja, en = t.en2 }
-		end
+		for which, t in pairs(parts) do out["upgrade_" .. kind .. "_" .. which] = t end
 	end
-	out.upgrade_join, out.upgrade_tail = M.upgradeParts.join, M.upgradeParts.tail
+	for which, t in pairs(M.upgradeParts.names) do out["upgrade_names_" .. which] = t end
+	out.upgrade_lead, out.upgrade_join, out.upgrade_tail = M.upgradeParts.lead, M.upgradeParts.join, M.upgradeParts.tail
 	for which, t in pairs(M.cleanBuildings) do out["clean_" .. which] = t end
-	out.inflation_line = M.inflationLine
+	out.inflation_line, out.inflation_none = M.inflationLine, M.inflationNone
 	-- the written systems lines of each decade, one text a decade (the
 	-- marked entries' are not in strings.json: entryStrings)
 	for r, list in pairs(M.decades) do

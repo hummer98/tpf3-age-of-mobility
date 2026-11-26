@@ -15,6 +15,10 @@ local LEDGER = "transit_subsidy.ledger"
 local PI_LEDGER = "price_index.ledger"
 local FIXED = 60000
 local MULT = { x0 = 1, x05 = 2, x1 = 3, x2 = 4 }
+-- The feature is off and hidden (D-20261126-21): the game hands no param
+-- for it, so it reads as off. The tests of how it works switch it on as a
+-- param would (the switch's index 2).
+local ON = 2
 
 local J = {
 	Type = { LOAN = 0, INTEREST = 1, CONSTRUCTION = 2, ACQUISITION = 3, MAINTENANCE = 4, INCOME = 5, OTHER = 6, SUBSIDY = 7 },
@@ -70,7 +74,7 @@ local function world(opts)
 	api.res.cargoTypeRep = { getPassengerCargoTypeId = function() return 0 end }
 	api.util.getApplicationTime = function() return w.appTime end
 	w.appTime = 100
-	w.modParams = {}
+	w.modParams = opts.params or { transit_subsidy = ON }
 	-- the book: [row carrier][kind][year] = year to date (negative: cost)
 	w.merged = opts.merged
 	w.book = {}
@@ -169,8 +173,19 @@ end
 -- settings and rates
 ------------------------------------------------------------------------
 
-T.test("options: on by default, factor x1; x0 / x0.5 / x2", function()
-	local o = T.options({ f }, {}).transit_subsidy
+T.test("options: off by default and hidden (D-20261126-21); hidden, a switch handed over stays off", function()
+	T.eq(f.defaultEnabled, false); T.eq(f.hidden, true)
+	T.eq(T.options({ f }, {}).transit_subsidy.enabled, false, "a new game: off")
+	T.eq(T.options({ f }, { transit_subsidy = ON }).transit_subsidy.enabled, false, "hidden: on as a param would, still off")
+end)
+
+-- every test below runs the feature as if switched on: the hidden mark
+-- comes off for the rest of this file (the module is loaded afresh for the
+-- next file, T.fresh)
+T.unhide("transit_subsidy")
+
+T.test("options: switched on (the hidden mark taken off), factor x1; x0 / x0.5 / x2", function()
+	local o = T.options({ f }, { transit_subsidy = ON }).transit_subsidy
 	T.eq(o.enabled, true); T.eq(o.mult, 1)
 	T.eq(T.options({ f }, { transit_subsidy__mult = MULT.x0 }).transit_subsidy.mult, 0)
 	T.eq(T.options({ f }, { transit_subsidy__mult = MULT.x05 }).transit_subsidy.mult, 0.5)
@@ -289,8 +304,9 @@ T.test("era line: the game script's era notice sends the factor while on, false 
 		end
 		return nil
 	end
-	T.eq(sent({ era_and_region__notices = NOTIFICATION }).subsidy, 1)
-	T.eq(sent({ era_and_region__notices = NOTIFICATION, transit_subsidy__mult = MULT.x2 }).subsidy, 2)
+	T.eq(sent({ era_and_region__notices = NOTIFICATION }).subsidy, false, "a new game: off, no line")
+	T.eq(sent({ era_and_region__notices = NOTIFICATION, transit_subsidy = ON }).subsidy, 1)
+	T.eq(sent({ era_and_region__notices = NOTIFICATION, transit_subsidy = ON, transit_subsidy__mult = MULT.x2 }).subsidy, 2)
 	T.eq(sent({ era_and_region__notices = NOTIFICATION, transit_subsidy = 1 }).subsidy, false, "off")
 end)
 
@@ -535,7 +551,7 @@ end)
 
 T.test("x0: nothing booked; a decade at 0%: nothing booked", function()
 	local w = world()
-	w.modParams = { transit_subsidy__mult = MULT.x0 }
+	w.modParams = { transit_subsidy = ON, transit_subsidy__mult = MULT.x0 }
 	local _, months = (function()
 		local ww, mm = w, {}
 		api.util.getDefaultYearDuration = function() return 12000 end
@@ -684,7 +700,7 @@ end)
 T.test("x2 and x0.5 pay twice and half of x1 through the monthly flow", function()
 	local function total(mult)
 		local w = world()
-		if mult then w.modParams = { transit_subsidy__mult = mult } end
+		if mult then w.modParams = { transit_subsidy = ON, transit_subsidy__mult = mult } end
 		api.util.getDefaultYearDuration = function() return 12000 end
 		fleetOf(w)
 		for _, e in ipairs(SPEND) do w.add_(e[1], e[2], 1984, -e[3] * 12) end
@@ -767,4 +783,42 @@ T.test("month summary: months counts from the last table read after a month not 
 	ev(snap(1985 * 12 + 2, 1985, { ["ROAD.vehicle"] = { y1985 = -2000 } }, WT))
 	T.eq(slice(w).month_summary.v.months, 2)
 	T.eq(slice(w).month_summary.v.subsidy, 800)
+end)
+
+-- D-20261126-21: in a new game (no param for it: it is hidden) the feature
+-- is off. Nothing of it runs: no snapshot, no subsidy, no slice, no warning,
+-- and price_index's monthly flow (its sends, its journal entries, its slice)
+-- is the same as with price_index alone
+T.test("hidden and off in a new game: no subsidy, and price_index's months as without it", function()
+	local function journal(w)
+		local out = {}
+		for _, c in ipairs(w.sent) do
+			if c.kind == "journal" then
+				out[#out + 1] = string.format("%s %s %s", tostring(c.entry.category.type), tostring(c.entry.category.carrier), tostring(c.entry.amount))
+			elseif c.kind == "event" then
+				out[#out + 1] = "event " .. tostring(c.name)
+			end
+		end
+		return table.concat(out, "\n")
+	end
+	local function piSlice(w)
+		local s = slice(w, "price_index") or {}
+		local keys = {}
+		for k in pairs(s) do keys[#keys + 1] = k end
+		table.sort(keys)
+		local out = {}
+		for _, k in ipairs(keys) do out[#out + 1] = k .. "=" .. tostring(type(s[k]) == "table" and #s[k] or s[k]) end
+		return table.concat(out, ",")
+	end
+	local both, mb = run({ params = {} }, 1985 * 12 + 2, 4, NAMES)
+	local alone, ma = run({ params = {} }, 1985 * 12 + 2, 4, { "price_index" })
+	T.eq(#subsidies(both), 0, "no subsidy booked")
+	T.eq(slice(both), nil, "no slice: its hooks never ran")
+	for _, c in ipairs(both.sent) do T.truthy(not (c.kind == "event" and c.name == LEDGER), "no snapshot sent") end
+	T.eq(both.logsWith("transit_subsidy"), 0, "not a line in the log")
+	T.eq(journal(both), journal(alone), "the same sends and entries")
+	T.truthy(journal(alone):find("event", 1, true), "price_index did send")
+	T.eq(piSlice(both), piSlice(alone), "price_index's slice")
+	T.eq(#mb, #ma)
+	for i = 1, #ma do T.eq(#(mb[i].landed or {}), #(ma[i].landed or {}), "what landed, month " .. i) end
 end)

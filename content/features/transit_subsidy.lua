@@ -51,7 +51,13 @@ F.description = {
 	ja = "旅客を運ぶ路線（バス・トラム・旅客列車・旅客船・旅客機）の車両の費用の一部を、毎月、補助金として払い戻します。対象は車両の運行費・整備費（物価指数で上がった分を含む）と、乗務員の固定費・経年劣化の上乗せで、貨物は対象外です。割合は文化圏と年代で決まり（欧州：1960年代10%・1970年代25%・1980年代から40%、北米：1970年代から20%、日本：1970年代から5%、それより前は0%）、設定の倍率をかけます。文化圏を途中で変えたときは5年かけて移ります。財務では補助金の行に入り、バニラの補助金には触りません。割合が変わる10年には時代紹介に1行出ます。",
 	en = "Every month a share of what the vehicles of passenger lines (buses, trams, passenger trains, ships and planes) cost comes back as a subsidy: vehicles' running and maintenance costs (with what the price index adds) plus the fixed (crew) cost and ageing surcharge. Freight gets none. The share depends on the cultural region and the decade (Europe: 10% in the 1960s, 25% in the 1970s, 40% from the 1980s; North America: 20% from the 1970s; Japan: 5% from the 1970s; 0% before), times the setting's factor, and moves over 5 years when the cultural region is changed. It shows in the finance window's subsidy row; vanilla's subsidies are not touched. A decade where the share changes gets a line in its era introduction.",
 }
-F.defaultEnabled = true
+-- Off and not offered in the settings or the AoM window (D-20261126-21:
+-- 「複雑な話をしているわりに効果がみえにくそうだなと思うので、AoMウィンドウ
+-- での言及も外して、デフォルトオフ（設定変更もできなくてOK)」). The code
+-- stays: with hidden (core/registry.lua) the game hands no param for it,
+-- so it reads as off and none of its hooks run.
+F.defaultEnabled = false
+F.hidden = true
 -- the era introduction's subsidy line, for the translation files (rates.lua)
 F.runtimeStrings = rates.runtimeStrings()
 

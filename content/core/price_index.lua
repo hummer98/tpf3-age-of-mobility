@@ -167,6 +167,7 @@ local function levelName(i, lang)
 	local l = M.LEVELS[i]
 	return tr("level_name_" .. i, { ja = l.ja, en = l.en }, lang)
 end
+M.levelName = levelName
 
 -- M.EXPLAIN in lang
 function M.explain(lang)

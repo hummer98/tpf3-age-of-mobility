@@ -581,9 +581,15 @@ function M.tabContent(b, snap, tab, cb, sel)
 		elseif blk.kind == "table" and blk.fold and not chartFailed then
 			local open = isOpen(blk.fold, false)
 			local key = blk.fold
+			-- base's fold arrow left of the words, as the "more" folds above
+			-- (the label carries no glyph of its own: the English font has
+			-- no ▼ / ▲, and a "+" / "-" beside the arrow said it twice)
 			out[#out + 1] = b.Button{
 				meta = { class = "aom-fold, " .. M.SECONDARY },
-				content = text(b, open and (blk.hide or "-") or (blk.show or "+"), "aom-fold-text"),
+				content = b.Component{ meta = { class = "aom-more-row" }, layout = row(b, {
+					b.ImageView{ meta = { class = "aom-more-arrow" }, path = open and M.ARROW_UP or M.ARROW_DOWN },
+					text(b, open and (blk.hide or "") or (blk.show or ""), "aom-fold-text"),
+				}) },
 				onClick = function() if cb.onFold then cb.onFold(key, open) end end,
 			}
 			if open then

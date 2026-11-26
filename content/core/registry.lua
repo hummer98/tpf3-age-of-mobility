@@ -45,6 +45,10 @@ local FIELDS = {
 	id = "string", name = "table", description = "table", defaultEnabled = "boolean", params = "table",
 	modifiers = "table", preRunFn = "function", postRunFn = "function", gameScript = "table", gui = "table", strings = "table",
 	runtimeStrings = "table",
+	-- hidden = true: kept in the mod, off, and not offered in the settings
+	-- (tools/generate.lua writes no param for it and leaves it out of the
+	-- mod's description); it needs defaultEnabled = false
+	hidden = "boolean",
 }
 local GAME_FIELDS = {
 	events = "table", stateVersion = "number", init = "function", migrate = "function",
@@ -99,6 +103,10 @@ function M.validate(f, name)
 	if not text(f.name) then errors[#errors + 1] = where .. ".name: { ja = ..., en = ... } expected" end
 	if f.description ~= nil and not text(f.description) then
 		errors[#errors + 1] = where .. ".description: { ja = ..., en = ... } expected"
+	end
+	-- a hidden switch on by default could never be turned off
+	if f.hidden == true and f.defaultEnabled ~= false then
+		errors[#errors + 1] = where .. ".hidden: needs defaultEnabled = false"
 	end
 	local seen = {}
 	for i, p in ipairs(type(f.params) == "table" and f.params or {}) do
@@ -233,7 +241,7 @@ end
 -- raw: this mod's params as the game hands them ({key = 1-based index},
 -- numbers or numeric strings). A missing or out-of-range index falls back
 -- to the declared default, so a setting added in an update reads as its
--- default in a save made before it.
+-- default in a save made before it. A hidden feature is always off.
 -- Returns { [id] = { enabled = bool, <key> = value, ... } } for every feature.
 function M.options(features, raw)
 	raw = type(raw) == "table" and raw or {}
@@ -243,6 +251,10 @@ function M.options(features, raw)
 		local idx = tonumber(raw[M.paramKey(f.id)])
 		local enabled = M.SWITCH_VALUES[idx or M.switchDefault(f)]
 		if enabled == nil then enabled = M.SWITCH_VALUES[M.switchDefault(f)] end
+		-- a hidden feature has no setting to show the player, so a value
+		-- the game hands over (an older save's, another tool's) must not
+		-- switch it on unseen (D-20261126-21)
+		if f.hidden == true then enabled = false end
 		o.enabled = enabled
 		for _, p in ipairs(f.params or {}) do
 			local i = tonumber(raw[M.paramKey(f.id, p.key)])

@@ -32,7 +32,7 @@ M.TEXTS = {
 	-- the mod setting (a new game's first state only)
 	setting = { ja = "ルールのヒント", en = "Rule hints" },
 	setting_tip = {
-		ja = "新しいゲームを始めるときに、ルールのヒントをオンにするかを決めます。ヒントは、鉄道の車庫と船舶格納庫をそれぞれ最初に建てたときに出る、バニラと違う決まりの短い説明です。始めた後は、この設定ではなく、AoM の窓の「はじめに」の「どこを見ればよいか」のページのチェックで切り替えます。",
+		ja = "新しいゲームを始めるときに、ルールのヒントをオンにするかを決めます。ヒントは、鉄道の車庫と船舶格納庫をそれぞれ最初に建てたときに出る、バニラと違う決まりの短い説明です。始めた後は、この設定ではなく、AoM ウィンドウの「はじめに」の「どこを見ればよいか」のページのチェックで切り替えます。",
 		en = "Whether a new game starts with rule hints on. A hint is a short note on a rule that differs from vanilla, shown when you build your first rail depot and your first ship depot. Once the game has begun, this setting no longer changes it: use the check on the \"Where to look\" page of \"Getting started\" in the AoM window.",
 	},
 	-- the rail hint (express_fare's rules)
@@ -50,8 +50,8 @@ M.TEXTS = {
 		en = "The threshold follows the era's car speed, so it rises over the years.",
 	},
 	rail_4 = {
-		ja = "路線の窓の「特急料金」のカードで、今の認定・基準・割増率が見られます。",
-		en = "The line window's \"Express fare\" card shows the line's rating, the thresholds and the surcharge.",
+		ja = "路線ウィンドウの「特急料金」のセクションで、今の認定・基準・割増率が見られます。",
+		en = "The line window's \"Express fare\" section shows the line's rating, the thresholds and the surcharge.",
 	},
 	-- the ship hint (ship_rework's rules)
 	ship_heading = { ja = "大きい船は割安、ただし港で長く止まる", en = "Big ships are cheap to run but slow in port" },
@@ -72,7 +72,7 @@ M.TEXTS = {
 		en = "From 1966 you can add a container yard to a port, where large ships load and unload goods cargo faster.",
 	},
 	ship_5 = {
-		ja = "路線を作るときは、乗り場でコンテナヤードと、相手の港の大型船の乗り場を選んでください。",
+		ja = "路線を作るときは、停留所として、コンテナヤードと、相手の港の大型船の乗り場を選んでください。",
 		en = "When you make the line, pick the container yard and a large-ship berth at the other port as its stops.",
 	},
 }

@@ -631,7 +631,7 @@ T.test("snapshot: speed tab fills the tuning into its text and shows this year's
 	-- look across any line breaks
 	local s = table.concat(all, "\n"):gsub("\n", "")
 	T.truthy(s:find("5分", 1, true), "transfer penalty in minutes")
-	T.truthy(s:find("12か月", 1, true) and s:find("最大 ×1.5", 1, true), s)
+	T.truthy(s:find("12か月", 1, true) and s:find("経験値は最大で ×1.5", 1, true), s)
 	-- the table's value with its decimal (1950 Europe: 3.8 / 7.9), not a
 	-- whole km/h that hides the decade's step
 	-- between towns only (D-20261126-04)
@@ -668,7 +668,7 @@ T.test("snapshot: speed rows from passenger_speed_xp's history, best multiplier 
 	local tb = blocks(tabByKey(snap, "speed"), "table")[2]
 	T.truthy(tb, "a table after the car table")
 	-- town, ratio between towns, multiplier: no in-town column (D-20261126-04)
-	T.eq(table.concat(tb.header, ","), "町,市外の比,倍率")
+	T.eq(table.concat(tb.header, ","), "町,期待速度の何倍,経験値の倍率")
 	T.eq(tb.rows[1][1], "town20", "the larger multiplier between towns first")
 	T.eq(tb.rows[1][2], "2.00")
 	T.eq(tb.rows[1][3], string.format("x%.2f", psxModel.multiplier(psxModel.mean(hist["20"].o))))
@@ -682,7 +682,7 @@ T.test("snapshot: speed rows from passenger_speed_xp's history, best multiplier 
 	-- English: the same three columns
 	local en = view.snapshot(input({ lang = "en", tr = function(id, key, fb) return tr(id, key, fb, "en") end,
 		psx = { hist = hist }, towns = { { id = 10, name = "Aberg" } }, nameOf = function(id) return "town" .. tostring(id) end }))
-	T.eq(table.concat(blocks(tabByKey(en, "speed"), "table")[2].header, ","), "Town,Ratio between towns,Multiplier")
+	T.eq(table.concat(blocks(tabByKey(en, "speed"), "table")[2].header, ","), "Town,Times expected speed,Experience multiplier")
 end)
 
 T.test("snapshot: growth rows: level, lowest rating, demands; columns nobody has are dropped", function()
@@ -734,7 +734,7 @@ T.test("snapshot: era tab: era tables with this year's row marked, the region an
 	-- the expected speeds are the speed tab's one table: none here, only
 	-- the table of what the cultural region changes
 	T.eq(all:find("期待速度 市内", 1, true), nil, all)
-	T.eq(all:find("▶", 1, true), nil, all)
+	T.eq(all:find("→ 19", 1, true), nil, all)
 	T.eq(#blocks(et, "table"), 1)
 	T.eq(blocks(et, "table")[1].header[1], "変わるもの")
 	for _, b in ipairs(blocks(et, "h")) do T.eq(b.text:find("期待速度", 1, true), nil, b.text) end
@@ -753,11 +753,23 @@ T.test("snapshot: era tab: era tables with this year's row marked, the region an
 	-- the introductions themselves are the popup's, not the tab's
 	T.eq(snap.era, nil); T.eq(snap.decade, nil)
 	T.truthy(snap.erasHint:find("年代のボタン", 1, true))
-	-- a switch under way
+	-- a switch under way: a mid-game change is not supported, so its words
+	-- are gone (N9, D-20261126-16)
+	T.eq(tabs.UI.region_moving, nil); T.eq(tabs.UI.region_moving_name, nil)
+	-- a switch under way: no "Moving" row (a region changed mid-game is
+	-- not supported, D-20261126-16, D-20261126-23); the region and how it
+	-- was decided as always
 	local moving = view.snapshot(input({ era = { region = "japan", from = "europe", switchYear = 1950, setting = "japan", recordedYear = 1900 }, year = 1952 }))
 	local mv = blocks(tabByKey(moving, "era"), "values")[1].rows
-	T.eq(mv[3][1], "移行中"); T.truthy(mv[3][2]:find("欧州から日本へ", 1, true))
-	T.truthy(mv[2][2]:find("設定で選択", 1, true))
+	T.eq(#mv, 2)
+	T.eq(mv[1][1], "文化圏"); T.eq(mv[1][2], "日本")
+	T.eq(mv[2][1], "決まり方"); T.truthy(mv[2][2]:find("設定で選択", 1, true))
+	for _, r in ipairs(mv) do
+		T.eq(r[1]:find("移行中", 1, true), nil); T.eq(r[2]:find("欧州から日本へ", 1, true), nil, r[2])
+	end
+	local mvEn = view.snapshot(input({ lang = "en", tr = function(id, key, fb) return tr(id, key, fb, "en") end,
+		era = { region = "japan", from = "europe", switchYear = 1950, setting = "japan", recordedYear = 1900 }, year = 1952 }))
+	T.eq(#blocks(tabByKey(mvEn, "era"), "values")[1].rows, 2, "English too")
 	-- no record yet
 	local none = view.snapshot(input())
 	local n = {}
@@ -808,7 +820,7 @@ T.test("ui: tab buttons, the selected tab's text, decade buttons that call back,
 	T.eq(clicks.tab, nil, "no loop on the shown tab")
 	tabsGroup.onValueChange(nil)
 	T.eq(clicks.tab, nil)
-	T.truthy(hasText(tree, "家から目的地までの速さ"), "speed tab text")
+	T.truthy(hasText(tree, "家から目的地まで。歩く時間と待つ時間も入ります"), "speed tab text")
 	tree = winOf(b, snap, { tab = "era" }, cb)
 	T.eq(#footerButtons(tree), 0, "the era tab has no Close button either")
 	-- decade buttons: 1900s to 1970s, seven a row
@@ -982,7 +994,9 @@ T.test("popup: the expected speed lines only while passenger_speed_xp is on (as 
 		local function bare(x) return (x:gsub("%s", "")) end
 		-- the in-town label is gone from the texts (D-20261126-04): its old words
 		local townLabel = bare(({ ja = "市内の期待速度", en = "Expected speed in town" })[lang])
-		local label, start = bare(texts.expected.label.intercity[lang]), bare(texts.expected.start[lang])
+		local label = bare(texts.expected.label.intercity[lang])
+		-- the first decade's explanation line is gone (N19)
+		T.eq(texts.expected.start, nil)
 		for _, r in ipairs(region.REGIONS) do
 			for d = texts.FIRST_DECADE, texts.LAST_DECADE, 10 do
 				local where = lang .. " " .. r .. " " .. d
@@ -991,22 +1005,21 @@ T.test("popup: the expected speed lines only while passenger_speed_xp is on (as 
 					local txt = bare(popupText(pop))
 					T.eq(txt:find(label, 1, true), nil, where .. " off: no expected speed line")
 					T.eq(txt:find(townLabel, 1, true), nil, where .. " off: no expected speed in town")
-					T.eq(txt:find(start, 1, true), nil, where .. " off: no bonus line")
 				end
 			end
 		end
-		-- on: the 1900s carry the starting values and the bonus line
+		-- on: the 1900s carry the starting values (no bonus line: N19)
 		local on = bare(popupText(view.popup(input({ era = { region = "europe" }, decade = 1900, lang = lang, tr = trl, isOn = isOnWith(true) }))))
-		T.truthy(on:find(start, 1, true), lang .. " on: bonus line")
 		T.truthy(on:find(label, 1, true), lang .. " on: expected speed line")
 		-- in town is not stated even when on (D-20261126-04)
 		T.eq(on:find(townLabel, 1, true), nil, lang .. " on: no expected speed in town")
 	end
-	-- the 1900s' bonus line (ja is wrapped by width: compare without breaks)
+	-- no bonus line in the 1900s (N19; ja is wrapped by width: compare without breaks)
 	local on = popupText(view.popup(input({ era = { region = "europe" }, decade = 1900, isOn = isOnWith(true) }))):gsub("\n", "")
-	T.truthy(on:find("上乗せされます", 1, true))
+	T.eq(on:find("ボーナスが付きます", 1, true), nil)
+	T.truthy(on:find("期待速度", 1, true))
 	local off = popupText(view.popup(input({ era = { region = "europe" }, decade = 1900, isOn = isOnWith(false) }))):gsub("\n", "")
-	T.eq(off:find("上乗せされます", 1, true), nil)
+	T.eq(off:find("ボーナスが付きます", 1, true), nil)
 	T.eq(off:find("期待速度", 1, true), nil)
 	-- the written systems lines stay either way
 	T.truthy(off ~= "" and #view.popup(input({ era = { region = "europe" }, decade = 1900, isOn = isOnWith(false) })).sections >= 1)
@@ -1658,11 +1671,12 @@ T.test("review fixes: values of a feature that is off are not shown; intro parag
 	-- intro paragraphs: only with their features in the index
 	local only = view.snapshot(input({ isOn = function(id) if id == "rank_fare_off" or id == "era_and_region" then return true end end }))
 	local et = tabByKey(only, "era")
-	-- recorded at the start, but the setting can change it mid-game; the
-	-- move takes 5 years, as the rating does (J-6)
+	-- recorded at the start; a change mid-game is not supported, so not
+	-- told (D-20261126-16)
 	local s = tabText(et)
-	T.truthy(s:find("決まって記録されます", 1, true), s)
-	T.truthy(s:find("設定で途中から文化圏を変える", 1, true) and s:find("次の月から", 1, true) and s:find("5年かけて", 1, true), s)
+	T.truthy(s:find("決まり、記録されます", 1, true), s)
+	T.eq(s:find("設定で途中から文化圏を変える", 1, true), nil, s)
+	T.eq(s:find("5年かけて", 1, true), nil, s)
 	T.eq(s:find("数年かけて", 1, true), nil)
 	T.eq(s:find("セーブごとに1度", 1, true), nil)
 	-- the rows of features not in the index go
@@ -2186,7 +2200,7 @@ T.test("welcome: paragraphs of features that are off or missing are left out; a 
 	end
 	local on = view.snapshot(input({ isOn = function() return true end }))
 	local s = all(on)
-	for _, needle in ipairs({ "家から目的地まで期待より速く着く町", "住民の感度が時代と文化圏で上がります", "運び出すほど自動で大きくなり（その速さは設定で選べます。初期設定はバニラと同じ）", "Lv12", "文化圏", "専用のポップアップ", "AoM ボタン", "オン／オフ" }) do
+	for _, needle in ipairs({ "期待速度より速く着くと", "住民の感度が時代と文化圏で上がります", "運び出すほど自動で大きくなり（その速さは設定で選べます。初期設定はバニラと同じ）", "Lv12", "文化圏", "専用のポップアップ", "AoM ボタン", "オン／オフ" }) do
 		T.truthy(s:find(needle, 1, true), needle)
 	end
 	T.eq(s:find("敵は自家用車", 1, true), nil, "no tagline")
@@ -2196,7 +2210,7 @@ T.test("welcome: paragraphs of features that are off or missing are left out; a 
 		return true
 	end }))
 	s = all(someOff)
-	T.eq(s:find("家から目的地まで期待より速く着く町", 1, true), nil)
+	T.eq(s:find("期待速度より速く着くと", 1, true), nil)
 	T.eq(s:find("住民の感度が時代と文化圏で上がります", 1, true), nil)
 	T.truthy(s:find("運び出すほど自動で大きくなり（その速さは設定で選べます。初期設定はバニラと同じ）", 1, true))
 	T.eq(blocks(tabByKey(someOff, "speed"), "feature")[1].state, "オフ")
@@ -2295,18 +2309,19 @@ T.test("welcome review fixes: a tab click redraws; closing puts the welcome back
 		if k:find("^intro_") then T.eq(v.en:lower():find("beat", 1, true), nil, k) end
 	end
 	-- the era paragraph holds whatever the notice setting is: the tab, and the setting
-	T.truthy(f.strings.intro_p2_6_res.ja:find("専用のポップアップで開きます", 1, true))
-	T.truthy(f.strings.intro_p2_6_res.ja:find("「時代と文化圏」のタブの年代のボタン", 1, true))
-	T.eq(f.strings.intro_p2_6_res.ja:find("ウィンドウ", 1, true), nil, "the popup is not the window")
-	T.truthy(f.strings.intro_p2_6_res.ja:find("設定で選べます", 1, true))
+	T.truthy(f.strings.intro_p2_10_res.ja:find("専用のポップアップで開きます", 1, true))
+	T.truthy(f.strings.intro_p2_10_res.ja:find("「時代と文化圏」のタブの年代のボタン", 1, true))
+	T.eq(f.strings.intro_p2_10_res.ja:find("ウィンドウ", 1, true), nil, "the popup is not the window")
+	T.truthy(f.strings.intro_p2_10_res.ja:find("設定で選べます", 1, true))
 end)
 
 ------------------------------------------------------------------------
 -- why paragraphs, wording, the building level table
 ------------------------------------------------------------------------
 
-T.test("economy hints: the mod's added costs and subsidy are not in a line's balance, while one of their features is in the index", function()
-	local want = "この MOD の上乗せの費用と補助金は、輸送手段別に記帳します。路線ごとの収支には入りません（財務の画面には入ります）。"
+T.test("economy hints: the mod's added costs are not in a line's balance, while one of their features is in the index", function()
+	-- no subsidy in it (transit_subsidy is off and hidden, D-20261126-21)
+	local want = "この MOD の上乗せの費用は、輸送手段別に記帳されます。路線ごとの収支には入りません（財務の画面には入ります）。"
 	local function hints(isOn)
 		local t = {}
 		for _, b in ipairs(blocks(tabByKey(view.snapshot(input({ isOn = isOn })), "economy"), "hint")) do t[#t + 1] = b.text end
@@ -2320,11 +2335,13 @@ T.test("economy hints: the mod's added costs and subsidy are not in a line's bal
 	T.truthy(has(all), "all on")
 	-- the last hint: the earlier hints keep their string keys
 	T.eq(all[#all], want)
-	T.eq(tabs.strings().tab_economy_hint5.ja, want)
+	T.eq(tabs.strings().tab_economy_hint3.ja, want)
 	-- "輸送手段別": "段ごと" is a banned word (the wording test below)
 	T.eq(want:find("段ごと", 1, true), nil)
-	T.truthy(tabs.strings().tab_economy_hint5.en:find("not in a line's balance", 1, true))
-	for _, id in ipairs({ "price_index", "vehicle_aging", "transit_subsidy" }) do
+	T.truthy(tabs.strings().tab_economy_hint3.en:find("not in a line's balance", 1, true))
+	T.eq(tabs.strings().tab_economy_hint3.en:find("subsid", 1, true), nil)
+	T.eq(has(hints(function(x) if x == "transit_subsidy" then return true end return nil end)), false, "transit_subsidy alone: not one of them")
+	for _, id in ipairs({ "price_index", "vehicle_aging" }) do
 		T.truthy(has(hints(function(x) if x == id then return false end return nil end)), id .. " alone (even off)")
 	end
 	T.eq(has(hints(function(x) if x == "rank_fare_off" then return true end return nil end)), false, "none of them in the index")
@@ -2379,7 +2396,7 @@ T.test("parts: each rule tab reads background, rules, values, hints, then its fe
 		for _, b in ipairs(blocks(tabByKey(snap, key), "why")) do t[#t + 1] = b.text end
 		return (table.concat(t, ""):gsub("\n", ""))
 	end
-	T.truthy(whys(all, "pollution"):find("自動的な拡張はバニラと同じにしてあります", 1, true))
+	T.truthy(whys(all, "pollution"):find("自動的な拡張はバニラと同じにしました", 1, true))
 	-- D-20261118-23: the extension is back, no paragraph says it was removed
 	T.eq(whys(all, "pollution"):find("廃止", 1, true), nil)
 	local noExtend = view.snapshot(input({ isOn = function(id) if id == "industry_auto_extend_off" then return nil end return true end }))
@@ -2480,7 +2497,7 @@ T.test("backgrounds: read from backgrounds.lua by id; a missing file or paragrap
 		local g = tabByKey(none, "growth")
 		T.eq(#blocks(g, "why"), 0, "growth has only approved paragraphs")
 		T.eq(blocks(g, "h")[1].text, "この MOD での決まり", "no background heading over nothing")
-		T.eq(#blocks(tabByKey(none, "speed"), "why"), 2)
+		T.eq(#blocks(tabByKey(none, "speed"), "why"), 3)
 		local intro = none.tabs[1].pages[1].blocks
 		for _, b in ipairs(intro) do T.truthy(b.kind ~= "why", "no I-B1 without the file") end
 		T.truthy(winScroll(winOf(mockBuiltin(), none, { tab = "growth" }, {})), "the window still builds")
@@ -2524,9 +2541,10 @@ T.test("wording: vanilla (not the base game), from home to destination, vanilla'
 		T.eq(v.ja:find("物資", 1, true), nil, k .. ": 貨物")
 	end
 	T.truthy(f.strings.intro_p1_3.ja:find("バニラとの違い", 1, true))
-	T.truthy(f.strings.tab_speed_r1_res.ja:find("家から目的地までの速さ", 1, true))
-	T.truthy(f.strings.intro_p2_1_cond.ja:find("家から目的地まで", 1, true))
-	T.truthy(f.strings.tab_speed_r1_res.ja:find("比べます", 1, true), "J-9")
+	T.truthy(f.strings.tab_speed_r2_res.ja:find("家から目的地まで", 1, true))
+	T.truthy(f.strings.intro_p2_1_res.ja:find("期待速度より速く着くと", 1, true))
+	-- J-9: what the speed is compared with, said in the bonus rows
+	T.truthy(f.strings.tab_speed_r6_cond.ja:find("期待速度より速い町", 1, true), "J-9")
 	-- the rating is vanilla's again (D-20261118-01): the rule says so, nothing says homes breathe it
 	T.truthy(ruleText(tabByKey(all, "pollution"), "exposure_pollution_rating"):find("バニラと同じく、町の範囲の公害の総量で決まります", 1, true))
 	for k, v in pairs(f.strings) do
@@ -2800,16 +2818,16 @@ T.test("expected table: 14 decades of passenger_speed_xp's expectedTable for the
 	T.eq(#t.rows, 14, "1900s to 2030s")
 	local want = psxModel.expectedTable("europe")
 	for i, e in ipairs(want) do
-		T.eq(t.rows[i][1], (e.decade == 1980 and "▶ " or "　") .. e.decade .. "年代")
+		T.eq(t.rows[i][1], (e.decade == 1980 and "→ " or "     ") .. e.decade .. "年代")
 		T.eq(t.rows[i][2], string.format("%.1f km/h", e.intercityKmh))
 	end
-	T.eq(t.rows[9][1], "▶ 1980年代"); T.eq(t.rows[9][2], "15.0 km/h")
+	T.eq(t.rows[9][1], "→ 1980年代"); T.eq(t.rows[9][2], "15.0 km/h")
 	T.eq(t.rows[6][2], "7.9 km/h", "1950 Europe keeps its decimal")
 	-- the heading, the grey line, the chart, then the table folded under the chart
 	T.eq(sp.blocks[idx - 3].text, "期待速度の推移（このゲームは欧州）")
 	T.eq(sp.blocks[idx - 2].kind, "note"); T.eq(sp.blocks[idx - 2].grey, true)
 	T.eq(sp.blocks[idx - 1].kind, "speedchart")
-	T.eq(t.note, "▶ が今の年代です。", "the note goes with the folded table")
+	T.eq(t.note, "→ が今の年代です。", "the note goes with the folded table")
 	T.eq(t.fold, "expected", "folded under the chart")
 	-- another region: its own values and name
 	local j = expectedTab({ year = 1985, era = { region = "japan", setting = "japan", recordedYear = 1900 } })
@@ -2826,10 +2844,10 @@ T.test("expected table: 14 decades of passenger_speed_xp's expectedTable for the
 	T.eq(nsp.blocks[nidx - 3].text, "期待速度の推移（このゲームはnorth_america）", "the era_and_region name, not the table key")
 	-- past the shown decades (2040s on): 14 rows, none marked; no year: no mark
 	local late = expectedTab({ year = 2071 })
-	T.eq(#late.rows, 14); T.eq(late.rows[14][1], "　2030年代")
-	for _, r in ipairs(late.rows) do T.eq(r[1]:find("▶", 1, true), nil) end
+	T.eq(#late.rows, 14); T.eq(late.rows[14][1], "     2030年代")
+	for _, r in ipairs(late.rows) do T.eq(r[1]:find("→", 1, true), nil) end
 	local ny = expectedTab({ year = false })
-	for _, r in ipairs(ny.rows) do T.eq(r[1]:find("▶", 1, true), nil) end
+	for _, r in ipairs(ny.rows) do T.eq(r[1]:find("→", 1, true), nil) end
 end)
 
 -- the speed tab's car table (after its heading) and the blocks around it
@@ -2862,10 +2880,10 @@ T.test("car table: every car of a decade by year, the same in every region; none
 		local flatRows = {}
 		for _, r in ipairs(t.rows) do flatRows[#flatRows + 1] = table.concat(r, ",") end
 		T.eq(table.concat(flatRows, ";"), table.concat({
-			"　1900年代,Cart,15 km/h,-", ",Coach,17 km/h,1900",
-			"▶ 1910年代,Model T,30 km/h,1915", ",Slow T,25 km/h,1918",
-			"　1950年代,Fast MOD,95 km/h,1958", ",Beetle,87 km/h,1958",
-			"　2000年代,Modern,120 km/h,2002" }, ";"), "all cars of a decade; decades without a new car have no row")
+			"     1900年代,Cart,15 km/h,-", ",Coach,17 km/h,1900",
+			"→ 1910年代,Model T,30 km/h,1915", ",Slow T,25 km/h,1918",
+			"     1950年代,Fast MOD,95 km/h,1958", ",Beetle,87 km/h,1958",
+			"     2000年代,Modern,120 km/h,2002" }, ";"), "all cars of a decade; decades without a new car have no row")
 		local n = note.text:gsub("\n", "")
 		T.truthy(n:find("期待速度は、車の普及の時期を参考に別に決めた表の値です", 1, true), n)
 		T.truthy(n:find("すべて", 1, true), n)
@@ -2882,7 +2900,7 @@ T.test("car table: every car of a decade by year, the same in every region; none
 		T.truthy(psxModel.useCarEntries(many))
 		local mt = carTab({ year = 1934 })
 		T.eq(#mt.rows, 12)
-		T.eq(mt.rows[1][1], "▶ 1930年代"); T.eq(mt.rows[12][1], "")
+		T.eq(mt.rows[1][1], "→ 1930年代"); T.eq(mt.rows[12][1], "")
 		T.eq(mt.rows[1][4], "1930"); T.eq(mt.rows[12][4], "1939")
 		T.truthy(psxModel.useCarEntries(CAR_ENTRIES))
 		-- after the expected table
@@ -2926,7 +2944,50 @@ T.test("expected table: odd models leave the table out, no error", function()
 	T.eq(expectedTab({ isOn = function(id) if id == "passenger_speed_xp" then return false end return true end }), nil)
 	-- English
 	local en = expectedTab({ lang = "en", tr = function(id, key, fb) return tr(id, key, fb, "en") end, year = 1934 })
-	T.eq(en.rows[1][1], "　1900s"); T.eq(#en.header, 2)
+	T.eq(en.rows[1][1], "     1900s"); T.eq(#en.header, 2)
+end)
+
+-- regression: in English the fold button read "□ Show as a table" (2026-11-26
+-- e2e, en_large_b.png): the English font Lato has no ▼ ▲ ▶ (U+25BC / 25B2 /
+-- 25B6), only Noto CJK does. The table's fold now shows base's arrow image
+-- (the window test below), its words no glyph; this decade's mark "→" is in
+-- both fonts' cmap.
+T.test("fold button words and this-decade mark: no glyph ahead of the words, the same mark in ja and en", function()
+	local want = {
+		table_show = { ja = "表で見る", en = "Show as a table" },
+		table_hide = { ja = "表を閉じる", en = "Hide the table" },
+	}
+	for key, w in pairs(want) do
+		for _, lang in ipairs({ "ja", "en" }) do
+			local s = tabs.UI[key][lang]
+			T.eq(s, w[lang], key .. "." .. lang)
+			-- whatever the words become: they start with a letter, not a mark
+			T.eq(s:find("^[%+%-%s]"), nil, key .. "." .. lang .. ": " .. s)
+			T.eq(s:find("^\226[\134\150]"), nil, key .. "." .. lang .. ": an arrow or a triangle (U+21xx / U+25xx) ahead: " .. s)
+		end
+	end
+	for _, lang in ipairs({ "ja", "en" }) do
+		T.eq(tabs.UI.expected_note[lang]:sub(1, 4), "→ ", "expected_note." .. lang)
+	end
+	T.eq(view.NOW_MARK, "→ ")
+	T.truthy(view.NOW_PAD:match("^ +$"), "ASCII spaces only")
+end)
+
+T.test("no glyph the English font lacks: tabs.lua's English texts, view.lua's marks", function()
+	local bad = { "▼", "▲", "▶", "\227\128\128" } -- the last: U+3000 ideographic space
+	local function check(s, where)
+		for _, g in ipairs(bad) do T.eq(s:find(g, 1, true), nil, where .. ": " .. s) end
+	end
+	for k, t in pairs(tabs.strings()) do
+		if type(t) == "table" and type(t.en) == "string" then check(t.en, k) end
+	end
+	-- the source too: an en = "…" not reached through strings()
+	local src = io.open(T.root .. "/content/features/aom_window/tabs.lua"):read("*a")
+	for en in src:gmatch('%f[%w_]en%s*=%s*"([^"]*)"') do check(en, "tabs.lua") end
+	check(view.NOW_MARK, "NOW_MARK"); check(view.NOW_PAD, "NOW_PAD")
+	-- and no literal mark left in view.lua's code (comments may name them)
+	local vsrc = io.open(T.root .. "/content/features/aom_window/view.lua"):read("*a")
+	for line in vsrc:gmatch("[^\n]+") do check((line:gsub("%-%-.*$", "")), "view.lua") end
 end)
 
 T.test("words: the expected speed is the designed table; no trace of the old car / road formula", function()
@@ -3022,7 +3083,7 @@ T.test("economy tab: the minimum-distance fare has its line with the chosen dist
 	T.eq(line.on, true); T.eq(line.state, "オン")
 	-- its rule rows, compared without white space
 	local text = ruleText(eco, "city_flat_fare")
-	for _, w in ipairs({ "最低距離（750m）", "一律の額", "バニラと同じ距離比例", "初乗りはありません", "乗り換えるたびに払います", "物価指数に連動" }) do
+	for _, w in ipairs({ "最低距離（750m）", "一律の額", "バニラと同じく距離に比例します", "一律の額は付きません", "乗り換えるたびに払います", "物価指数に連動" }) do
 		T.truthy(text:find(w, 1, true), w .. ": " .. text)
 	end
 	T.eq(text:find("{1}", 1, true), nil)
@@ -3032,7 +3093,7 @@ T.test("economy tab: the minimum-distance fare has its line with the chosen dist
 	local enRows = {}
 	for _, rr in ipairs(ruleRows(tabByKey(snapWith(function() return true end, "en"), "economy"), "city_flat_fare")) do enRows[#enRows + 1] = rr.text end
 	local en = table.concat(enRows, " | "):lower()
-	for _, w in ipairs({ "minimum distance (750 m)", "flat amount", "vanilla's distance price", "no boarding charge", "every change", "price index" }) do
+	for _, w in ipairs({ "minimum distance (750 m)", "flat amount", "as in vanilla, the fare follows the distance", "no flat amount is added", "every change", "price index" }) do
 		T.truthy(en:find(w, 1, true), w .. ": " .. en)
 	end
 	-- off: the line stays with its state, as rank_fare_off's does
@@ -3092,7 +3153,7 @@ T.test("popup in the game: the expected speed lines follow passenger_speed_xp's 
 	w.gui = w.script()
 	local off = popText()
 	T.eq(off:find("期待速度", 1, true), nil, off)
-	T.eq(off:find("上乗せされます", 1, true), nil)
+	T.eq(off:find("ボーナスが付きます", 1, true), nil)
 	T.truthy(off ~= "", "the rest of the introduction stays")
 end)
 
@@ -3383,14 +3444,30 @@ T.test("speed chart: widgets placed by fractions that give back the pixels; lege
 	end
 	findFold(tree)
 	T.truthy(btn)
-	T.truthy(hasText(btn, "▼ 表で見る"))
+	-- base's fold arrow left of the words, the words without a glyph
+	local function foldParts(button)
+		local img, words = nil, {}
+		eachWidget(button, function(x)
+			if x.w == "ImageView" and hasClass(x, "aom-more-arrow") then img = x.path end
+			if x.w == "TextView" then words[#words + 1] = x.text end
+		end)
+		return img, words
+	end
+	local img, words = foldParts(btn)
+	T.eq(img, ui.ARROW_DOWN, "folded: the down arrow")
+	T.eq(table.concat(words, "|"), "表で見る")
 	btn.onClick()
 	T.eq(folded[1], "expected")
-	T.eq(hasText(tree, "▶ が今の年代です。"), false, "no ▶ note over the folded table")
+	T.eq(hasText(tree, "→ が今の年代です。"), false, "no → note over the folded table")
 	local open = ui.tabContent(b, snap, tab, {}, { tab = "speed", open = { expected = true } })
 	T.truthy(hasText(open, "市外の期待速度"))
-	T.truthy(hasText(open, "▶ が今の年代です。"), "the note with the open table")
-	T.truthy(hasText(open, "▲ 表を閉じる"))
+	T.truthy(hasText(open, "→ が今の年代です。"), "the note with the open table")
+	local obtn = nil
+	eachWidget(open, function(x) if x.w == "Button" and hasClass(x, "aom-fold") then obtn = x end end)
+	T.truthy(obtn)
+	img, words = foldParts(obtn)
+	T.eq(img, ui.ARROW_UP, "open: the up arrow")
+	T.eq(table.concat(words, "|"), "表を閉じる")
 end)
 
 T.test("speed chart: English", function()
@@ -4972,7 +5049,8 @@ T.test("economy tab: the price index line and rank_fare_off say how AoM reads va
 		local rf = ruleText(eco, "rank_fare_off")
 		T.truthy(pi:find(lang == "ja" and "「インフレ」" or "\"Inflation\"", 1, true), lang .. ": the rows name the setting")
 		T.truthy(rf:find(lang == "ja" and "両方に効きます" or "drivesbothvanilla", 1, true), lang .. ": off, both")
-		T.truthy(pi:find(P.CHANGE_NOTE[lang]:gsub("%s", ""), 1, true), lang .. ": a level changed mid-save")
+		-- a change mid-save is not supported, so not told (D-20261126-16)
+		T.eq(pi:find(P.CHANGE_NOTE[lang]:gsub("%s", ""), 1, true), nil, lang .. ": no word on a level changed mid-save")
 		T.eq(rf:find("無視", 1, true), nil, "the old 'ignored' wording is gone")
 	end
 end)
@@ -5015,17 +5093,20 @@ T.test("era popup: the inflation line in the save's first introduction only, wit
 		for _, sec in ipairs(p.sections) do for _, l in ipairs(sec.lines) do all[#all + 1] = l end end
 		return (table.concat(all, "\n"):gsub("%s", ""))
 	end
-	local want = "いまの「インフレ」:「とても高い」（物価年2.1%、賃金年3.5%）。"
+	-- the rates only (D-20261126: the explanation is the window's)
+	local want = "インフレ：とても高い。物価は年2.1%、賃金は年3.5%上がります。"
 	T.truthy(popupText(1900, 1900, true, P.rates(5)):find(want, 1, true), "1900 start, 1900s")
-	T.truthy(popupText(1900, 1900, true, P.rates(5)):find(P.EXPLAIN.ja:gsub("%s", ""), 1, true), "with the explanation")
-	T.eq(popupText(1910, 1900, true, P.rates(5)):find("「インフレ」", 1, true), nil, "not in the next decade")
+	T.eq(popupText(1900, 1900, true, P.rates(5)):find(P.EXPLAIN.ja:gsub("%s", ""), 1, true), nil, "without the explanation")
+	T.eq(popupText(1910, 1900, true, P.rates(5)):find("インフレ：", 1, true), nil, "not in the next decade")
 	-- a 1905 start gets its first introduction in the 1910s (logic.checkDecade)
 	T.truthy(popupText(1910, 1905, true, P.rates(5)):find(want, 1, true), "1905 start, 1910s")
-	T.eq(popupText(1900, 1905, true, P.rates(5)):find("「インフレ」", 1, true), nil, "1905 start, 1900s read again")
-	T.truthy(popupText(1950, 1950, true, P.rates(nil)):find("読めないので「普通」", 1, true), "unreadable: normal")
-	T.eq(popupText(1900, 1900, false, P.rates(5)):find("「インフレ」", 1, true), nil, "price_index off")
-	T.eq(popupText(1900, nil, true, P.rates(5)):find("「インフレ」", 1, true), nil, "no record yet")
-	T.eq(popupText(1900, 1900, true, nil):find("「インフレ」", 1, true), nil, "no rates")
+	T.eq(popupText(1900, 1905, true, P.rates(5)):find("インフレ：", 1, true), nil, "1905 start, 1900s read again")
+	T.truthy(popupText(1950, 1950, true, P.rates(nil)):find("インフレ：普通。物価は年1.5%", 1, true), "unreadable: normal")
+	-- none: no rates to give
+	T.truthy(popupText(1900, 1900, true, P.rates(1)):find("インフレ：なし。物価と賃金は上がりません。", 1, true), "none")
+	T.eq(popupText(1900, 1900, false, P.rates(5)):find("インフレ:", 1, true), nil, "price_index off")
+	T.eq(popupText(1900, nil, true, P.rates(5)):find("インフレ:", 1, true), nil, "no record yet")
+	T.eq(popupText(1900, 1900, true, nil):find("インフレ:", 1, true), nil, "no rates")
 end)
 
 T.test("words: the cultural region is named so; no 地域 / 社会モデル / social model left in what players read", function()
@@ -5059,8 +5140,8 @@ T.test("words: the cultural region is named so; no 地域 / 社会モデル / so
 			end
 		end
 	end
-	T.truthy(f.strings.intro_p2_1_res.ja:find("欧州・北米・日本（文化圏）", 1, true))
-	T.truthy(f.strings.intro_p2_1_res.en:find("Europe, North America or Japan (cultural region)", 1, true))
+	T.truthy(f.strings.intro_p2_1_res.ja:find("時代と文化圏で決まり", 1, true))
+	T.truthy(f.strings.intro_p2_1_res.en:find("the era and the cultural region", 1, true))
 end)
 
 ------------------------------------------------------------------------
@@ -5172,7 +5253,20 @@ local function valuesOf(tab)
 	return nil
 end
 
-T.test("values: price and wage index, pollution sensitivity, subsidy share, express thresholds, read as the features do", function()
+-- A value row by its name on whichever tab shows it. The express fare
+-- thresholds moved with their feature from economy to the speed tab
+-- (D-20261126-18); view.lua decides where its value row goes, so the
+-- tests ask for it by name, not by tab.
+local function valueIn(snap, name)
+	for _, t in ipairs(snap.tabs or {}) do
+		local v = valuesOf(t)
+		if v and v[name] ~= nil then return v[name], t.key end
+	end
+	return nil
+end
+local EXPRESS_VALUE = "特急料金の基準"
+
+T.test("values: price and wage index, pollution sensitivity, express thresholds, read as the features do; no subsidy share", function()
 	local era = { region = "europe", setting = "auto", recordedYear = 1900 }
 	local snap = view.snapshot(input({ isOn = function() return true end, year = 1975, era = era,
 		inflation = priceM.rates(3), subsidyMult = 0.5,
@@ -5182,18 +5276,23 @@ T.test("values: price and wage index, pollution sensitivity, subsidy share, expr
 	T.eq(eco["今年の物価指数"], string.format("×%.2f", priceM.priceAt(1975, priceM.rates(3))))
 	T.eq(eco["今年の人件費指数"], string.format("×%.2f", priceM.wageAt(1975, priceM.rates(3))))
 	T.eq(eco["今年の物価指数"], "×3.05", "1.5% a year for 75 years")
-	-- Europe in the 1970s 25%, at x0.5 of the setting
-	T.eq(eco["今年の補助の割合"], "欧州: 12.5%")
-	T.eq(eco["特急料金の基準"], "特急 64 km/h・急行 51 km/h（1975年の判定）")
+	-- no subsidy share even with transit_subsidy on and its module handed
+	-- in: it is kept out of the window (D-20261126-21)
+	T.eq(eco["今年の補助の割合"], nil)
+	for _, t in ipairs(snap.tabs) do
+		local v = valuesOf(t)
+		T.eq(v and v["今年の補助の割合"], nil, "subsidy: " .. t.key)
+	end
+	T.eq(valueIn(snap, EXPRESS_VALUE), "特急 64 km/h・急行 51 km/h（1975年の判定）")
 	-- the floor (express_fare, D-20261117-59): its numbers, and said
 	local floorSnap = view.snapshot(input({ isOn = function() return true end, year = 1902, era = era,
 		inflation = priceM.rates(3), express = { th = { car = 17, coef = 0.8, limited = 50, express = 40, floor = true, year = 1902 } },
 		models = { speed = psxModel, exposure = exposureM, subsidy = subsidyM } }))
-	T.eq(valuesOf(tabByKey(floorSnap, "economy"))["特急料金の基準"], "特急 50 km/h・急行 40 km/h（1902年の判定・下限）")
+	T.eq(valueIn(floorSnap, EXPRESS_VALUE), "特急 50 km/h・急行 40 km/h（1902年の判定・下限）")
 	local floorNoYear = view.snapshot(input({ isOn = function() return true end, year = 1902, era = era,
 		inflation = priceM.rates(3), express = { th = { limited = 50, express = 40, floor = true } },
 		models = { speed = psxModel, exposure = exposureM, subsidy = subsidyM } }))
-	T.eq(valuesOf(tabByKey(floorNoYear, "economy"))["特急料金の基準"], "特急 50 km/h・急行 40 km/h（下限）")
+	T.eq(valueIn(floorNoYear, EXPRESS_VALUE), "特急 50 km/h・急行 40 km/h（下限）")
 	local pol = valuesOf(tabByKey(snap, "pollution"))
 	T.eq(pol["今年の住民の公害の感度（現代の水準に対する割合）"], "欧州・1970年代: " .. string.format("%d%%", math.floor(exposureM.regionEraFactor(era, 1975) * 100 + 0.5)))
 	-- after the town rows (the values of this game), before the hints
@@ -5216,8 +5315,8 @@ T.test("values: price and wage index, pollution sensitivity, subsidy share, expr
 		express = { th = { limited = 64, express = 51 } }, models = { exposure = exposureM, subsidy = subsidyM } }))
 	local ee = valuesOf(tabByKey(en, "economy"))
 	T.eq(ee["Price index this year"], "x3.05")
-	T.eq(ee["Subsidy share this year"], "Europe: 25%", "no setting factor: x1")
-	T.eq(ee["Express fare thresholds"], "limited express 64 km/h, express 51 km/h", "no year saved: without it")
+	T.eq(ee["Subsidy share this year"], nil, "no subsidy row (D-20261126-21)")
+	T.eq(valueIn(en, "Express fare thresholds"), "limited express 64 km/h, express 51 km/h", "no year saved: without it")
 end)
 
 -- the values heading only over value rows: a tab whose features add none
@@ -5251,31 +5350,37 @@ T.test("values heading: shown only when a value row follows it", function()
 			return nil
 		end })), "economy")
 	T.eq(nowHeads(offs), 0, "the live features off")
-	-- express_fare on as well: the heading, then its row right under it
-	local ef = tabByKey(view.snapshot(input({ year = 1975,
+	-- express_fare on as well: on the tab that shows its value, the
+	-- heading, then its row right under it
+	local efSnap = view.snapshot(input({ year = 1975,
 		express = { th = { limited = 64, express = 51, year = 1975 } },
-		isOn = function(id) if id == "ship_rework" or id == "express_fare" then return true end return nil end })), "economy")
+		isOn = function(id) if id == "ship_rework" or id == "express_fare" then return true end return nil end }))
+	local _, efKey = valueIn(efSnap, EXPRESS_VALUE)
+	T.truthy(efKey, "the express value is shown")
+	local ef = tabByKey(efSnap, efKey)
 	T.eq(nowHeads(ef), 1, "with express_fare")
 	local at
 	for i, b in ipairs(ef.blocks) do if b.kind == "h" and b.text:find("今のゲームでの値", 1, true) then at = i end end
 	T.eq(ef.blocks[at + 1].kind, "values")
 	T.eq(#ef.blocks[at + 1].rows, 1)
 	T.eq(valuesOf(ef)["特急料金の基準"], "特急 64 km/h・急行 51 km/h（1975年の判定）")
-	-- with vehicle_aging (a live row) too: one table, the live row first
-	local both = tabByKey(view.snapshot(input({ year = 1975,
+	-- with vehicle_aging (a live row) too: one values table on economy
+	local bothSnap = view.snapshot(input({ year = 1975,
 		express = { th = { limited = 64, express = 51, year = 1975 } },
-		isOn = function(id) if id == "vehicle_aging" or id == "express_fare" then return true end return nil end })), "economy")
+		isOn = function(id) if id == "vehicle_aging" or id == "express_fare" then return true end return nil end }))
+	local both = tabByKey(bothSnap, "economy")
 	T.eq(nowHeads(both), 1)
 	T.eq(#blocks(both, "values"), 1)
-	T.eq(#blocks(both, "values")[1].rows, 2)
+	local _, bothKey = valueIn(bothSnap, EXPRESS_VALUE)
+	T.eq(#blocks(both, "values")[1].rows, bothKey == "economy" and 2 or 1)
 	-- the other tabs, all on: each still has its heading
 	local all = view.snapshot(input({ isOn = function() return true end, year = 1955, models = { speed = psxModel } }))
 	for _, key in ipairs({ "speed", "pollution", "growth", "economy", "era" }) do
 		T.eq(nowHeads(tabByKey(all, key)), 1, key)
 	end
-	-- the speed tab with its feature off: its live block adds nothing, no heading
+	-- the speed tab with its features off: its live block adds nothing, no heading
 	local spOff = tabByKey(view.snapshot(input({ year = 1955, models = { speed = psxModel },
-		isOn = function(id) if id == "passenger_speed_xp" then return false end return true end })), "speed")
+		isOn = function(id) if id == "passenger_speed_xp" or id == "express_fare" then return false end return true end })), "speed")
 	T.truthy(spOff, "the speed tab with its feature off")
 	T.eq(nowHeads(spOff), 0, "speed tab, its feature off")
 	-- nothing on but a town table's "no towns" line still keeps the heading
@@ -5283,23 +5388,141 @@ T.test("values heading: shown only when a value row follows it", function()
 	T.eq(nowHeads(noTowns), 1, "the no-towns line is something to show")
 end)
 
+-- a value row goes on the tab whose features list its feature
+-- (D-20261126-18: the express thresholds from the economy tab to speed),
+-- whichever of the two tabs.lua lists express_fare on
+T.test("values: a row goes on its feature's tab (express_fare on economy or on speed), on no other", function()
+	local NAME = "特急料金の基準"
+	local function nowAt(tab)
+		for i, b in ipairs(tab.blocks) do
+			if b.kind == "h" and b.text:find("今のゲームでの値", 1, true) then return i end
+		end
+		return nil
+	end
+	-- tabs.lua with express_fare listed on this tab's features only
+	-- (wherever tabs.lua has it now), put back after fn (also when fn fails)
+	local before = view.valueTab("express_fare")
+	local function withExpressOn(key, fn)
+		local saved = {}
+		for _, t in ipairs(tabs.TABS) do saved[t] = t.features end
+		for _, t in ipairs(tabs.TABS) do
+			local fs = {}
+			for _, f in ipairs(t.features or {}) do
+				if f.id ~= "express_fare" then fs[#fs + 1] = f end
+			end
+			if t.key == key then fs[#fs + 1] = { id = "express_fare" } end
+			t.features = fs
+		end
+		local ok, err = pcall(fn)
+		for t, fs in pairs(saved) do t.features = fs end
+		if not ok then error(err, 0) end
+	end
+	local express = { th = { limited = 64, express = 51, year = 1975 } }
+	local want = "特急 64 km/h・急行 51 km/h（1975年の判定）"
+	local hist = { [7] = { o = { { 1.5, 10 } } } }
+	for _, home in ipairs({ "economy", "speed" }) do
+		withExpressOn(home, function()
+			T.eq(view.valueTab("express_fare"), home)
+			local snap = view.snapshot(input({ isOn = function() return true end, year = 1975, express = express,
+				models = { speed = psxModel, exposure = exposureM, subsidy = subsidyM }, inflation = priceM.rates(3) }))
+			-- (1) on its tab, (2) on no other
+			for _, key in ipairs({ "speed", "pollution", "growth", "economy", "era" }) do
+				local v = valuesOf(tabByKey(snap, key))
+				T.eq(v and v[NAME], key == home and want or nil, home .. ": " .. key)
+			end
+			-- (4) express_fare off: on no tab
+			local off = view.snapshot(input({ year = 1975, express = express, inflation = priceM.rates(3),
+				models = { speed = psxModel, exposure = exposureM, subsidy = subsidyM },
+				isOn = function(id) if id == "express_fare" then return false end return true end }))
+			for _, t in ipairs(off.tabs) do
+				local v = valuesOf(t)
+				T.eq(v and v[NAME], nil, home .. ", off: " .. t.key)
+			end
+		end)
+	end
+	-- the other values stay where they were
+	T.eq(view.valueTab("price_index"), "economy")
+	-- transit_subsidy is on no tab in tabs.lua (D-20261126-21), so its
+	-- value has no tab
+	T.eq(view.valueTab("transit_subsidy"), nil)
+	T.eq(view.valueTab("exposure_pollution_rating"), "pollution", "the first of pollution and growth")
+	T.eq(view.valueTab("no_such_feature"), nil)
+	withExpressOn("speed", function()
+		-- (3) passenger_speed_xp off, express_fare on: the heading and the row alone
+		local sp = tabByKey(view.snapshot(input({ year = 1975, express = express,
+			isOn = function(id) if id == "passenger_speed_xp" then return false end return true end })), "speed")
+		local at = nowAt(sp)
+		T.truthy(at, "the values heading")
+		T.eq(sp.blocks[at + 1].kind, "values")
+		T.eq(#sp.blocks[at + 1].rows, 1)
+		T.eq(sp.blocks[at + 1].gapBefore, nil, "nothing above it")
+		T.eq(sp.blocks[at + 1].rows[1][2], want)
+		T.eq(#blocks(sp, "table"), 0, "no town table")
+		-- both on: the expected speed, the town table, then the row in a
+		-- table of its own, apart from the town table
+		local both = tabByKey(view.snapshot(input({ year = 1975, express = express, psx = { hist = hist },
+			isOn = function() return true end })), "speed")
+		at = nowAt(both)
+		T.eq(both.blocks[at + 1].kind, "p")
+		T.eq(both.blocks[at + 2].kind, "table")
+		T.eq(both.blocks[at + 3].kind, "values")
+		T.eq(both.blocks[at + 3].gapBefore, true)
+		T.eq(#both.blocks[at + 3].rows, 1)
+		T.eq(both.blocks[at + 4].kind, "h", "the next part after it")
+		-- no towns rated yet: the "no towns" line, then the row
+		local none = tabByKey(view.snapshot(input({ year = 1975, express = express, isOn = function() return true end })), "speed")
+		at = nowAt(none)
+		T.eq(none.blocks[at + 2].kind, "p")
+		T.eq(none.blocks[at + 3].kind, "values")
+		T.eq(none.blocks[at + 3].gapBefore, nil)
+		-- express_fare off: the speed tab as before, no values block
+		local off = tabByKey(view.snapshot(input({ year = 1975, express = express, psx = { hist = hist },
+			isOn = function(id) if id == "express_fare" then return false end return true end })), "speed")
+		T.eq(#blocks(off, "values"), 0)
+		T.eq(off.blocks[nowAt(off) + 2].kind, "table")
+	end)
+	T.truthy(before == "economy" or before == "speed", tostring(before))
+	T.eq(view.valueTab("express_fare"), before, "tabs.lua put back")
+end)
+
+-- D-20261126-18: with tabs.lua as it is (not rewritten here), the express
+-- fare thresholds are on the speed tab and not on economy
+T.test("values: the express fare thresholds are on the speed tab, not on economy (tabs.lua as it is)", function()
+	T.eq(view.valueTab("express_fare"), "speed")
+	local snap = view.snapshot(input({ isOn = function() return true end, year = 1975,
+		express = { th = { limited = 64, express = 51, year = 1975 } },
+		models = { speed = psxModel, exposure = exposureM }, inflation = priceM.rates(3) }))
+	local sp = valuesOf(tabByKey(snap, "speed"))
+	T.eq(sp and sp[EXPRESS_VALUE], "特急 64 km/h・急行 51 km/h（1975年の判定）", "on the speed tab")
+	local eco = valuesOf(tabByKey(snap, "economy"))
+	T.truthy(eco and eco["今年の物価指数"], "economy has its own values")
+	T.eq(eco[EXPRESS_VALUE], nil, "not on economy")
+	local _, at = valueIn(snap, EXPRESS_VALUE)
+	T.eq(at, "speed")
+end)
+
 T.test("values: missing or broken reads show —; a feature that is off or not in the index has no row", function()
 	-- nothing to read: no year, no rates, no models, no saved thresholds
 	local none = view.snapshot(input({ isOn = function() return true end, year = false }))
 	local eco = valuesOf(tabByKey(none, "economy"))
-	for _, k in ipairs({ "今年の物価指数", "今年の人件費指数", "今年の補助の割合", "特急料金の基準" }) do T.eq(eco[k], "—", k) end
+	for _, k in ipairs({ "今年の物価指数", "今年の人件費指数" }) do T.eq(eco[k], "—", k) end
+	T.eq(eco["今年の補助の割合"], nil, "no subsidy row (D-20261126-21)")
+	T.eq(valueIn(none, EXPRESS_VALUE), "—")
 	T.eq(valuesOf(tabByKey(none, "pollution"))["今年の住民の公害の感度（現代の水準に対する割合）"], "—")
 	-- broken: a module whose function raises, odd shapes, a wrong setting factor
 	local broken = view.snapshot(input({ isOn = function() return true end, year = 1975,
 		inflation = "odd", subsidyMult = "x", express = { th = { limited = "64", express = 51 } },
 		models = { exposure = { regionEraFactor = function() error("boom") end }, subsidy = { rate = function() return "a" end } } }))
 	eco = valuesOf(tabByKey(broken, "economy"))
-	for _, k in ipairs({ "今年の物価指数", "今年の人件費指数", "今年の補助の割合", "特急料金の基準" }) do T.eq(eco[k], "—", k) end
+	for _, k in ipairs({ "今年の物価指数", "今年の人件費指数" }) do T.eq(eco[k], "—", k) end
+	T.eq(eco["今年の補助の割合"], nil, "no subsidy row (D-20261126-21)")
+	T.eq(valueIn(broken, EXPRESS_VALUE), "—")
 	T.eq(valuesOf(tabByKey(broken, "pollution"))["今年の住民の公害の感度（現代の水準に対する割合）"], "—")
 	local odd = view.snapshot(input({ isOn = function() return true end, year = 1975, express = "odd",
 		models = { exposure = "odd", subsidy = subsidyM }, subsidyMult = 2 }))
 	eco = valuesOf(tabByKey(odd, "economy"))
-	T.eq(eco["特急料金の基準"], "—"); T.eq(eco["今年の補助の割合"], "欧州: 50%")
+	T.eq(valueIn(odd, EXPRESS_VALUE), "—"); T.eq(eco["今年の補助の割合"], nil)
+	T.eq(eco["今年の物価指数"], "—", "odd: no rates handed in")
 	T.eq(valuesOf(tabByKey(odd, "pollution"))["今年の住民の公害の感度（現代の水準に対する割合）"], "—")
 	-- off: the row goes (its value does not apply to this game); not in the index: no row either
 	local off = view.snapshot(input({ year = 1975, inflation = priceM.rates(3), models = { exposure = exposureM, subsidy = subsidyM },
@@ -5312,13 +5535,15 @@ T.test("values: missing or broken reads show —; a feature that is off or not i
 	for _, k in ipairs({ "今年の物価指数", "今年の人件費指数", "今年の補助の割合", "特急料金の基準", "バニラの設定「インフレ」" }) do
 		T.eq(eco[k], nil, k .. ": no row while its feature is off")
 	end
+	T.eq(valueIn(off, EXPRESS_VALUE), nil, "express_fare not in the index: no row on any tab")
 	local eprOff = view.snapshot(input({ year = 1975, models = { exposure = exposureM },
 		isOn = function(id) if id == "exposure_pollution_rating" then return false end return true end }))
 	local pv = valuesOf(tabByKey(eprOff, "pollution"))
 	T.eq(pv, nil)
-	-- the speed tab has none; the era tab only its region rows
+	-- the speed tab has none but the express thresholds' (where view.lua
+	-- puts them); the era tab only its region rows
 	local all = view.snapshot(input({ isOn = function() return true end, year = 1975 }))
-	T.eq(valuesOf(tabByKey(all, "speed")), nil)
+	for k in pairs(valuesOf(tabByKey(all, "speed")) or {}) do T.eq(k, EXPRESS_VALUE) end
 	local ev = valuesOf(tabByKey(all, "era"))
 	T.truthy(ev["文化圏"]); T.eq(ev["今年の物価指数"], nil)
 end)
@@ -5333,9 +5558,35 @@ T.test("values in the game: the GUI script hands the window the modules, the set
 	T.truthy(eco, "a values block")
 	T.truthy(eco["今年の物価指数"]:find("^×%d"), eco["今年の物価指数"])
 	T.truthy(eco["今年の人件費指数"]:find("^×%d"), eco["今年の人件費指数"])
-	T.truthy(eco["今年の補助の割合"]:find("%%$"), eco["今年の補助の割合"])
-	T.eq(eco["特急料金の基準"], "特急 64 km/h・急行 51 km/h（1975年の判定）")
+	-- transit_subsidy: off in a new game (hidden, D-20261126-21), so no row
+	T.eq(eco["今年の補助の割合"], nil)
+	T.eq(valueIn(snap, EXPRESS_VALUE), "特急 64 km/h・急行 51 km/h（1975年の判定）")
 	T.truthy(valuesOf(tabByKey(snap, "pollution"))["今年の住民の公害の感度（現代の水準に対する割合）"]:find("%%$"))
+end)
+
+-- D-20261126-21: the public transport subsidy is off and not offered; in a
+-- new game the window says nothing of it anywhere (rules, background,
+-- hints, features, the era tab's table, the values, the era introductions)
+T.test("transit_subsidy hidden: a new game's window and era introductions say nothing of the subsidy", function()
+	local w = game(1985, { T.feature("price_index"), T.feature("transit_subsidy"), T.feature("era_and_region") })
+	w.tick()
+	local snap = api.gui.fireGuiScriptEvent(view.UI_ID, view.EV_READ, {})
+	local all, seen = {}, {}
+	local function walk(t)
+		if type(t) ~= "table" or seen[t] then return end
+		seen[t] = true
+		for _, x in pairs(t) do if type(x) == "string" then all[#all + 1] = x else walk(x) end end
+	end
+	walk(snap.tabs)
+	local s = table.concat(all, "\n")
+	T.truthy(s:find("物価指数", 1, true), "the economy tab is there")
+	T.eq(s:find("補助", 1, true), nil, "no subsidy in the window")
+	for _, d in ipairs({ 1960, 1970, 1980 }) do
+		local p = view.popup(input({ era = { region = "europe" }, decade = d, isOn = function(id) return id ~= "transit_subsidy" and true or false end }))
+		local lines = {}
+		for _, sec in ipairs(p.sections) do for _, l in ipairs(sec.lines) do lines[#lines + 1] = l end end
+		T.eq(table.concat(lines, "\n"):find("公共交通への補助", 1, true), nil, d .. ": no subsidy line")
+	end
 end)
 
 T.test("values: without the region module no name, the value alone; thresholds rounded half up", function()
@@ -5343,8 +5594,9 @@ T.test("values: without the region module no name, the value alone; thresholds r
 		express = { th = { limited = 64.5, express = 51.6 } },
 		models = { exposure = exposureM, subsidy = subsidyM } }))
 	local eco = valuesOf(tabByKey(snap, "economy"))
-	T.eq(eco["今年の補助の割合"], "25%")
-	T.eq(eco["特急料金の基準"], "特急 65 km/h・急行 52 km/h")
+	T.eq(eco["今年の補助の割合"], nil, "no subsidy row (D-20261126-21)")
+	T.eq(eco["今年の物価指数"], "—", "no rates handed in")
+	T.eq(valueIn(snap, EXPRESS_VALUE), "特急 65 km/h・急行 52 km/h")
 	local pv = valuesOf(tabByKey(snap, "pollution"))["今年の住民の公害の感度（現代の水準に対する割合）"]
 	T.truthy(pv:find("^1970年代: %d+%%$"), pv)
 	for _, v in pairs(eco) do T.eq(v:find("nil", 1, true), nil, v) end
@@ -5369,8 +5621,9 @@ T.test("rule tables: the inflation levels in vanilla's names; the cultural regio
 	for _, b in ipairs(blocks(tabByKey(noPI, "economy"), "sub")) do T.truthy(b.text ~= "インフレの設定ごとの年の伸び") end
 	-- regions: five rows with everything; only the era feature: none, nor its heading
 	local rt = tableIn(all, "era", "変わるもの")
-	T.eq(#rt.rows, 5)
-	T.eq(rt.rows[5][1], "公共交通への補助")
+	-- (no subsidy row: transit_subsidy is off and hidden, D-20261126-21)
+	T.eq(#rt.rows, 4)
+	for _, r in ipairs(rt.rows) do T.truthy(r[1] ~= "公共交通への補助") end
 	local some = view.snapshot(input({ isOn = function(id) if id == "transit_subsidy" or id == "express_fare" then return nil end return true end }))
 	rt = tableIn(some, "era", "変わるもの")
 	T.eq(#rt.rows, 3)
@@ -5522,13 +5775,14 @@ end)
 T.test("speed tab: the first and last background paragraphs as decided", function()
 	local ja = view.snapshot(input({ isOn = function() return true end }))
 	local jw = blocks(tabByKey(ja, "speed"), "why")
-	T.eq(#jw, 4)
+	-- then the express fares' two (D-20261126-18)
+	T.eq(#jw, 6)
 	T.eq(jw[1].text, "人々が交通に期待する速さは、時代とともに変わっていきます。現代においては東海道新幹線で2時間半ほどの東京〜大阪も、1950年代には特急で7〜8時間かかり、それが普通の旅でした。旅人たちの「目的地に着くまでの当たり前の時間」が縮んでいくのは、ぜいたくであると同時に必然でもあります。運輸という世界が、コストとスピードの激しい競争に絶えずさらされてきたことの表れといえるでしょう。")
-	T.eq(jw[4].text, "下の表は、ゲームの中で住民の期待がどう移り変わるかの目安です。新しい車や道路が庶民に普及して当たり前になる時期を考えて作り、登場する車両の時期、自家用車の速さ、道路の制限速度の移り変わりを参考にしました。")
+	T.eq(jw[4].text, "期待速度の表は、ゲームの中での旅客の期待速度の移り変わりです。新しい車や道路が庶民に普及して当たり前になる時期を考えて作り、登場する車両の時期、自家用車の速さ、道路の制限速度の移り変わりを参考にしました。")
 	local en = view.snapshot(input({ lang = "en", tr = function(id, key, fb) return tr(id, key, fb, "en") end, isOn = function() return true end }))
 	local ew = blocks(tabByKey(en, "speed"), "why")
 	T.eq(ew[1].text, "How fast people expect to travel changes with the times. London to Edinburgh, about four and a half hours by train today, took around seven in the 1950s, and that was an ordinary journey. That travellers' sense of a normal journey time keeps shrinking is a luxury and a necessity at once: a sign that transport has always been fiercely competitive on cost and speed.")
-	T.eq(ew[4].text, "The table below is a guide to how residents' expectations change in the game. It was drawn up around when new cars and roads spread to ordinary people and became normal, taking the arrival of vehicles, car speeds and road speed limits over the years as a reference.")
+	T.eq(ew[4].text, "The expected speed table shows how passengers' expected speed changes in the game. It was drawn up around when new cars and roads spread to ordinary people and became normal, taking the arrival of vehicles, car speeds and road speed limits over the years as a reference.")
 	T.eq(f.strings.tab_speed_why2.en, ew[4].text)
 	T.eq(f.strings.tab_speed_why1.en, blocks(tabByKey(en, "speed"), "why")[1].text)
 end)
@@ -5840,7 +6094,7 @@ end
 -- D-20261126-04: trips within a town earn no bonus, so the speed tab shows
 -- between towns only, and says so once in grey where the in-town column was
 T.test("speed tab, between towns only: no in-town word, the grey line once, one chart, three town columns", function()
-	local want = { ja = "同じ町の中の移動には、速達性の上乗せは付きません。", en = "Trips within one town earn no trip speed bonus." }
+	local want = { ja = "速達性のボーナスは、市外の移動だけに付きます。", en = "The trip speed bonus goes only to trips between towns." }
 	for _, lang in ipairs({ "ja", "en" }) do
 		local tab, tree = speedTabAll(lang)
 		-- the background (why, aom-text's S-B2) may tell why a town's own
@@ -5973,13 +6227,17 @@ T.test("review A1: a group's rule rows in one box, a 1 px line between rows; a t
 	local page = pageOf(snap, { tab = "speed" })
 	local boxes = {}
 	for _, c in ipairs(page) do if classesOf(c)[1] == "aom-rule-box" then boxes[#boxes + 1] = c end end
-	T.eq(#boxes, 1, "the speed tab's one group")
-	local kids = boxes[1].layout.children
+	-- four groups under their headings (what is measured, the expected
+	-- speed, the bonus, the express fares): a box each
+	T.eq(#boxes, 4, "the speed tab's four groups")
 	local rows, seps = 0, 0
-	for i, k in ipairs(kids) do
-		if classesOf(k)[1] == "aom-rule-sep" then seps = seps + 1; T.truthy(i % 2 == 0, "a line between two rows") else rows = rows + 1 end
+	for _, bx in ipairs(boxes) do
+		for i, k in ipairs(bx.layout.children) do
+			if classesOf(k)[1] == "aom-rule-sep" then seps = seps + 1; T.truthy(i % 2 == 0, "a line between two rows") else rows = rows + 1 end
+		end
 	end
-	T.eq(rows, #ruleRows(tabByKey(snap, "speed"), "passenger_speed_xp")); T.eq(seps, rows - 1)
+	local sp = tabByKey(snap, "speed")
+	T.eq(rows, #ruleRows(sp, "passenger_speed_xp") + #ruleRows(sp, "express_fare")); T.eq(seps, rows - #boxes)
 	-- growth: one box per group
 	local gp = pageOf(snap, { tab = "growth" })
 	local n = 0
@@ -6229,11 +6487,15 @@ T.test("0c's texts: perishable cargo in words with the seconds in a tooltip, per
 	local ag = ruleRows(eco, "vehicle_aging")
 	T.eq(ag[1].cond, "耐用年数を過ぎた車両の運行費")
 	T.eq(ag[2].cond, "耐用年数を過ぎた車両の騒音と公害")
-	T.eq(ag[2].res, "約10年かけて、最大 +50%（初期設定）まで増えます")
+	-- the years and the maximum are the settings' (N5: no fixed 10 years, +50%)
+	T.eq(ag[2].res:find("約10年", 1, true), nil); T.eq(ag[2].res:find("+50%", 1, true), nil)
 	T.truthy(ruleText(eco, "rank_fare_off"):find("このMODの物価と賃金の伸びの両方に効きます", 1, true))
 	-- the economy background: E-B7, E-B1, E-B2 shown, then the rest folded in 0c's order
 	local why = blocks(eco, "why")
-	T.eq(#why, 9) -- E-B8 (the ship rework, 2026-11-24) the ninth
+	-- E-B8 (the ship rework, 2026-11-24) the last; the express fares' two
+	-- went to the speed tab (D-20261126-18), E-B5 with the subsidy
+	-- (D-20261126-21)
+	T.eq(#why, 6)
 	T.eq(why[1].text, tabs.BACKGROUNDS.TEXTS["E-B7"].ja)
 	T.eq(why[2].text, tabs.BACKGROUNDS.TEXTS["E-B1"].ja); T.eq(why[3].text, tabs.BACKGROUNDS.TEXTS["E-B2"].ja)
 	T.eq(why[1].under, nil); T.eq(why[2].under, nil); T.eq(why[3].under, nil)
@@ -6242,9 +6504,10 @@ T.test("0c's texts: perishable cargo in words with the seconds in a tooltip, per
 		T.eq(w.text:find("年代とともに上がるのは建物", 1, true), nil)
 		T.eq(w.text:find("ランクが上がると運賃が下がり", 1, true), nil)
 	end
-	T.truthy(why[4].text:find("速さは関係ありません", 1, true)); T.eq(why[4].under, "bg_economy")
-	T.eq(why[5].text, tabs.BACKGROUNDS.TEXTS["E-B6"].ja); T.eq(why[6].text, tabs.BACKGROUNDS.TEXTS["E-B3"].ja)
-	T.eq(why[7].text, tabs.BACKGROUNDS.TEXTS["E-B4"].ja); T.eq(why[8].text, tabs.BACKGROUNDS.TEXTS["E-B5"].ja)
+	T.eq(why[4].text, tabs.BACKGROUNDS.TEXTS["E-B3"].ja); T.eq(why[4].under, "bg_economy")
+	for _, w in ipairs(why) do T.eq(w.text:find("速さは関係ありません", 1, true), nil, "no express fare paragraph in economy") end
+	T.eq(why[5].text, tabs.BACKGROUNDS.TEXTS["E-B4"].ja); T.eq(why[6].text, tabs.BACKGROUNDS.TEXTS["E-B8"].ja)
+	T.eq(tabs.BACKGROUNDS.TEXTS["E-B5"], nil)
 end)
 
 T.test("review fixes: hints without a bullet, the info icon's picture, the unit label's room, long values left, the economy table after its group", function()
@@ -6265,11 +6528,15 @@ T.test("review fixes: hints without a bullet, the info icon's picture, the unit 
 	for _, pc in ipairs(ui.chartPieces(blk, blk.charts[1])) do if pc.text == "km/h" then unit = pc end end
 	T.eq(unit.class, "aom-ch-unit")
 	-- a sentence value left aligned, a short one right
-	local moving = view.snapshot(input({ era = { region = "japan", from = "europe", switchYear = 1950, setting = "japan", recordedYear = 1900 }, year = 1952 }))
+	-- (the switch sentence that was the long value is gone, N9: a long
+	-- value of its own stands in)
+	local moving = view.snapshot(input({ era = { region = "japan", setting = "japan", recordedYear = 1900 }, year = 1952 }))
+	local mrows = blocks(tabByKey(moving, "era"), "values")[1].rows
+	mrows[#mrows + 1] = { "x", "欧州から日本へ：期待速度はすでに日本の値。公害の評価は1950年から5年かけて移ります。" }
 	local page = pageOf(moving, { tab = "era" })
 	local classes = {}
 	eachWidget(page, function(t) if t.w == "TextView" then local k = classesOf(t)[1]; if k == "aom-value" or k == "aom-value-long" then classes[#classes + 1] = k end end end)
-	T.eq(table.concat(classes, ","), "aom-value,aom-value,aom-value-long", "region, decided, the switch sentence")
+	T.eq(table.concat(classes, ","), "aom-value,aom-value,aom-value-long", "region, decided, a sentence")
 	T.eq(css["Window!aom-window TextView!aom-value-long"].textAlignment, nil)
 	-- economy: the inflation table right after the inflation setting's rows, under that fold
 	local eco = tabByKey(snap, "economy").blocks
@@ -6790,7 +7057,7 @@ T.test("cargo chips: pollution control and the boost as tables of their STEPS (l
 	-- the boost's rows in the agreed words; the note under each table
 	local rt = ruleText(tabByKey(snap, "pollution"), "industry_upgrades")
 	T.truthy(rt:find("貨物を消費している間→表の割合だけ生産が増えます（バニラのブースターと同じ仕組みで、貨物が途切れると元に戻ります）", 1, true))
-	T.truthy(rt:find("増産すると→公害も増えます。生産中の公害は、レベル1で×1.75、レベル7で×12になります", 1, true), "from the steps' factors")
+	T.truthy(rt:find("増産すると→公害も増えます。増産していないときに比べて、レベル1で×1.75、レベル7で×12です", 1, true), "from the steps' factors")
 	local pt = tabByKey(snap, "pollution")
 	local notes = {}
 	for i, x in ipairs(pt.blocks) do
@@ -6808,12 +7075,12 @@ T.test("cargo chips: pollution control and the boost as tables of their STEPS (l
 	for i = 1, 7 do b7[i] = { key = "b" .. i, year = 1900 + i * 20, boost = 0.25 * i, pollution = ({ 1.75, 2.75, 3.5, 4.5, 5.25, 6, 9 })[i], name = { ja = "x", en = "x" }, cargo = {} } end
 	b7[7].pollution = 13
 	local rt7 = ruleText(tabByKey(cargoSnap({ upgradeSteps = { pollution = pollutionSteps, boost = b7 } }), "pollution"), "industry_upgrades")
-	T.truthy(rt7:find("レベル1で×1.75、レベル7で×13になります", 1, true), rt7)
+	T.truthy(rt7:find("レベル1で×1.75、レベル7で×13です", 1, true), rt7)
 	local b3 = { b7[1], b7[2], b7[3] }
 	local rt3 = ruleText(tabByKey(cargoSnap({ upgradeSteps = { pollution = pollutionSteps, boost = b3 } }), "pollution"), "industry_upgrades")
-	T.truthy(rt3:find("レベル1で×1.75、レベル3で×3.5になります", 1, true), rt3)
+	T.truthy(rt3:find("レベル1で×1.75、レベル3で×3.5です", 1, true), rt3)
 	-- the required trade volume in the agreed words
-	T.truthy(rt:find("必要取引量→レベルが上がるほど多くなります。次のレベルに要る量は、産業の窓のカードに出ます", 1, true))
+	T.truthy(rt:find("必要取引量→レベルが上がるほど多くなります。次のレベルに要る量は、産業ウィンドウのセクションに出ます", 1, true))
 	-- no steps to read: no table, the rows stay
 	local none = stepTables(tabByKey(cargoSnap({ upgradeSteps = false }), "pollution"))
 	T.eq(#none, 0)
@@ -6838,7 +7105,7 @@ T.test("cargo chips: the tables follow the seven boost levels and the seventh po
 	local f1, last, fl = view.boostPollution({ upgradeSteps = { boost = boostSteps } })
 	T.eq(f1, "1.75"); T.eq(last, 7); T.eq(fl, "12")
 	local rt = ruleText(tabByKey(cargoSnap(), "pollution"), "industry_upgrades")
-	T.truthy(rt:find("レベル1で×1.75、レベル7で×12になります", 1, true), rt)
+	T.truthy(rt:find("レベル1で×1.75、レベル7で×12です", 1, true), rt)
 	-- the sentence names no level's numbers the table already shows
 	for _, w in ipairs({ "+25%", "+300%", "6年分", "-97%", "−97%" }) do T.eq(rt:find(w, 1, true), nil, w) end
 end)
@@ -6977,7 +7244,7 @@ T.test("cargo chips in the game: the GUI script reads the cargo types, the steps
 	-- the boost's seven levels and its pollution factors, the way the game reads them
 	T.eq(#st[3].rows, 7); T.eq(st[3].rows[7].effect, "+300%"); T.eq(st[3].rows[1].tech, boostSteps[1].aName.ja)
 	local rt = ruleText(tabByKey(snap, "pollution"), "industry_upgrades")
-	T.truthy(rt:find("レベル1で×1.75、レベル7で×12になります", 1, true), rt)
+	T.truthy(rt:find("レベル1で×1.75、レベル7で×12です", 1, true), rt)
 end)
 
 local freshM = require "hummer_age_of_mobility::/features/aom_window/fresh.lua"
@@ -7878,17 +8145,17 @@ T.test("pollution tab: vanilla prospecting's row follows the attraction's switch
 	end
 	local function has(text, str) return text:find((str:gsub("%s", "")), 1, true) end
 	local on = textFor("ja", true)
-	T.truthy(has(on, "バニラの資源調査（運次第の会社ランクの報酬）→なくします。原料の産業は「資源調査」のタブで誘致します。すでに始めた資源調査は、そのまま続きます"), on)
+	T.truthy(has(on, "バニラの資源調査（運次第の会社ランクの報酬）→会社報酬から外れます。原料の産業は、パークの「資源調査」のタブで、お金を払って誘致できます"), on)
 	local off = textFor("ja", false)
 	T.truthy(has(off, "バニラの資源調査（運次第の会社ランクの報酬）→なくします。原料の産業は、バニラが自然に出すものだけになります"), off)
 	T.eq(off:find("タブで誘致", 1, true), nil, off)
 	T.truthy(has(textFor("en", true), 'Vanilla\'s prospecting (a company rank reward left to luck)'))
-	T.truthy(has(textFor("en", true), 'raw industries are attracted from the "Prospecting" tab'))
+	T.truthy(has(textFor("en", true), 'raw industries can be attracted for money from the "Prospecting" tab'))
 	local offEn = textFor("en", false)
 	T.truthy(has(offEn, "Gone; the only new raw industries are the ones vanilla places by itself"), offEn)
 	T.eq(offEn:find("Prospecting\" tab", 1, true), nil, offEn)
 	-- unknown (the params unreadable): the main line
-	T.truthy(has(textFor("ja", nil), "「資源調査」のタブで誘致します"))
+	T.truthy(has(textFor("ja", nil), "「資源調査」のタブで、お金を払って誘致できます"))
 	for _, t in ipairs({ on, off }) do T.eq(t:find("{1}", 1, true), nil, t) end
 end)
 
@@ -7967,10 +8234,10 @@ end
 
 T.test("background headings: each tab's headings and paragraphs in the decided order", function()
 	local snap = allSnap()
-	T.eq(bgOutline(tabByKey(snap, "speed")), "#時代とともに縮む「当たり前の時間」 own #速さに報いる仕組み S-B1 #期待速度の決め方 S-B2 own")
+	T.eq(bgOutline(tabByKey(snap, "speed")), "#時代とともに縮む「当たり前の時間」 own #速さに報いる仕組み S-B1 #期待速度の決め方 S-B2 own #特急料金 own E-B6")
 	T.eq(bgOutline(tabByKey(snap, "pollution")), "#時代とともに上がる公害の感度 own #産業の公害と育て方 P-B2 P-B1 #車両と駅 P-B3 #そのほかの公害対策 P-B6 P-B7")
 	T.eq(bgOutline(tabByKey(snap, "growth")), "#速さで育つ町 G-W1 #人口ではなく貨物で育つ G-B1")
-	T.eq(bgOutline(tabByKey(snap, "economy")), "#インフレと人件費 E-B7 E-B1 E-B2 #運賃 own E-B6 E-B3 #車両の経年劣化 E-B4 #公共交通への補助 E-B5 #船と港 E-B8")
+	T.eq(bgOutline(tabByKey(snap, "economy")), "#インフレと人件費 E-B7 E-B1 E-B2 #運賃 E-B3 #車両の経年劣化 E-B4 #船と港 E-B8")
 	T.eq(bgOutline(tabByKey(snap, "era")), "#移り変わる当たり前 own R-B1 #時代紹介 R-B2")
 	-- English headings
 	local en = allSnap({ lang = "en", tr = function(id, key, fb) return tr(id, key, fb, "en") end })
@@ -7983,12 +8250,15 @@ end)
 
 T.test("background headings: a heading whose paragraphs are all off goes; one with any left stays", function()
 	local function off(ids) return allSnap({ isOn = function(id) if ids[id] then return nil end return true end }) end
-	-- no transit_subsidy: E-B5 and its heading go
-	local eco = bgOutline(tabByKey(off({ transit_subsidy = true }), "economy"))
+	-- the subsidy's heading and E-B5 are gone for good (D-20261126-21)
+	local eco = bgOutline(tabByKey(allSnap(), "economy"))
 	T.eq(eco:find("公共交通への補助", 1, true), nil); T.eq(eco:find("E-B5", 1, true), nil)
 	-- no express_fare: the fares heading stays for E-B3
 	eco = bgOutline(tabByKey(off({ express_fare = true }), "economy"))
 	T.truthy(eco:find("#運賃 E-B3 #", 1, true), eco)
+	-- and the speed tab's express fares heading goes with its paragraphs
+	local sp = bgOutline(tabByKey(off({ express_fare = true }), "speed"))
+	T.eq(sp:find("特急料金", 1, true), nil, sp); T.eq(sp:find("E-B6", 1, true), nil, sp)
 	-- no vehicle emissions: 車両と駅 goes, the next heading follows P-B1
 	local pol = bgOutline(tabByKey(off({ vehicle_emissions = true, station_emissions = true }), "pollution"))
 	T.truthy(pol:find("P-B1 #そのほかの公害対策", 1, true), pol)
@@ -8009,8 +8279,8 @@ T.test("background headings: BG_SHOWN counts paragraphs only; the fold comes aft
 		if b.kind == "why" then seq[#seq + 1] = b.under and "why_" or "why" end
 		if b.kind == "sub" and (b.under == "bg_economy" or b.text == "インフレと人件費") then seq[#seq + 1] = b.under and "sub_" or "sub" end
 	end
-	T.eq(table.concat(seq, " "), "sub why why why more sub_ why_ why_ why_ sub_ why_ sub_ why_ sub_ why_")
-	T.eq(more.more, "あと 6 段落", "headings are not counted")
+	T.eq(table.concat(seq, " "), "sub why why why more sub_ why_ sub_ why_ sub_ why_")
+	T.eq(more.more, "あと 3 段落", "headings are not counted")
 	-- the fold drawn: closed, three paragraphs and one heading; open, all
 	local snap = allSnap()
 	local function count(sel)
@@ -8025,7 +8295,7 @@ T.test("background headings: BG_SHOWN counts paragraphs only; the fold comes aft
 	T.eq(w, 3)
 	T.eq(s, 1, "only the first heading outside the fold")
 	local w2 = count({ tab = "economy", open = { bg_economy = true } })
-	T.eq(w2, 9)
+	T.eq(w2, 6)
 	-- every widget made is placed, folded and open, on every rule tab
 	for _, key in ipairs({ "speed", "pollution", "growth", "economy", "era" }) do
 		for _, sel in ipairs({ { tab = key }, { tab = key, open = { ["bg_" .. key] = true } } }) do
@@ -8043,8 +8313,10 @@ T.test("background headings: in F.strings as tab_<key>_bgsub<i>; own paragraph k
 	T.eq(f.strings.tab_era_bgsub1.ja, "移り変わる当たり前"); T.eq(f.strings.tab_era_bgsub1.en, "Changing norms")
 	T.eq(f.strings.tab_era_bgsub2.ja, "時代紹介")
 	T.eq(f.strings.tab_growth_bgsub2.en, "Growth by cargo, not population")
-	T.eq(f.strings.tab_speed_why3, nil, "speed has two paragraphs of its own")
-	T.truthy(f.strings.tab_economy_why1.ja:find("バニラの運賃は乗った距離で決まり", 1, true))
+	T.eq(f.strings.tab_speed_bgsub4.ja, "特急料金")
+	T.eq(f.strings.tab_speed_why4, nil, "speed has three paragraphs of its own")
+	T.truthy(f.strings.tab_speed_why3.ja:find("バニラの運賃は乗った距離で決まり", 1, true))
+	T.eq(f.strings.tab_economy_why1, nil, "economy has none of its own")
 	-- strings.json carries them for translators
 	local js = assert(io.open(T.root .. "/strings.json")):read("*a")
 	T.truthy(js:find("aom_window__s__tab_speed_bgsub1", 1, true))
@@ -8397,7 +8669,7 @@ T.test("values and rules: express fare thresholds with the super tier from 1981;
 	local function eco(th)
 		local snap = view.snapshot(input({ isOn = function() return true end, year = 1985, era = era, inflation = priceM.rates(3),
 			express = { th = th }, models = { speed = psxModel, exposure = exposureM, subsidy = subsidyM } }))
-		return valuesOf(tabByKey(snap, "economy"))["特急料金の基準"], snap
+		return (valueIn(snap, EXPRESS_VALUE)), snap
 	end
 	local v, snap = eco({ car = 105, coef = 0.8, limited = 84, express = 67.2, year = 1985, limitedMult = 1.6, super = 150 })
 	T.eq(v, "超特急 150 km/h・特急 84 km/h・急行 67 km/h（1985年の判定）")
@@ -8415,12 +8687,18 @@ T.test("values and rules: express fare thresholds with the super tier from 1981;
 		if t.kind == "rule" and type(t.text) == "string" then all[#all + 1] = t.text end
 		for _, x in pairs(t) do walk(x) end
 	end
-	walk(tabByKey(snap, "economy"))
+	-- the rows are on the speed tab (D-20261126-18)
+	walk(tabByKey(snap, "speed"))
 	local joined = table.concat(all, "\n")
 	T.truthy(joined:find("「特急」 運賃 +30%〜+60%（下の「特急の率」）", 1, true), joined)
 	T.truthy(joined:find("65 km/h 未満 +30%、85 km/h 未満 +40%、100 km/h 未満 +50%、100 km/h 以上 +60%", 1, true))
 	T.truthy(joined:find("「超特急」 運賃 +100%", 1, true))
 	T.truthy(joined:find("ライトレールが含まれる路線を除く", 1, true))
+	T.truthy(joined:find("「超特急」 運賃 +100%。鉄道の路線だけです。150 km/h は、どの時代も文化圏も同じです", 1, true), joined)
+	-- none of them left in economy
+	all, seen = {}, {}
+	walk(tabByKey(snap, "economy"))
+	T.eq(table.concat(all, "\n"):find("特急", 1, true), nil)
 end)
 
 T.test("express texts: no draft marks left; the rules' English and order; the super form over the floor; a 1985 rating to the window", function()
@@ -8446,7 +8724,8 @@ T.test("express texts: no draft marks left; the rules' English and order; the su
 		for _, x in ipairs(t) do walk(x) end
 		for k, x in pairs(t) do if type(k) ~= "number" then walk(x) end end
 	end
-	walk(tabByKey(snap, "economy"))
+	-- the rows are on the speed tab (D-20261126-18)
+	walk(tabByKey(snap, "speed"))
 	local iRate, iSuper, iLimited
 	for i, r in ipairs(rules) do
 		if r:find("A limited express: fares +30% to +60%", 1, true) then iLimited = i end
@@ -8456,21 +8735,20 @@ T.test("express texts: no draft marks left; the rules' English and order; the su
 	T.truthy(iLimited and iRate and iSuper, table.concat(rules, "\n"))
 	T.eq(iRate, iLimited + 1); T.eq(iSuper, iRate + 1)
 	-- super and the floor flag both: the super form (no floor then)
-	local vals = valuesOf(tabByKey(snap, "economy"))
 	local name = tabs.UI.value_express.en
-	T.eq(vals[name], "super express 150 km/h, limited express 84 km/h, express 67 km/h (rated 1985)")
+	T.eq(valueIn(snap, name), "super express 150 km/h, limited express 84 km/h, express 67 km/h (rated 1985)")
 	-- a string super is not taken
 	local snap2 = view.snapshot(input({ isOn = function() return true end, year = 1985, era = era, inflation = priceM.rates(3),
 		express = { th = { car = 105, coef = 0.8, limited = 84, express = 67.2, year = 1985, super = "150" } },
 		models = { speed = psxModel, exposure = exposureM, subsidy = subsidyM } }))
-	T.eq(valuesOf(tabByKey(snap2, "economy"))["特急料金の基準"], "特急 84 km/h・急行 67 km/h（1985年の判定）")
+	T.eq(valueIn(snap2, EXPRESS_VALUE), "特急 84 km/h・急行 67 km/h（1985年の判定）")
 	-- through the game: express_fare rates 1985 and the window shows it
 	local w = game(1985, { ef })
 	w.tick()
 	T.eq(slice(w, "express_fare").th.super, expressModel.SUPER_KMH)
 	local live = view.snapshot(input({ isOn = function() return true end, year = 1985, era = era, inflation = priceM.rates(3),
 		express = slice(w, "express_fare"), models = { speed = psxModel, exposure = exposureM, subsidy = subsidyM } }))
-	T.truthy(valuesOf(tabByKey(live, "economy"))["特急料金の基準"]:find("^超特急 " .. expressModel.SUPER_KMH .. " km/h・特急 "), "from the saved slice")
+	T.truthy(valueIn(live, EXPRESS_VALUE):find("^超特急 " .. expressModel.SUPER_KMH .. " km/h・特急 "), "from the saved slice")
 end)
 
 -- industry_window.show (industry_upgrades/show_test.lua) is taken by the
@@ -9592,6 +9870,8 @@ local function syncGame(y, extra, opts)
 	for _, x in ipairs(extra or {}) do list[#list + 1] = x end
 	if opts.writer then list[#list + 1] = opts.writer end
 	local w = game(y, list, opts)
+	-- transit_subsidy is off and hidden (D-20261126-21): on as a param would
+	if opts.writer == subsidyF then w.modParams.transit_subsidy = 2 end
 	if opts.writer then
 		w.date = { year = y, month = 1 }
 		api.engine.util.getCalendarDate = function() return { year = w.date.year, month = w.date.month, day = 10 } end
@@ -9628,6 +9908,14 @@ local function priceSends(w)
 	return n
 end
 
+-- the snapshots the writer f itself sent (its "<id>.ledger" event): a
+-- writer left off sends none
+local function writerSends(w, f)
+	local n = 0
+	for _, c in ipairs(w.sent) do if c.kind == "event" and c.name == f.id .. ".ledger" then n = n + 1 end end
+	return n
+end
+
 -- the GUI state written over: by the session's first look (the slice
 -- made), or by a feature after aom_window writing its own in the same look
 local WRITERS = { { tag = " (the session's first look)" },
@@ -9637,7 +9925,9 @@ local WRITERS = { { tag = " (the session's first look)" },
 for _, wr in ipairs(WRITERS) do
 	local tag = wr.tag
 
-	T.test("GUI state, SHOW handled inside gui.update: the era introduction's shown mark stays, one SHOW" .. tag, function()
+	-- transit_subsidy runs only with its hidden mark taken off (registry.options)
+	local function unhide(fn) return wr.f == subsidyF and T.unhiding("transit_subsidy", fn) or fn end
+	T.test("GUI state, SHOW handled inside gui.update: the era introduction's shown mark stays, one SHOW" .. tag, unhide(function()
 		local w = syncGame(1900, nil, { writer = wr.f })
 		w.ui().reset()
 		w.tick()
@@ -9646,9 +9936,9 @@ for _, wr in ipairs(WRITERS) do
 		if wr.f then T.truthy(priceSends(w) >= 4, "sent (and wrote) every look") end
 		T.eq(w.logsWith("era introduction 1900 shown (GUI)"), 1, "one shown line")
 		T.eq(showsOf(w, "decade"), 1, "no SHOW again once shown")
-	end)
+	end))
 
-	T.test("GUI state, SHOW handled inside gui.update: the event's shown mark stays, one SHOW" .. tag, function()
+	T.test("GUI state, SHOW handled inside gui.update: the event's shown mark stays, one SHOW" .. tag, unhide(function()
 		local w = syncGame(1912, { berries }, { writer = wr.f })
 		w.state.data.f.strawberries = { auto = { announced = true } }
 		w.state.data.v.strawberries = 1
@@ -9661,12 +9951,14 @@ for _, wr in ipairs(WRITERS) do
 		T.eq(t.state().popupEvent, "strawberries")
 		T.eq(w.logsWith("event strawberries shown (GUI)"), 1, "one shown line")
 		T.eq(showsOf(w, "event"), 1, "no SHOW again once shown")
-	end)
+		if wr.f then T.truthy(writerSends(w, wr.f) >= 1, "the writer sent (and wrote)") end
+	end))
 end
 
 for _, wr in ipairs(WRITERS) do
 	local tag = wr.f and wr.tag or " (aom_window alone; the first look's slice: one welcome shown line)"
-	T.test("GUI state, the welcome's close told on a TICK inside gui.update: the decade comes" .. tag, function()
+	local function unhide(fn) return wr.f == subsidyF and T.unhiding("transit_subsidy", fn) or fn end
+	T.test("GUI state, the welcome's close told on a TICK inside gui.update: the decade comes" .. tag, unhide(function()
 		local w = syncGame(1900, nil, { fresh = true, writer = wr.f })
 		local t = w.ui()
 		t.reset()
@@ -9694,13 +9986,16 @@ for _, wr in ipairs(WRITERS) do
 		T.eq(showsOf(w, "decade") >= 1, true, "the 1900s introduction asked for")
 		T.eq(w.logsWith("era introduction 1900 shown (GUI)"), 1)
 		T.eq(w.logsWith("welcome page shown (GUI)"), 1, "one shown line (the first look made the slice)")
-	end)
+		if wr.f then T.truthy(writerSends(w, wr.f) >= 1, "the writer sent (and wrote)") end
+	end))
 end
 
 for i = 2, 3 do
 	local wr = WRITERS[i]
-	T.test("GUI state, a rule hint's SHOW handled inside gui.update: the shown mark stays" .. wr.tag, function()
-		local w = hintGame(1905, { extra = { wr.f } })
+	local function unhide(fn) return wr.f == subsidyF and T.unhiding("transit_subsidy", fn) or fn end
+	T.test("GUI state, a rule hint's SHOW handled inside gui.update: the shown mark stays" .. wr.tag, unhide(function()
+		-- (transit_subsidy off and hidden, D-20261126-21: on as a param would)
+		local w = hintGame(1905, { extra = { wr.f }, params = wr.f == subsidyF and { transit_subsidy = 2 } or nil })
 		w.date = { year = 1905, month = 1 }
 		api.engine.util.getCalendarDate = function() return { year = w.date.year, month = w.date.month, day = 10 } end
 		api.engine.util.finance = { computeFinanceTable = function() error("std::exception") end }
@@ -9721,7 +10016,7 @@ for i = 2, 3 do
 		T.eq(w.logsWith("rule hint rail shown (GUI)"), 1, "one shown line")
 		T.eq(#hintShows(w), 1, "no SHOW again once shown")
 		T.eq(w.W.front, 1, "not pulled to the front every second")
-	end)
+	end))
 end
 
 -- the texts as aom-text wrote them (approved 2026-11-23), copied letter for letter
@@ -9732,18 +10027,18 @@ local DRAFT = {
 	check = { ja = "ルールのヒントを出す", en = "Show rule hints" },
 	check_note = { ja = "鉄道の車庫と船舶格納庫を、それぞれ最初に建てたときに、バニラと違う決まりを短く出します。", en = "When you build your first rail depot, and your first ship depot, a short note shows a rule that differs from vanilla." },
 	setting = { ja = "ルールのヒント", en = "Rule hints" },
-	setting_tip = { ja = "新しいゲームを始めるときに、ルールのヒントをオンにするかを決めます。ヒントは、鉄道の車庫と船舶格納庫をそれぞれ最初に建てたときに出る、バニラと違う決まりの短い説明です。始めた後は、この設定ではなく、AoM の窓の「はじめに」の「どこを見ればよいか」のページのチェックで切り替えます。", en = "Whether a new game starts with rule hints on. A hint is a short note on a rule that differs from vanilla, shown when you build your first rail depot and your first ship depot. Once the game has begun, this setting no longer changes it: use the check on the \"Where to look\" page of \"Getting started\" in the AoM window." },
+	setting_tip = { ja = "新しいゲームを始めるときに、ルールのヒントをオンにするかを決めます。ヒントは、鉄道の車庫と船舶格納庫をそれぞれ最初に建てたときに出る、バニラと違う決まりの短い説明です。始めた後は、この設定ではなく、AoM ウィンドウの「はじめに」の「どこを見ればよいか」のページのチェックで切り替えます。", en = "Whether a new game starts with rule hints on. A hint is a short note on a rule that differs from vanilla, shown when you build your first rail depot and your first ship depot. Once the game has begun, this setting no longer changes it: use the check on the \"Where to look\" page of \"Getting started\" in the AoM window." },
 	rail_heading = { ja = "速い列車には特急料金", en = "Express fares for fast trains" },
 	rail_1 = { ja = "鉄道の路線は、毎月、停車込みの平均速度で認定されます。", en = "Every month, each railway line is rated by its average speed with stops." },
 	rail_2 = { ja = "特急の基準以上なら「特急」、その0.8倍以上なら「急行」になり、乗客全員の運賃に割増が付きます。", en = "At or above the limited express threshold a line is a limited express, at 0.8 of it or more an express; either way every passenger's fare gets a surcharge." },
 	rail_3 = { ja = "基準は、その時代の自家用車の速さで決まり、時代とともに上がります。", en = "The threshold follows the era's car speed, so it rises over the years." },
-	rail_4 = { ja = "路線の窓の「特急料金」のカードで、今の認定・基準・割増率が見られます。", en = "The line window's \"Express fare\" card shows the line's rating, the thresholds and the surcharge." },
+	rail_4 = { ja = "路線ウィンドウの「特急料金」のセクションで、今の認定・基準・割増率が見られます。", en = "The line window's \"Express fare\" section shows the line's rating, the thresholds and the surcharge." },
 	ship_heading = { ja = "大きい船は割安、ただし港で長く止まる", en = "Big ships are cheap to run but slow in port" },
 	ship_1 = { ja = "貨物船とタンカーの積載量は、その時代の実際の船に合わせて直してあります。港での積み下ろしは、積載量の多い船ほど時間がかかります。同じ大きさなら、何でも積める貨物船の多くは遅く、積むものが決まった船は速く済みます。", en = "Cargo ships and tankers carry what the real ships of their era did. The more a ship carries, the longer it spends loading and unloading in port; for the same size, most ships that take almost anything are slow and ships built for one cargo are quick." },
 	ship_2 = { ja = "速い船ほど運行費が高く、大きい船ほど運ぶ量あたりの運行費が安くなります。", en = "Faster ships cost more to run; bigger ships cost less per unit carried." },
 	ship_3 = { ja = "漁場に着けるのは、小型船だけです。魚には、港での積み下ろしが速い漁船が向いています。", en = "Only small ships can berth at fishing grounds. Fishing boats load and unload quickly, so they suit fish best." },
 	ship_4 = { ja = "1966年から、港にコンテナヤードを建てられます。そこでは、大型船の商品貨物の積み下ろしが速くなります。", en = "From 1966 you can add a container yard to a port, where large ships load and unload goods cargo faster." },
-	ship_5 = { ja = "路線を作るときは、乗り場でコンテナヤードと、相手の港の大型船の乗り場を選んでください。", en = "When you make the line, pick the container yard and a large-ship berth at the other port as its stops." },
+	ship_5 = { ja = "路線を作るときは、停留所として、コンテナヤードと、相手の港の大型船の乗り場を選んでください。", en = "When you make the line, pick the container yard and a large-ship berth at the other port as its stops." },
 }
 
 T.test("rule hints: the texts as drafted, the rail hint four lines, the ship hint five; no banned word in them", function()
@@ -9781,4 +10076,186 @@ T.test("rule hints: the window's texts take base's sizes (its font classes, the 
 	T.truthy(hasClass(root.children[2], "font-scale-body"), "a line")
 	local never, ok = hintButtons({ content = root })
 	T.truthy(hasClass(never.content, "font-scale-body") and hasClass(ok.content, "font-scale-body"), "the buttons")
+end)
+
+------------------------------------------------------------------------
+-- the expected speed table's between-towns column (2026-11-26: the plain
+-- 140 cell cut "Expected between towns" to "Expected betwee" at the large
+-- font, English)
+------------------------------------------------------------------------
+
+-- Text widths in px from the game's fonts' advance widths (hmtx of
+-- base/content/locale.zip, read 2026-11-26; kerning left out, so a little
+-- wide). ASCII 32..126 in font units; Lato 2000 per em, Noto Sans CJK
+-- (jp / sc / tc / kr carry the same Latin advances) 1000 per em. A
+-- character outside ASCII counts as Lato's widest (W) or a full CJK em,
+-- so an unmeasured accent or Cyrillic letter is never under-counted.
+local FONT_ADV = {
+	lato = { em = 2000, other = 2071, adv = { 512, 538, 741, 1160, 1160, 1603, 1424, 408, 534, 534, 850, 1160, 454, 743, 472, 904, 1160, 1160, 1160, 1160, 1160, 1160, 1160, 1160, 1160, 1160, 500, 523, 1160, 1160, 1160, 895, 1673, 1354, 1293, 1336, 1521, 1155, 1131, 1461, 1527, 560, 845, 1325, 1027, 1857, 1527, 1601, 1201, 1601, 1253, 1085, 1181, 1471, 1354, 2071, 1298, 1248, 1204, 612, 904, 612, 1160, 918, 800, 994, 1120, 955, 1120, 1056, 701, 1040, 1116, 480, 480, 1016, 472, 1645, 1116, 1134, 1121, 1120, 728, 866, 717, 1115, 1032, 1571, 996, 1031, 904, 602, 501, 602, 1160 } },
+	noto = { em = 1000, other = 1000, adv = { 260, 269, 408, 646, 572, 831, 732, 225, 300, 300, 551, 572, 268, 322, 268, 372, 572, 572, 572, 572, 572, 572, 572, 572, 572, 572, 268, 268, 572, 572, 572, 434, 899, 639, 650, 632, 730, 556, 519, 728, 741, 339, 273, 619, 524, 907, 760, 781, 605, 781, 622, 549, 556, 731, 600, 930, 586, 566, 572, 329, 372, 329, 572, 444, 281, 561, 615, 480, 615, 564, 344, 615, 618, 258, 258, 534, 258, 935, 618, 605, 615, 615, 413, 479, 361, 618, 508, 786, 529, 510, 470, 380, 551, 380, 572 } },
+}
+-- the game's regular font by language (locale/<lang>.lang.lua fontMap;
+-- the CJK ones' scaling 0.9 left out, so a little wide)
+local FONT_OF = { ja = "noto", ko = "noto", zh_CN = "noto", zh_TW = "noto" }
+-- base's font-scale-body at the large font (gui/main/font_scaling.css.lua)
+local BODY_LARGE_PX = 19
+
+local function textPx(s, lang)
+	local f = FONT_ADV[FONT_OF[lang] or "lato"]
+	local u = 0
+	for ch in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+		local c = ch:byte()
+		u = u + ((#ch == 1 and c >= 32 and c <= 126) and f.adv[c - 31] or f.other)
+	end
+	return u * BODY_LARGE_PX / f.em
+end
+
+-- strings.json's value of a key in every language ({ lang = text })
+local function stringsOf(key)
+	local out, lang = {}, nil
+	for line in assert(io.open(T.root .. "/strings.json")):lines() do
+		local l = line:match('^\t"([%w_]+)": {')
+		if l then lang = l end
+		local v = line:match('^\t\t"' .. key:gsub("%p", "%%%0") .. '": "(.*)",?$')
+		if v and lang then out[lang] = v:gsub('\\"', '"'):gsub("\\\\", "\\") end
+	end
+	return out
+end
+
+-- the column classes of a rendered table: the width class of each cell of
+-- its first row (the header), the one of window.css.lua's that sets a size
+local function columnClasses(tree, css)
+	local cols = {}
+	local hd = nil
+	eachWidget(tree, function(w)
+		if hd == nil and w.w == "BoxLayout" and w.children and w.children[1] and hasClass(w.children[1], "aom-cell-header") then hd = w end
+	end)
+	for _, c in ipairs(hd and hd.children or {}) do
+		local found = "?"
+		for _, cls in ipairs(classesOf(c)) do
+			local r = css["Window!aom-window TextView!" .. cls]
+			if r and r.maxSize then found = cls end
+		end
+		cols[#cols + 1] = found
+	end
+	return cols
+end
+
+local function renderTable(blk)
+	local copy = {}
+	for k, v in pairs(blk) do copy[k] = v end
+	copy.fold, copy.under = nil, nil
+	return ui.tabContent(mockBuiltin(), { tabs = {} }, { key = "t", blocks = { copy } }, {}, {})
+end
+
+T.test("expected table: the between-towns heading fits its column at the large font in all 13 languages", function()
+	local css = windowCss()
+	local all = stringsOf("hummer_age_of_mobility_aom_window__s__col_expected_out")
+	local n, widest, widestLang = 0, 0, nil
+	for lang, s in pairs(all) do
+		n = n + 1
+		local px = textPx(s, lang)
+		if px > widest then widest, widestLang = px, lang end
+	end
+	T.eq(n, 13, "13 languages in strings.json")
+	-- the measure itself: the cut heading was wider than the 140 cell
+	T.truthy(textPx("Expected between towns", "en") > 140)
+	T.truthy(math.abs(textPx("Expected betwee", "en") - 145) < 1, "Lato 19 px, as the game's cut showed")
+	for _, lang in ipairs({ "ja", "en" }) do
+		local t = expectedTab({ year = 1985, lang = lang, tr = function(id, key, fb) return tr(id, key, fb, lang) end })
+		T.eq(table.concat(t.weights, ","), "1,4", lang)
+		local cols = columnClasses(renderTable(t), css)
+		T.eq(table.concat(cols, ","), "aom-w1of5,aom-w4of5", lang)
+		local right = css["Window!aom-window TextView!" .. cols[2]]
+		T.truthy(right.maxSize[1] >= widest, string.format("%s: %d >= %.1f (%s)", lang, right.maxSize[1], widest, tostring(widestLang)))
+		T.eq(right.textAutoWrap, true, "a longer translation wraps, it is not cut")
+		-- the year column keeps about the plain first cell's 200 (the cars'
+		-- table under it starts its columns there)
+		local left = css["Window!aom-window TextView!" .. cols[1]]
+		T.truthy(math.abs(left.maxSize[1] - css["Window!aom-window TextView!aom-cell-first"].maxSize[1]) <= 4)
+		T.truthy(left.maxSize[1] >= textPx("→ 2030s", "en") and left.maxSize[1] >= textPx("     2030年代", "ja"), "the decades fit")
+	end
+end)
+
+T.test("expected table: the other tables keep their column widths", function()
+	local css = windowCss()
+	-- the plain and the word cells (the cars' table, the growth ratings...)
+	T.eq(css["Window!aom-window TextView!aom-cell-first"].maxSize[1], 200)
+	T.eq(css["Window!aom-window TextView!aom-cell"].maxSize[1], 140)
+	-- every table of every tab with every feature on, but the expected one:
+	-- the column classes as before this change (this change)
+	local want = {
+		["economy:Inflation"] = "aom-wcell-first,aom-wcell,aom-wcell",
+		["economy:インフレ"] = "aom-wcell-first,aom-wcell,aom-wcell",
+		["era:What"] = "aom-wcell-third,aom-wcell-twothirds",
+		["era:変わるもの"] = "aom-wcell-third,aom-wcell-twothirds",
+		["growth:Rating"] = "aom-wcell-first,aom-wcell,aom-wcell",
+		["growth:評価"] = "aom-wcell-first,aom-wcell,aom-wcell",
+		["growth:Town"] = "aom-w2of6,aom-w1of6,aom-w2of6,aom-w1of6",
+		["growth:町"] = "aom-w2of6,aom-w1of6,aom-w2of6,aom-w1of6",
+		["pollution:Town"] = "aom-w2of3,aom-w1of3",
+		["pollution:町"] = "aom-w2of3,aom-w1of3",
+		-- the cars' table under the expected one
+		["speed:Decade"] = "aom-cell-first,aom-cell,aom-cell,aom-cell",
+		["speed:年代"] = "aom-cell-first,aom-cell,aom-cell,aom-cell",
+	}
+	-- one car, so the cars' table is there
+	local speed = setmetatable({ carsByDecade = function() return { { decade = 1980, cars = { { name = "Car", kmh = 100, year = 1975 } } } } end }, { __index = psxModel })
+	local seen = {}
+	for _, lang in ipairs({ "ja", "en" }) do
+		local snap = view.snapshot(input({ year = 1985, lang = lang, isOn = function() return true end,
+			tr = function(id, key, fb) return tr(id, key, fb, lang) end, models = { speed = speed },
+			towns = { { id = 1, name = "A", level = 12, demands = 4, ratings = { noise = 0.3, pollution = 0.5 } } } }))
+		for _, tab in ipairs(snap.tabs) do
+			for _, blk in ipairs(tab.blocks or {}) do
+				if blk.kind == "table" and blk.fold ~= "expected" then
+					local key = tab.key .. ":" .. tostring(blk.header and blk.header[1])
+					seen[key] = table.concat(columnClasses(renderTable(blk), css), ",")
+				end
+			end
+		end
+	end
+	local keys = {}
+	for k in pairs(seen) do keys[#keys + 1] = k end
+	table.sort(keys)
+	for _, k in ipairs(keys) do
+		T.truthy(want[k] ~= nil, "a table the test does not know: " .. k .. " = " .. seen[k])
+		T.eq(seen[k], want[k], k)
+	end
+	for k in pairs(want) do T.truthy(seen[k] ~= nil, "missing: " .. k) end
+end)
+
+-- N5 (2026-11-26): vehicle ageing's rows name the years and both maxima as
+-- the settings have them, not a fixed "about 10 years" and "+50%"
+T.test("economy tab: vehicle ageing's years and maxima are filled in from its settings", function()
+	local params = {}
+	for _, p in ipairs(T.feature("vehicle_aging").params) do params[p.key] = p end
+	local function rowsWith(chosen, lang)
+		lang = lang or "ja"
+		local snap = view.snapshot(input({ lang = lang, tr = function(id, key, fb) return tr(id, key, fb, lang) end,
+			isOn = function() return true end,
+			optionLabel = function(id, key)
+				local p = id == "vehicle_aging" and params[key]
+				if not p then return nil end
+				return p.values[chosen[key] or p.default][lang]
+			end }))
+		local rows = ruleRows(tabByKey(snap, "economy"), "vehicle_aging")
+		return rows[1].res, rows[2].res
+	end
+	local cost, emis = rowsWith({})
+	T.eq(cost, "耐用年数を過ぎてから10年かけて、最大×2まで上がります。差額を毎月請求します")
+	T.eq(emis, "10年かけて、最大×1.5まで増えます")
+	-- another choice: the numbers follow
+	cost, emis = rowsWith({ ramp_years = 3, maintenance = 3, emissions = 1 })
+	T.eq(cost, "耐用年数を過ぎてから20年かけて、最大×3まで上がります。差額を毎月請求します")
+	T.eq(emis, "20年かけて、最大×1.25まで増えます")
+	cost, emis = rowsWith({ ramp_years = 1 }, "en")
+	T.eq(cost, "Rises over 5 years after the lifespan to at most x2; the difference is billed monthly")
+	T.eq(emis, "Grow over 5 years to at most x1.5")
+	-- the extra settings are the feature's own (aom_window's option check)
+	for _, r in ipairs(tabs.rowsOf("vehicle_aging").rows) do
+		for _, o in ipairs(r.option and r.option.more or {}) do
+			T.eq(o[1], "vehicle_aging"); T.truthy(params[o[2]], o[2])
+		end
+	end
 end)

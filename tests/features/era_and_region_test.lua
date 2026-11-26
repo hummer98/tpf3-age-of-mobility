@@ -1251,7 +1251,8 @@ T.test("expected lines: only in decades whose value differs from the decade befo
 	T.truthy(first:find("市外の期待速度 2.4km/h", 1, true), first)
 	T.eq(first:find("市内の期待速度", 1, true), nil, first)
 	T.eq(first:find("→", 1, true), nil)
-	T.truthy(first:find("上乗せされます", 1, true), "the start explains the bonus")
+	-- no line explaining the bonus (N19: "Getting started" has it)
+	T.eq(first:find("ボーナス", 1, true), nil, "no start line")
 	-- a later switch adds no "the bonus is lost" line: the bonus moves with
 	-- the ratio, and the loss D-20261116-29 meant is the motorway cap's
 	-- (cap.intercity). No decade, region or language says it.
@@ -1263,9 +1264,6 @@ T.test("expected lines: only in decades whose value differs from the decade befo
 				for _, bad in ipairs({ "外れます", "上乗せが外れ", "lose the speed bonus", "loses the speed bonus" }) do
 					T.eq(sys:find(bad, 1, true), nil, r .. " " .. d .. " " .. lang .. ": " .. bad)
 				end
-				-- the bonus line is the first decade's only
-				local start = lang == "ja" and texts.sentences(texts.expected.start[lang]) or texts.expected.start[lang]
-				T.eq(sys:find(start, 1, true) ~= nil, d == texts.FIRST_DECADE, r .. " " .. d .. " " .. lang .. ": start line")
 			end
 		end
 	end
@@ -1294,18 +1292,11 @@ T.test("expected lines: between towns only, no trace of in town in any region, d
 	end
 end)
 
-T.test("expected lines: the 1900s start line names arrivals from other towns (ja/en)", function()
-	T.eq(texts.expected.start.ja, "市外からの公共交通の到着に、経験値が上乗せされます。公共交通が期待速度より速い町ほど多く。")
-	T.eq(texts.expected.start.en, "Towns reached by public transport from other towns faster than the expected speed get extra experience from those arrivals.")
+T.test("expected lines: the 1900s have no start line explaining the bonus (N19, the values only)", function()
+	T.eq(texts.expected.start, nil)
 	for _, r in ipairs(region.REGIONS) do
-		T.truthy(systemsOf(r, texts.FIRST_DECADE, "ja"):find("市外からの公共交通の到着に、経験値が上乗せされます。", 1, true), r .. " ja")
-		T.truthy(systemsOf(r, texts.FIRST_DECADE, "en"):find("from other towns faster than the expected speed", 1, true), r .. " en")
-	end
-	-- each ja sentence fits the popup's width (about 30 full-width characters)
-	for sentence in texts.expected.start.ja:gmatch("[^。]+。") do
-		local n = 0
-		for _ in sentence:gmatch("[%z\1-\127\194-\244][\128-\191]*") do n = n + 1 end
-		T.truthy(n <= 30, sentence .. ": " .. n)
+		T.eq(systemsOf(r, texts.FIRST_DECADE, "ja"):find("ボーナス", 1, true), nil, r .. " ja")
+		T.eq(systemsOf(r, texts.FIRST_DECADE, "en"):find("experience", 1, true), nil, r .. " en")
 	end
 end)
 
@@ -1334,11 +1325,12 @@ T.test("expected lines: the cap is told once, in a different decade per region",
 	T.eq(systemsOf("europe", 1970, "ja"):find("これ以上上がりません", 1, true), nil)
 end)
 
-T.test("expected lines: the motorway decade says long trips assume the motorway and transit disappoints (ja/en)", function()
+T.test("expected lines: the motorway decade says motorways are commonplace and the value stops (ja/en, N21)", function()
 	for r, d in pairs({ north_america = 1970, europe = 1980, japan = 1990 }) do
 		local ja, en = systemsOf(r, d, "ja"), systemsOf(r, d, "en")
-		T.truthy(ja:find("市外の期待速度 [%d.]+ → 15.0km/h") and ja:find("高速道路が前提", 1, true) and ja:find("公共交通に失望しやすい", 1, true), r .. " " .. ja)
-		T.truthy(en:find("assume the motorway", 1, true) and en:find("disappointed by public transport", 1, true), r .. " " .. en)
+		T.truthy(ja:find("市外の期待速度 [%d.]+ → 15.0km/h： 高速道路が当たり前に。市外の期待速度はこれ以上上がりません。"), r .. " " .. ja)
+		T.eq(ja:find("失望", 1, true), nil, r .. " " .. ja)
+		T.truthy(en:find("Motorways are now commonplace.", 1, true) and not en:find("disappointed", 1, true), r .. " " .. en)
 		T.truthy(ja:find("これ以上上がりません", 1, true) and en:find("rises no further", 1, true), r)
 		-- not the decade before
 		T.eq(systemsOf(r, d - 10, "ja"):find("失望", 1, true), nil, r .. " " .. (d - 10))
@@ -1375,7 +1367,7 @@ T.test("expected lines: the numbers are the table's, and follow a changed table"
 		T.eq(switchDecades("europe", "intercity"), "1900,1930")
 		T.eq(capDecades("europe", "intercity"), "1930")
 		T.truthy(systemsOf("europe", 1930, "ja"):find("市外の期待速度 3.0 → 9.5km/h", 1, true), systemsOf("europe", 1930, "ja"))
-		T.truthy(systemsOf("europe", 1930, "ja"):find("失望", 1, true), "the cap follows the table")
+		T.truthy(systemsOf("europe", 1930, "ja"):find("これ以上上がりません", 1, true), "the cap follows the table")
 		T.eq(systemsOf("europe", 1980, "ja"), "", "the old cap decade is quiet")
 	end)
 	psxModel.TABLE = saved
@@ -1427,13 +1419,13 @@ T.test("expected lines: the AoM window and the notification show the region's li
 	local all = table.concat(e.systems, "\n")
 	T.truthy(all:find("市外の期待速度 12.8 → 15.0km/h", 1, true), all)
 	T.truthy(not all:find("・", 1, true), "the system lines carry no bullet (D-20261118-14)")
-	T.truthy(all:find("公共交通に失望しやすい", 1, true))
+	T.truthy(all:find("高速道路が当たり前に。", 1, true))
 	local eu = view.entry(1990, { region = "europe" }, "ja", function(_, _, fb) return tr(nil, nil, fb, "ja") end, texts, region, 1000, { emissions = false })
 	T.eq(#eu.systems, 0, "Europe has no switch in 1990 (without the vehicle emission lines)")
 	local build = T.mock.useFn("hummer_age_of_mobility::/features/era_and_region/notice.script@build")
 	local n = build({ kind = "era", region = "north_america", decade = 1970, emissions = false }, "en").description
 	T.truthy(n:find("\n\nExpected speed between towns 12.5 → 15.0km/h", 1, true), n)
-	T.truthy(n:find("disappointed by public transport", 1, true))
+	T.truthy(n:find("Motorways are now commonplace.", 1, true))
 	local quiet = build({ kind = "era", region = "north_america", decade = 1980, emissions = false }, "en").description
 	T.eq(quiet, texts.decades.north_america[1980].background.en, "no switch, no lines, not borrowed")
 	-- a borrowed decade: Europe's text, then the borrowed note after a space
@@ -1492,9 +1484,9 @@ T.test("expected lines: wrap-friendly (unit on its number, short sentences, no s
 	end
 	-- the line of the screenshot
 	local eu = texts.expectedLines("europe", 1980).ja
-	T.eq(eu[#eu], "市外の期待速度 12.8 → 15.0km/h： 高速道路が当たり前に。長距離の移動は高速道路が前提に。公共交通に失望しやすい時代。市外の期待速度はこれ以上上がりません。")
+	T.eq(eu[#eu], "市外の期待速度 12.8 → 15.0km/h： 高速道路が当たり前に。市外の期待速度はこれ以上上がりません。")
 	local jp = table.concat(texts.expectedLines("japan", 1990).ja, "\n")
-	T.truthy(jp:find("15.0km/h： 高速道路が当たり前に。長距離", 1, true), jp)
+	T.truthy(jp:find("15.0km/h： 高速道路が当たり前に。市外の期待速度", 1, true), jp)
 	T.eq(texts.sentences("a。b。 c。 "), "a。b。c。")
 end)
 
@@ -1535,17 +1527,22 @@ T.test("region switch wording: the expected speed changes from next month, only 
 	local en = build({ kind = "change", from = "europe", to = "japan", year = 1923, years = 5 }, "en").description
 	T.truthy(en:find("expected speed takes the new cultural region's values from next month", 1, true), en)
 	T.truthy(en:find("pollution rating moves to the new cultural region over 5 years from 1923", 1, true), en)
-	-- the setting's tooltip
+	-- the setting's tooltip: a change mid-game is not supported, so not
+	-- told there (D-20261126-16); the notice above is for whoever does it
 	local tip
 	for _, p in ipairs(f.params) do if p.key == "region" then tip = p.tooltip end end
-	T.truthy(tip.ja:find("期待速度は次の月から新しい文化圏の値", 1, true) and tip.ja:find("公害の評価は数年かけて", 1, true), tip.ja)
-	T.truthy(tip.en:find("from the next month", 1, true) and tip.en:find("pollution rating moves", 1, true), tip.en)
-	T.eq(tip.en:find("phased in", 1, true), nil)
-	-- the AoM window's line during a switch (aom_window/tabs.lua)
+	T.eq(tip.ja, "「自動」にすると、マップの町の名前のリストから決める。")
+	T.eq(tip.en, "Auto follows the map's name list (where town names come from).")
+	for _, p in ipairs(f.params) do
+		if p.key == "notices" then
+			T.eq(p.tooltip.ja:find("設定を変えたときの通知", 1, true), nil)
+			T.eq(p.tooltip.en:find("setting change announced", 1, true), nil)
+		end
+	end
+	-- the AoM window's words for a switch under way are gone (N9: a
+	-- mid-game change is not supported, D-20261126-16)
 	local tabs = require "hummer_age_of_mobility::/features/aom_window/tabs.lua"
-	local m = tabs.UI.region_moving
-	T.eq(texts.fill(m.ja, "欧州", "日本", 1950, 5), "欧州から日本へ：期待速度はすでに日本の値。公害の評価は1950年から5年かけて移ります。")
-	T.truthy(texts.fill(m.en, "Europe", "Japan", 1950, 5):find("expected speed already uses Japan's values; the pollution rating moves over 5 years from 1950", 1, true))
+	T.eq(tabs.UI.region_moving, nil); T.eq(tabs.UI.region_moving_name, nil)
 end)
 
 -- Integration (third integration branch): vehicle_emissions, passenger_speed_xp and
@@ -1646,7 +1643,7 @@ end)
 -- the same through the places the two branches met: the popup's show
 -- (view.popup), the notice's text (notice.build) and the game script's
 -- notice (logic.checkDecade's notify), every feature on
-T.test("run-time era lines: popup, notice and the game script's notice carry all seven kinds, in order", function()
+T.test("run-time era lines: popup, notice and the game script's notice carry all seven kinds, in order", T.unhiding("transit_subsidy", function()
 	-- a decade with both new kinds of line (sensitivity and subsidy)
 	local r, d
 	for _, rr in ipairs(region.REGIONS) do
@@ -1687,7 +1684,9 @@ T.test("run-time era lines: popup, notice and the game script's notice carry all
 	local w = T.mock.world()
 	w.year = 1970
 	w.configDict = { nameList = "::/names/europe/europe.names" }
-	w.modParams = { era_and_region__notices = 4 }
+	-- (transit_subsidy is off and hidden, D-20261126-21: switched on as a
+	-- param would, to see the plumbing)
+	w.modParams = { era_and_region__notices = 4, transit_subsidy = 2 }
 	w.gameTime = w.gameTime + logic.CHECK_EVERY_MS
 	logic.resetCache()
 	T.worker({ "era_and_region", "passenger_speed_xp", "vehicle_emissions", "express_fare", "exposure_pollution_rating",
@@ -1701,7 +1700,7 @@ T.test("run-time era lines: popup, notice and the game script's notice carry all
 	T.eq(params.sensitivity, true); T.eq(params.controls, true)
 	T.eq(type(params.subsidy), "number", "subsidy marked with its factor (the notice reads a number)")
 	T.eq(type(params.inflation), "number", "the save's first introduction carries the inflation level")
-end)
+end))
 
 T.test("run-time era lines: the notification and the popup follow each feature's on/off", function()
 	local r, d = threeLineDecade()
@@ -1800,40 +1799,40 @@ end)
 local SEC4 = (function()
 return {
 	europe = {
-		[1900] = { ja = { "住民の公害の感度 25%： 工場の煙は暮らしの一部です。", "時代とともに感度が上がり、同じ公害でも評価が下がります。現代の水準を100%とした値です。", "公害対策「沈殿・ろ過設備（1900-）」を、産業の窓から入れられます。" }, en = { "Residents' pollution sensitivity 25%: Factory smoke is part of daily life.", "It rises with the times, so the same pollution rates worse later. 100% is the modern level.", "The pollution control \"Settling tanks and filters\" (1900-) can be fitted from the industry window." } },
-		[1920] = { ja = { "住民の公害の感度 25% → 28%： 都市で煤煙を減らす運動が広がります。", "新しい公害対策「サイクロン集塵機（1920-）」を、産業の窓から入れられます。" }, en = { "Residents' pollution sensitivity 25% → 28%: Smoke abatement campaigns spread in the cities.", "A new pollution control, \"Cyclone dust collectors\" (1920-), can be fitted from the industry window." } },
+		[1900] = { ja = { "住民の公害の感度 25%： 工場の煙は暮らしの一部です。", "現代の水準を100%とした値です。", "1900年から、公害対策「沈殿・ろ過設備」を、産業ウィンドウから入れられます。" }, en = { "Residents' pollution sensitivity 25%: Factory smoke is part of daily life.", "100% is the modern level.", "From 1900, the pollution control \"Settling tanks and filters\" can be fitted from the industry window." } },
+		[1920] = { ja = { "住民の公害の感度 25% → 28%： 都市で煤煙を減らす運動が広がります。", "1920年から、新しい公害対策「サイクロン集塵機」を、産業ウィンドウから入れられます。" }, en = { "Residents' pollution sensitivity 25% → 28%: Smoke abatement campaigns spread in the cities.", "From 1920, a new pollution control, \"Cyclone dust collectors\", can be fitted from the industry window." } },
 		[1930] = { ja = { "住民の公害の感度 28% → 30%： 住民が煙を少しずつ気にしはじめます。" }, en = { "Residents' pollution sensitivity 28% → 30%: Residents slowly begin to mind the smoke." } },
-		[1950] = { ja = { "住民の公害の感度 30% → 38%： ロンドンの霧の惨事で、煙が命にかかわると知られます。", "新しい公害対策「電気集塵機（1950-）」を、産業の窓から入れられます。" }, en = { "Residents' pollution sensitivity 30% → 38%: The London smog disaster shows that smoke can kill.", "A new pollution control, \"Electrostatic precipitators\" (1950-), can be fitted from the industry window." } },
+		[1950] = { ja = { "住民の公害の感度 30% → 38%： ロンドンの霧の惨事で、煙が命にかかわると知られます。", "1950年から、新しい公害対策「電気集塵機」を、産業ウィンドウから入れられます。" }, en = { "Residents' pollution sensitivity 30% → 38%: The London smog disaster shows that smoke can kill.", "From 1950, a new pollution control, \"Electrostatic precipitators\", can be fitted from the industry window." } },
 		[1960] = { ja = { "住民の公害の感度 38% → 50%： 大気浄化の法律で、煙を出さない地区が広がります。" }, en = { "Residents' pollution sensitivity 38% → 50%: Clean air laws spread smokeless zones." } },
-		[1970] = { ja = { "新しい公害対策「排煙脱硫装置（1970-）」を、産業の窓から入れられます。" }, en = { "A new pollution control, \"Flue-gas desulphurisation\" (1970-), can be fitted from the industry window." } },
+		[1970] = { ja = { "1970年から、新しい公害対策「排煙脱硫装置」を、産業ウィンドウから入れられます。" }, en = { "From 1970, a new pollution control, \"Flue-gas desulphurisation\", can be fitted from the industry window." } },
 		[1980] = { ja = { "住民の公害の感度 50% → 70%： 酸性雨で森が枯れ、工場の煙への反発が強まります。" }, en = { "Residents' pollution sensitivity 50% → 70%: Acid rain kills forests and anger at factory smoke grows." } },
-		[1990] = { ja = { "新しい公害対策「脱硝・触媒装置（1990-）」を、産業の窓から入れられます。" }, en = { "A new pollution control, \"DeNOx and catalysts\" (1990-), can be fitted from the industry window." } },
+		[1990] = { ja = { "1990年から、新しい公害対策「脱硝・触媒装置」を、産業ウィンドウから入れられます。" }, en = { "From 1990, a new pollution control, \"DeNOx and catalysts\", can be fitted from the industry window." } },
 		[2000] = { ja = { "住民の公害の感度 70% → 85%： 欧州全体で大気の質の基準ができます。" }, en = { "Residents' pollution sensitivity 70% → 85%: Europe-wide air quality standards arrive." } },
-		[2010] = { ja = { "住民の公害の感度 85% → 100%： 都市の大気汚染とディーゼルへの不信が広がります。現代の水準に届きました。これ以上は上がりません。", "新しい公害対策「高度処理（2010-）」を、産業の窓から入れられます。" }, en = { "Residents' pollution sensitivity 85% → 100%: Distrust of diesel and of city air spreads. It has reached the modern level and rises no further.", "A new pollution control, \"Advanced treatment\" (2010-), can be fitted from the industry window." } },
+		[2010] = { ja = { "住民の公害の感度 85% → 100%： 都市の大気汚染とディーゼルへの不信が広がります。これ以上は上がりません。", "2010年から、新しい公害対策「高度処理」を、産業ウィンドウから入れられます。" }, en = { "Residents' pollution sensitivity 85% → 100%: Distrust of diesel and of city air spreads. It rises no further.", "From 2010, a new pollution control, \"Advanced treatment\", can be fitted from the industry window." } },
 	},
 	north_america = {
-		[1900] = { ja = { "住民の公害の感度 25%： 煙はまだ繁栄のしるしです。", "時代とともに感度が上がり、同じ公害でも評価が下がります。現代の水準を100%とした値です。", "公害対策「沈殿・ろ過設備（1900-）」を、産業の窓から入れられます。" }, en = { "Residents' pollution sensitivity 25%: Smoke is still a sign of prosperity.", "It rises with the times, so the same pollution rates worse later. 100% is the modern level.", "The pollution control \"Settling tanks and filters\" (1900-) can be fitted from the industry window." } },
-		[1920] = { ja = { "住民の公害の感度 25% → 28%： 車と工場が増え、都市の空気が話題になります。", "新しい公害対策「サイクロン集塵機（1920-）」を、産業の窓から入れられます。" }, en = { "Residents' pollution sensitivity 25% → 28%: More cars and factories make city air a topic.", "A new pollution control, \"Cyclone dust collectors\" (1920-), can be fitted from the industry window." } },
+		[1900] = { ja = { "住民の公害の感度 25%： 煙はまだ繁栄のしるしです。", "現代の水準を100%とした値です。", "1900年から、公害対策「沈殿・ろ過設備」を、産業ウィンドウから入れられます。" }, en = { "Residents' pollution sensitivity 25%: Smoke is still a sign of prosperity.", "100% is the modern level.", "From 1900, the pollution control \"Settling tanks and filters\" can be fitted from the industry window." } },
+		[1920] = { ja = { "住民の公害の感度 25% → 28%： 車と工場が増え、都市の空気が話題になります。", "1920年から、新しい公害対策「サイクロン集塵機」を、産業ウィンドウから入れられます。" }, en = { "Residents' pollution sensitivity 25% → 28%: More cars and factories make city air a topic.", "From 1920, a new pollution control, \"Cyclone dust collectors\", can be fitted from the industry window." } },
 		[1930] = { ja = { "住民の公害の感度 28% → 30%： 市の煤煙条例が増えます。" }, en = { "Residents' pollution sensitivity 28% → 30%: More cities pass smoke ordinances." } },
 		[1940] = { ja = { "住民の公害の感度 30% → 33%： 煤煙を条例で抑えた都市が現れます。" }, en = { "Residents' pollution sensitivity 30% → 33%: Some cities show that smoke can be curbed by law." } },
-		[1950] = { ja = { "住民の公害の感度 33% → 35%： スモッグの事件で、煙の害が知られます。", "新しい公害対策「電気集塵機（1950-）」を、産業の窓から入れられます。" }, en = { "Residents' pollution sensitivity 33% → 35%: Smog disasters make the harm of smoke known.", "A new pollution control, \"Electrostatic precipitators\" (1950-), can be fitted from the industry window." } },
+		[1950] = { ja = { "住民の公害の感度 33% → 35%： スモッグの事件で、煙の害が知られます。", "1950年から、新しい公害対策「電気集塵機」を、産業ウィンドウから入れられます。" }, en = { "Residents' pollution sensitivity 33% → 35%: Smog disasters make the harm of smoke known.", "From 1950, a new pollution control, \"Electrostatic precipitators\", can be fitted from the industry window." } },
 		[1960] = { ja = { "住民の公害の感度 35% → 38%： 連邦が大気汚染の対策に乗り出します。" }, en = { "Residents' pollution sensitivity 35% → 38%: The federal government takes up air pollution." } },
-		[1970] = { ja = { "住民の公害の感度 38% → 50%： 環境保護庁ができ、大気浄化法が改正されます。", "新しい公害対策「排煙脱硫装置（1970-）」を、産業の窓から入れられます。" }, en = { "Residents' pollution sensitivity 38% → 50%: The EPA is founded and the Clean Air Act is amended.", "A new pollution control, \"Flue-gas desulphurisation\" (1970-), can be fitted from the industry window." } },
+		[1970] = { ja = { "住民の公害の感度 38% → 50%： 環境保護庁ができ、大気浄化法が改正されます。", "1970年から、新しい公害対策「排煙脱硫装置」を、産業ウィンドウから入れられます。" }, en = { "Residents' pollution sensitivity 38% → 50%: The EPA is founded and the Clean Air Act is amended.", "From 1970, a new pollution control, \"Flue-gas desulphurisation\", can be fitted from the industry window." } },
 		[1980] = { ja = { "住民の公害の感度 50% → 70%： 排出の規制が当たり前になります。" }, en = { "Residents' pollution sensitivity 50% → 70%: Emission rules become a matter of course." } },
-		[1990] = { ja = { "新しい公害対策「脱硝・触媒装置（1990-）」を、産業の窓から入れられます。" }, en = { "A new pollution control, \"DeNOx and catalysts\" (1990-), can be fitted from the industry window." } },
-		[2000] = { ja = { "住民の公害の感度 70% → 100%： 厳しい規制が定着します。現代の水準に届きました。これ以上は上がりません。" }, en = { "Residents' pollution sensitivity 70% → 100%: Strict rules are now settled. It has reached the modern level and rises no further." } },
-		[2010] = { ja = { "新しい公害対策「高度処理（2010-）」を、産業の窓から入れられます。" }, en = { "A new pollution control, \"Advanced treatment\" (2010-), can be fitted from the industry window." } },
+		[1990] = { ja = { "1990年から、新しい公害対策「脱硝・触媒装置」を、産業ウィンドウから入れられます。" }, en = { "From 1990, a new pollution control, \"DeNOx and catalysts\", can be fitted from the industry window." } },
+		[2000] = { ja = { "住民の公害の感度 70% → 100%： 厳しい規制が定着します。これ以上は上がりません。" }, en = { "Residents' pollution sensitivity 70% → 100%: Strict rules are now settled. It rises no further." } },
+		[2010] = { ja = { "2010年から、新しい公害対策「高度処理」を、産業ウィンドウから入れられます。" }, en = { "From 2010, a new pollution control, \"Advanced treatment\", can be fitted from the industry window." } },
 	},
 	japan = {
-		[1900] = { ja = { "住民の公害の感度 25%： 工場の煙は繁栄のしるしです。", "時代とともに感度が上がり、同じ公害でも評価が下がります。現代の水準を100%とした値です。", "公害対策「沈殿・ろ過設備（1900-）」を、産業の窓から入れられます。" }, en = { "Residents' pollution sensitivity 25%: Factory smoke is a sign of prosperity.", "It rises with the times, so the same pollution rates worse later. 100% is the modern level.", "The pollution control \"Settling tanks and filters\" (1900-) can be fitted from the industry window." } },
-		[1920] = { ja = { "新しい公害対策「サイクロン集塵機（1920-）」を、産業の窓から入れられます。" }, en = { "A new pollution control, \"Cyclone dust collectors\" (1920-), can be fitted from the industry window." } },
-		[1950] = { ja = { "新しい公害対策「電気集塵機（1950-）」を、産業の窓から入れられます。" }, en = { "A new pollution control, \"Electrostatic precipitators\" (1950-), can be fitted from the industry window." } },
+		[1900] = { ja = { "住民の公害の感度 25%： 工場の煙は繁栄のしるしです。", "現代の水準を100%とした値です。", "1900年から、公害対策「沈殿・ろ過設備」を、産業ウィンドウから入れられます。" }, en = { "Residents' pollution sensitivity 25%: Factory smoke is a sign of prosperity.", "100% is the modern level.", "From 1900, the pollution control \"Settling tanks and filters\" can be fitted from the industry window." } },
+		[1920] = { ja = { "1920年から、新しい公害対策「サイクロン集塵機」を、産業ウィンドウから入れられます。" }, en = { "From 1920, a new pollution control, \"Cyclone dust collectors\", can be fitted from the industry window." } },
+		[1950] = { ja = { "1950年から、新しい公害対策「電気集塵機」を、産業ウィンドウから入れられます。" }, en = { "From 1950, a new pollution control, \"Electrostatic precipitators\", can be fitted from the industry window." } },
 		[1960] = { ja = { "住民の公害の感度 25% → 30%： 工業化の陰で、公害病が問題になりはじめます。" }, en = { "Residents' pollution sensitivity 25% → 30%: Pollution diseases begin to surface behind the industrial boom." } },
-		[1970] = { ja = { "住民の公害の感度 30% → 50%： 公害国会と環境庁の発足で、住民の目が一気に厳しくなります。", "新しい公害対策「排煙脱硫装置（1970-）」を、産業の窓から入れられます。" }, en = { "Residents' pollution sensitivity 30% → 50%: The Pollution Diet and the new Environment Agency make residents far stricter at once.", "A new pollution control, \"Flue-gas desulphurisation\" (1970-), can be fitted from the industry window." } },
+		[1970] = { ja = { "住民の公害の感度 30% → 50%： 公害国会と環境庁の発足で、住民の目が一気に厳しくなります。", "1970年から、新しい公害対策「排煙脱硫装置」を、産業ウィンドウから入れられます。" }, en = { "Residents' pollution sensitivity 30% → 50%: The Pollution Diet and the new Environment Agency make residents far stricter at once.", "From 1970, a new pollution control, \"Flue-gas desulphurisation\", can be fitted from the industry window." } },
 		[1980] = { ja = { "住民の公害の感度 50% → 70%： 排ガス規制と被害の補償の制度が定着します。" }, en = { "Residents' pollution sensitivity 50% → 70%: Exhaust rules and compensation for victims become settled." } },
-		[1990] = { ja = { "新しい公害対策「脱硝・触媒装置（1990-）」を、産業の窓から入れられます。" }, en = { "A new pollution control, \"DeNOx and catalysts\" (1990-), can be fitted from the industry window." } },
-		[2000] = { ja = { "住民の公害の感度 70% → 100%： 環境基本法ができ、環境省が発足します。現代の水準に届きました。これ以上は上がりません。" }, en = { "Residents' pollution sensitivity 70% → 100%: The Basic Environment Law and the new Ministry of the Environment. It has reached the modern level and rises no further." } },
-		[2010] = { ja = { "新しい公害対策「高度処理（2010-）」を、産業の窓から入れられます。" }, en = { "A new pollution control, \"Advanced treatment\" (2010-), can be fitted from the industry window." } },
+		[1990] = { ja = { "1990年から、新しい公害対策「脱硝・触媒装置」を、産業ウィンドウから入れられます。" }, en = { "From 1990, a new pollution control, \"DeNOx and catalysts\", can be fitted from the industry window." } },
+		[2000] = { ja = { "住民の公害の感度 70% → 100%： 環境基本法ができ、環境省が発足します。これ以上は上がりません。" }, en = { "Residents' pollution sensitivity 70% → 100%: The Basic Environment Law and the new Ministry of the Environment. It rises no further." } },
+		[2010] = { ja = { "2010年から、新しい公害対策「高度処理」を、産業ウィンドウから入れられます。" }, en = { "From 2010, a new pollution control, \"Advanced treatment\", can be fitted from the industry window." } },
 	},
 }
 end)()
@@ -1842,8 +1841,8 @@ end)()
 -- the same approved form as the others, every region
 for _, byDecade in pairs(SEC4) do
 	local e = byDecade[2030] or { ja = {}, en = {} }
-	e.ja[#e.ja + 1] = "新しい公害対策「ゼロエミッション設備（2030-）」を、産業の窓から入れられます。"
-	e.en[#e.en + 1] = "A new pollution control, \"Zero-emission plant\" (2030-), can be fitted from the industry window."
+	e.ja[#e.ja + 1] = "2030年から、新しい公害対策「ゼロエミッション設備」を、産業ウィンドウから入れられます。"
+	e.en[#e.en + 1] = "From 2030, a new pollution control, \"Zero-emission plant\", can be fitted from the industry window."
 	byDecade[2030] = e
 end
 
@@ -1890,7 +1889,7 @@ T.test("sensitivity lines: only in the decades whose value changes, the cap once
 	local saved = X.REGION_ERA_FACTOR.japan
 	X.REGION_ERA_FACTOR.japan = { { from = 1990, value = 1 }, { from = 0, value = 0.5 } }
 	local ok, err = pcall(function()
-		T.eq(texts.sensitivityLines("japan", 1990).ja[1], "住民の公害の感度 50% → 100%： 現代の水準に届きました。これ以上は上がりません。",
+		T.eq(texts.sensitivityLines("japan", 1990).ja[1], "住民の公害の感度 50% → 100%： これ以上は上がりません。",
 			"a corrected table corrects the line (no reason written for 1990)")
 		T.eq(#texts.sensitivityLines("japan", 1970).ja, 0)
 	end)
@@ -1908,8 +1907,8 @@ T.test("control lines: the years and names of industry_upgrades' pollution steps
 		for i, st in ipairs(upol.STEPS) do
 			if math.floor(st.year / 10) * 10 == d then
 				seen = seen + 1
-				want.ja[#want.ja + 1] = (i == 1 and "" or "新しい") .. "公害対策「" .. st.name.ja .. "（" .. st.year .. "-）」を、産業の窓から入れられます。"
-				want.en[#want.en + 1] = (i == 1 and 'The pollution control "' .. st.name.en .. '" (' .. st.year .. "-)" or 'A new pollution control, "' .. st.name.en .. '" (' .. st.year .. "-),") .. " can be fitted from the industry window."
+				want.ja[#want.ja + 1] = st.year .. "年から、" .. (i == 1 and "" or "新しい") .. "公害対策「" .. st.name.ja .. "」を、産業ウィンドウから入れられます。"
+				want.en[#want.en + 1] = "From " .. st.year .. ", " .. (i == 1 and 'the pollution control "' .. st.name.en .. '"' or 'a new pollution control, "' .. st.name.en .. '",') .. " can be fitted from the industry window."
 			end
 		end
 		for _, lang in ipairs({ "ja", "en" }) do
@@ -1927,7 +1926,7 @@ T.test("control lines: the years and names of industry_upgrades' pollution steps
 	local saved = upol.STEPS[4].year
 	upol.STEPS[4].year = 1975
 	local ok, err = pcall(function()
-		T.truthy(texts.controlLines(1970).ja[1]:find("（1975-）", 1, true))
+		T.truthy(texts.controlLines(1970).ja[1]:find("^1975年から、"))
 	end)
 	upol.STEPS[4].year = saved
 	if not ok then error(err, 0) end
@@ -1942,7 +1941,7 @@ T.test("sensitivity / control lines: off by default, in order after the emission
 			for _, show in ipairs({ {}, { express = 1 } }) do
 				local all = table.concat(texts.runtimeLines(r, d, show).ja, "\n")
 				T.eq(all:find("住民の公害の感度", 1, true), nil, r .. " " .. d)
-				T.eq(all:find("を、産業の窓から入れられます", 1, true), nil, r .. " " .. d)
+				T.eq(all:find("を、産業ウィンドウから入れられます", 1, true), nil, r .. " " .. d)
 			end
 			local want = {}
 			for _, part in ipairs({ texts.emissionLines(r, d), texts.sensitivityLines(r, d), texts.controlLines(d), texts.expectedLines(r, d) }) do
@@ -2009,15 +2008,15 @@ T.test("sensitivity / control lines: the notice, the popup and the game script f
 	-- D-20261120-26 the boost has no level in the 1970s: its own line is
 	-- looked for in 1980 (Robotisation)
 	local sj = SEC4.japan[1970].ja[1]
-	local cj, bj = "新しい公害対策「排煙脱硫装置（1970-）」", "新しい増産「ロボット化（1980-）」（原料産業では「福利厚生センター」）"
-	local both = cj .. "を、産業の窓から入れられます。"
+	local cj, bj = "新しい公害対策「排煙脱硫装置」", "新しい増産「ロボット化」"
+	local both = "1970年から、" .. cj .. "を、産業ウィンドウから入れられます。"
 	local all = popup({ exposure_pollution_rating = true, industry_upgrades = true, emission_factors = true })
 	T.truthy(all:find(sj, 1, true) and all:find(both, 1, true), all)
 	T.eq(all:find("新しい増産", 1, true), nil, "no boost level in the 1970s")
 	all = popup({ exposure_pollution_rating = false, industry_upgrades = true, emission_factors = false })
 	T.eq(all:find(sj, 1, true), nil); T.eq(all:find(cj, 1, true), nil)
 	all = popup({ exposure_pollution_rating = false, industry_upgrades = true, emission_factors = false }, 1980)
-	T.truthy(all:find("\n" .. bj .. "を、産業の窓から入れられます。", 1, true), "the boost alone without emission_factors")
+	T.truthy(all:find("\n1980年から、" .. bj .. "を、産業ウィンドウから入れられます。", 1, true), "the boost alone without emission_factors")
 	all = popup({ exposure_pollution_rating = true, industry_upgrades = false, emission_factors = true })
 	T.truthy(all:find(sj, 1, true)); T.eq(all:find(cj, 1, true), nil)
 	T.eq(popup({ exposure_pollution_rating = true, industry_upgrades = false, emission_factors = true }, 1980):find(bj, 1, true), nil)
@@ -2059,36 +2058,45 @@ end)
 -- (D-20261119-15)
 ------------------------------------------------------------------------
 
--- a boost level with a group A name of its own (aName, D-20261120-26)
--- names it after the year, outside the quotes; one with a raw industries'
--- name of its own (rawName, decided 2026-11-23, 「A」) that too,
--- after A's
-local function piece(kind, i, st, lang, second)
+-- The line (N18, 2026-11-26): the year first, the names without their
+-- years, and a boost level with a group A name of its own (aName,
+-- D-20261120-26) or a raw industries' name of its own (rawName, decided
+-- 2026-11-23, 「A」) names them in a sentence after the line
+local function piece(kind, i, st, lang)
 	local ja = { pollution = "公害対策", boost = "増産" }
 	local en = { pollution = "pollution control", boost = "boost" }
-	local a = kind == "boost" and type(st.aName) == "table" and st.aName[lang] ~= st.name[lang] and st.aName[lang] or nil
-	local r = kind == "boost" and type(st.rawName) == "table" and st.rawName[lang] ~= st.name[lang] and st.rawName[lang] or nil
+	if lang == "ja" then return (i == 1 and "" or "新しい") .. ja[kind] .. "「" .. st.name.ja .. "」" end
+	if i == 1 then return "the " .. en[kind] .. ' "' .. st.name[lang] .. '"' end
+	return "a new " .. en[kind] .. ', "' .. st.name[lang] .. '",'
+end
+local function names(st, lang)
+	local a = type(st.aName) == "table" and st.aName[lang] ~= st.name[lang] and st.aName[lang] or nil
+	local r = type(st.rawName) == "table" and st.rawName[lang] ~= st.name[lang] and st.rawName[lang] or nil
+	if not a and not r then return "" end
 	if lang == "ja" then
 		local note = {}
 		if a then note[#note + 1] = "炉を使う工場では「" .. a .. "」" end
 		if r then note[#note + 1] = "原料産業では「" .. r .. "」" end
-		return (i == 1 and "" or "新しい") .. ja[kind] .. "「" .. st.name.ja .. "（" .. st.year .. "-）」" .. (#note > 0 and ("（" .. table.concat(note, "、") .. "）") or "")
+		return "増産の設備は、" .. table.concat(note, "、") .. "という名前です。"
 	end
 	local note = {}
 	if a then note[#note + 1] = '"' .. a .. '" at furnace works' end
 	if r then note[#note + 1] = '"' .. r .. '" at raw industries' end
-	local yr = st.year .. "-" .. (#note > 0 and ("; " .. table.concat(note, ", ")) or "") .. ")"
-	local head
-	if i == 1 then
-		head = "the " .. en[kind] .. ' "' .. st.name[lang] .. '" (' .. yr
-	else
-		head = "a new " .. en[kind] .. ', "' .. st.name[lang] .. '" (' .. yr .. ","
-	end
-	if not second then head = head:sub(1, 1):upper() .. head:sub(2) end
-	return head
+	return " The boost is called " .. table.concat(note, " and ") .. "."
 end
-local TAIL = { ja = "を、産業の窓から入れられます。", en = " can be fitted from the industry window." }
+local LEAD = { ja = "{1}年から、", en = "From {1}, " }
+local TAIL = { ja = "を、産業ウィンドウから入れられます。", en = " can be fitted from the industry window." }
 local JOIN = { ja = "と、", en = " and " }
+-- the whole line of a year: pollution control's step p (index pi) and
+-- the boost's level b (index bi), either nil
+local function upgradeLine(lang, p, pi, b, bi)
+	local year = (p or b).year
+	local s
+	if p and b then s = piece("pollution", pi, p, lang) .. JOIN[lang] .. piece("boost", bi, b, lang)
+	elseif p then s = piece("pollution", pi, p, lang)
+	else s = piece("boost", bi, b, lang) end
+	return (LEAD[lang]:gsub("{1}", tostring(year))) .. s .. TAIL[lang] .. (b and names(b, lang) or "")
+end
 
 T.test("upgrade lines: the pollution control and the boost of each year in one line, either alone when the other is off", function()
 	local upol = require "hummer_age_of_mobility::/features/industry_upgrades/pollution.lua"
@@ -2112,15 +2120,9 @@ T.test("upgrade lines: the pollution control and the boost of each year in one l
 			local both, pol, bst = {}, {}, {}
 			for _, l in ipairs(lines) do
 				local p, b = l[1] and upol.STEPS[l[1]], l[2] and ub.STEPS[l[2]]
-				if p and b then
-					both[#both + 1] = piece("pollution", l[1], p, lang) .. JOIN[lang] .. piece("boost", l[2], b, lang, true) .. TAIL[lang]
-				elseif p then
-					both[#both + 1] = piece("pollution", l[1], p, lang) .. TAIL[lang]
-				else
-					both[#both + 1] = piece("boost", l[2], b, lang) .. TAIL[lang]
-				end
-				if p then pol[#pol + 1] = piece("pollution", l[1], p, lang) .. TAIL[lang] end
-				if b then bst[#bst + 1] = piece("boost", l[2], b, lang) .. TAIL[lang] end
+				both[#both + 1] = upgradeLine(lang, p, l[1], b, l[2])
+				if p then pol[#pol + 1] = upgradeLine(lang, p, l[1]) end
+				if b then bst[#bst + 1] = upgradeLine(lang, nil, nil, b, l[2]) end
 			end
 			T.eq(table.concat(texts.upgradeLines(d, true, true)[lang], "\n"), table.concat(both, "\n"), d .. " " .. lang)
 			T.eq(table.concat(texts.upgradeLines(d, true, false)[lang], "\n"), table.concat(pol, "\n"), d .. " " .. lang .. " control only")
@@ -2136,22 +2138,22 @@ T.test("upgrade lines: the pollution control and the boost of each year in one l
 	end
 	T.eq(seen, 14, "every step and level once")
 	-- the wording asked for, word for word
-	T.eq(texts.upgradeLines(1920, true, true).ja[1], "新しい公害対策「サイクロン集塵機（1920-）」と、新しい増産「機械化（1920-）」（原料産業では「食堂」）を、産業の窓から入れられます。")
-	T.eq(texts.upgradeLines(1920, true, true).en[1], 'A new pollution control, "Cyclone dust collectors" (1920-), and a new boost, "Mechanisation" (1920-; "Canteen" at raw industries), can be fitted from the industry window.')
-	T.eq(texts.upgradeLines(1900, true, true).en[1], 'The pollution control "Settling tanks and filters" (1900-) and the boost "Workshop extension" (1900-; "Extra furnaces" at furnace works, "Workers\' huts" at raw industries) can be fitted from the industry window.')
-	T.eq(texts.upgradeLines(1920, false, true).en[1], 'A new boost, "Mechanisation" (1920-; "Canteen" at raw industries), can be fitted from the industry window.')
-	T.eq(texts.upgradeLines(1900, false, true).en[1], 'The boost "Workshop extension" (1900-; "Extra furnaces" at furnace works, "Workers\' huts" at raw industries) can be fitted from the industry window.')
-	T.eq(texts.upgradeLines(1900, true, false).en[1], 'The pollution control "Settling tanks and filters" (1900-) can be fitted from the industry window.')
-	T.eq(texts.upgradeLines(1920, true, false).en[1], 'A new pollution control, "Cyclone dust collectors" (1920-), can be fitted from the industry window.')
-	T.eq(texts.upgradeLines(1900, true, true).ja[1], "公害対策「沈殿・ろ過設備（1900-）」と、増産「作業場の増築（1900-）」（炉を使う工場では「炉の増設」、原料産業では「作業員小屋」）を、産業の窓から入れられます。")
+	T.eq(texts.upgradeLines(1920, true, true).ja[1], "1920年から、新しい公害対策「サイクロン集塵機」と、新しい増産「機械化」を、産業ウィンドウから入れられます。増産の設備は、原料産業では「食堂」という名前です。")
+	T.eq(texts.upgradeLines(1920, true, true).en[1], 'From 1920, a new pollution control, "Cyclone dust collectors", and a new boost, "Mechanisation", can be fitted from the industry window. The boost is called "Canteen" at raw industries.')
+	T.eq(texts.upgradeLines(1900, true, true).en[1], 'From 1900, the pollution control "Settling tanks and filters" and the boost "Workshop extension" can be fitted from the industry window. The boost is called "Extra furnaces" at furnace works and "Workers\' huts" at raw industries.')
+	T.eq(texts.upgradeLines(1920, false, true).en[1], 'From 1920, a new boost, "Mechanisation", can be fitted from the industry window. The boost is called "Canteen" at raw industries.')
+	T.eq(texts.upgradeLines(1900, false, true).en[1], 'From 1900, the boost "Workshop extension" can be fitted from the industry window. The boost is called "Extra furnaces" at furnace works and "Workers\' huts" at raw industries.')
+	T.eq(texts.upgradeLines(1900, true, false).en[1], 'From 1900, the pollution control "Settling tanks and filters" can be fitted from the industry window.')
+	T.eq(texts.upgradeLines(1920, true, false).en[1], 'From 1920, a new pollution control, "Cyclone dust collectors", can be fitted from the industry window.')
+	T.eq(texts.upgradeLines(1900, true, true).ja[1], "1900年から、公害対策「沈殿・ろ過設備」と、増産「作業場の増築」を、産業ウィンドウから入れられます。増産の設備は、炉を使う工場では「炉の増設」、原料産業では「作業員小屋」という名前です。")
 	-- the boost's own lines of the new years, group A's name where it
 	-- differs (aom-text's form 「3.A」, D-20261120-26), the raw industries'
 	-- after it (decided 2026-11-23, 「A」); the third level's
 	-- A name is every group's, its raw name its own
-	T.eq(texts.upgradeLines(1910, true, true).ja[1], "新しい増産「工場棟の増築（1910-）」（炉を使う工場では「炉の大型化」、原料産業では「宿舎」）を、産業の窓から入れられます。")
-	T.eq(texts.upgradeLines(1910, true, true).en[1], 'A new boost, "New factory hall" (1910-; "Larger furnaces" at furnace works, "Bunkhouses" at raw industries), can be fitted from the industry window.')
-	T.eq(texts.upgradeLines(1930, true, true).ja[1], "新しい増産「流れ作業の機械化（1935-）」（炉を使う工場では「連続式設備への転換」、原料産業では「社宅」）を、産業の窓から入れられます。")
-	T.eq(texts.upgradeLines(1920, false, true).ja[1], "新しい増産「機械化（1920-）」（原料産業では「食堂」）を、産業の窓から入れられます。")
+	T.eq(texts.upgradeLines(1910, true, true).ja[1], "1910年から、新しい増産「工場棟の増築」を、産業ウィンドウから入れられます。増産の設備は、炉を使う工場では「炉の大型化」、原料産業では「宿舎」という名前です。")
+	T.eq(texts.upgradeLines(1910, true, true).en[1], 'From 1910, a new boost, "New factory hall", can be fitted from the industry window. The boost is called "Larger furnaces" at furnace works and "Bunkhouses" at raw industries.')
+	T.eq(texts.upgradeLines(1930, true, true).ja[1], "1935年から、新しい増産「流れ作業の機械化」を、産業ウィンドウから入れられます。増産の設備は、炉を使う工場では「連続式設備への転換」、原料産業では「社宅」という名前です。")
+	T.eq(texts.upgradeLines(1920, false, true).ja[1], "1920年から、新しい増産「機械化」を、産業ウィンドウから入れられます。増産の設備は、原料産業では「食堂」という名前です。")
 	-- the A and raw names' run-time keys, as the other names' (the keys
 	-- industry_upgrades.lua's F.runtimeStrings writes)
 	T.eq(texts.stepNameKeyA(2), "hummer_age_of_mobility_industry_upgrades__r__step_boost_a_2")
@@ -2160,26 +2162,26 @@ T.test("upgrade lines: the pollution control and the boost of each year in one l
 	for i, st in ipairs(ub.STEPS) do
 		T.eq(iu.runtimeStrings["step_boost_raw_" .. i].en, st.rawName.en, "raw name key " .. i)
 	end
-	T.eq(texts.upgradeLines(1950, true, true).ja[2], "新しい増産「自動化（1955-）」（原料産業では「診療所」）を、産業の窓から入れられます。")
-	T.eq(texts.upgradeLines(1950, true, true).en[2], 'A new boost, "Automation" (1955-; "Works clinic" at raw industries), can be fitted from the industry window.')
+	T.eq(texts.upgradeLines(1950, true, true).ja[2], "1955年から、新しい増産「自動化」を、産業ウィンドウから入れられます。増産の設備は、原料産業では「診療所」という名前です。")
+	T.eq(texts.upgradeLines(1950, true, true).en[2], 'From 1955, a new boost, "Automation", can be fitted from the industry window. The boost is called "Works clinic" at raw industries.')
 	-- a raw or A name the same as the level's is left out: raw only, A
 	-- only, neither (the names changed for the test and put back)
 	local s1, s3 = { a = ub.STEPS[1].aName, r = ub.STEPS[1].rawName }, { r = ub.STEPS[3].rawName }
 	local okSame, errSame = pcall(function()
 		ub.STEPS[1].rawName = { ja = "作業場の増築", en = "Workshop extension" }
-		T.eq(texts.upgradeLines(1900, false, true).ja[1], "増産「作業場の増築（1900-）」（炉を使う工場では「炉の増設」）を、産業の窓から入れられます。")
-		T.eq(texts.upgradeLines(1900, false, true).en[1], 'The boost "Workshop extension" (1900-; "Extra furnaces" at furnace works) can be fitted from the industry window.')
+		T.eq(texts.upgradeLines(1900, false, true).ja[1], "1900年から、増産「作業場の増築」を、産業ウィンドウから入れられます。増産の設備は、炉を使う工場では「炉の増設」という名前です。")
+		T.eq(texts.upgradeLines(1900, false, true).en[1], 'From 1900, the boost "Workshop extension" can be fitted from the industry window. The boost is called "Extra furnaces" at furnace works.')
 		ub.STEPS[1].aName = { ja = "作業場の増築", en = "Workshop extension" }
 		ub.STEPS[1].rawName = s1.r
-		T.eq(texts.upgradeLines(1900, false, true).en[1], 'The boost "Workshop extension" (1900-; "Workers\' huts" at raw industries) can be fitted from the industry window.')
+		T.eq(texts.upgradeLines(1900, false, true).en[1], 'From 1900, the boost "Workshop extension" can be fitted from the industry window. The boost is called "Workers\' huts" at raw industries.')
 		ub.STEPS[1].aName = nil
-		T.eq(texts.upgradeLines(1900, false, true).ja[1], "増産「作業場の増築（1900-）」（原料産業では「作業員小屋」）を、産業の窓から入れられます。")
-		T.eq(texts.upgradeLines(1900, true, true).en[1], 'The pollution control "Settling tanks and filters" (1900-) and the boost "Workshop extension" (1900-; "Workers\' huts" at raw industries) can be fitted from the industry window.')
+		T.eq(texts.upgradeLines(1900, false, true).ja[1], "1900年から、増産「作業場の増築」を、産業ウィンドウから入れられます。増産の設備は、原料産業では「作業員小屋」という名前です。")
+		T.eq(texts.upgradeLines(1900, true, true).en[1], 'From 1900, the pollution control "Settling tanks and filters" and the boost "Workshop extension" can be fitted from the industry window. The boost is called "Workers\' huts" at raw industries.')
 		ub.STEPS[1].rawName = { ja = "作業場の増築", en = "Workshop extension" }
-		T.eq(texts.upgradeLines(1900, false, true).ja[1], "増産「作業場の増築（1900-）」を、産業の窓から入れられます。")
-		T.eq(texts.upgradeLines(1900, false, true).en[1], 'The boost "Workshop extension" (1900-) can be fitted from the industry window.')
+		T.eq(texts.upgradeLines(1900, false, true).ja[1], "1900年から、増産「作業場の増築」を、産業ウィンドウから入れられます。")
+		T.eq(texts.upgradeLines(1900, false, true).en[1], 'From 1900, the boost "Workshop extension" can be fitted from the industry window.')
 		ub.STEPS[3].rawName = nil
-		T.eq(texts.upgradeLines(1920, true, true).en[1], 'A new pollution control, "Cyclone dust collectors" (1920-), and a new boost, "Mechanisation" (1920-), can be fitted from the industry window.')
+		T.eq(texts.upgradeLines(1920, true, true).en[1], 'From 1920, a new pollution control, "Cyclone dust collectors", and a new boost, "Mechanisation", can be fitted from the industry window.')
 	end)
 	ub.STEPS[1].aName, ub.STEPS[1].rawName, ub.STEPS[3].rawName = s1.a, s1.r, s3.r
 	if not okSame then error(errSame, 0) end
@@ -2198,15 +2200,15 @@ T.test("upgrade lines: the pollution control and the boost of each year in one l
 	local ok, err = pcall(function()
 		local l = texts.upgradeLines(1920, true, true)
 		T.eq(#l.ja, 2)
-		T.eq(l.ja[1], "新しい公害対策「サイクロン集塵機（1920-）」を、産業の窓から入れられます。")
-		T.eq(l.ja[2], "新しい増産「機械化（1925-）」（原料産業では「食堂」）を、産業の窓から入れられます。")
-		T.eq(l.en[2], "A new boost, \"Mechanisation\" (1925-; \"Canteen\" at raw industries), can be fitted from the industry window.")
+		T.eq(l.ja[1], "1920年から、新しい公害対策「サイクロン集塵機」を、産業ウィンドウから入れられます。")
+		T.eq(l.ja[2], "1925年から、新しい増産「機械化」を、産業ウィンドウから入れられます。増産の設備は、原料産業では「食堂」という名前です。")
+		T.eq(l.en[2], "From 1925, a new boost, \"Mechanisation\", can be fitted from the industry window. The boost is called \"Canteen\" at raw industries.")
 		ub.STEPS[3].year = 1930
 		l = texts.upgradeLines(1920, true, true)
-		T.eq(#l.ja, 1); T.eq(l.ja[1], "新しい公害対策「サイクロン集塵機（1920-）」を、産業の窓から入れられます。")
+		T.eq(#l.ja, 1); T.eq(l.ja[1], "1920年から、新しい公害対策「サイクロン集塵機」を、産業ウィンドウから入れられます。")
 		l = texts.upgradeLines(1930, true, true)
 		T.eq(#l.ja, 2, "1930 and 1935: a line each")
-		T.eq(l.ja[1], "新しい増産「機械化（1930-）」（原料産業では「食堂」）を、産業の窓から入れられます。")
+		T.eq(l.ja[1], "1930年から、新しい増産「機械化」を、産業ウィンドウから入れられます。増産の設備は、原料産業では「食堂」という名前です。")
 	end)
 	ub.STEPS[3].year = saved
 	if not ok then error(err, 0) end
@@ -2279,7 +2281,7 @@ end)
 T.test("boost / clean building lines: the notice, the popup and the game script follow the features' on/off", function()
 	local build = T.mock.useFn(NOTICE .. "@build")
 	-- (D-20261120-26: the boost's level of the 1970s moved to 1980)
-	local bEn = 'A new boost, "Robotisation" (1980-; "Staff welfare centre" at raw industries), can be fitted from the industry window.'
+	local bEn = 'From 1980, a new boost, "Robotisation", can be fitted from the industry window. The boost is called "Staff welfare centre" at raw industries.'
 	local function desc(p, lang)
 		local base = { kind = "era", region = "europe", decade = 1970, speeds = false, emissions = false }
 		for k, v in pairs(p) do base[k] = v end
@@ -2391,15 +2393,28 @@ T.test("inflation line: the first introduction's decade, the line per level, las
 	T.eq(texts.inflationDecade(nil), nil)
 	T.eq(texts.inflationDecade("x"), nil)
 	T.eq(texts.inflationDecade(0 / 0), nil)
+	-- the rates only, no explanation and no brackets (D-20261126), the
+	-- numbers from price_index; "none" says nothing rises; unreadable (0)
+	-- is taken as normal
 	for level = 0, 5 do
 		local l = texts.inflationLines(level)
 		T.eq(#l.ja, 1); T.eq(#l.en, 1)
-		T.truthy(l.ja[1]:find(P.levelText(level, "ja"), 1, true), "ja " .. level)
-		T.truthy(l.en[1]:find(P.levelText(level, "en"), 1, true), "en " .. level)
-		T.truthy(l.ja[1]:find("AoM ではバニラのゲームプレイ設定「インフレ」（「経済」の欄", 1, true))
-		T.truthy(l.ja[1]:find("物価と賃金の上がる速さとして使います", 1, true))
+		local r = P.rates(level)
+		local name = P.LEVELS[r.level or P.NORMAL_LEVEL]
+		if r.price == 0 then
+			T.eq(l.ja[1], "インフレ： " .. name.ja .. "。物価と賃金は上がりません。", "ja " .. level)
+			T.eq(l.en[1], "Inflation: " .. name.en .. ". Prices and wages do not rise.", "en " .. level)
+		else
+			T.eq(l.ja[1], "インフレ： " .. name.ja .. "。物価は年 " .. P.percent(r.price) .. "、賃金は年 " .. P.percent(r.wage) .. " 上がります。", "ja " .. level)
+			T.eq(l.en[1], "Inflation: " .. name.en .. ". Prices rise " .. P.percent(r.price) .. " a year, wages " .. P.percent(r.wage) .. ".", "en " .. level)
+		end
+		T.eq(l.ja[1]:find(P.EXPLAIN.ja, 1, true), nil, "no explanation")
+		for _, b in ipairs({ "（", "(", "「" }) do T.eq((l.ja[1] .. l.en[1]):find(b, 1, true), nil, "no brackets: " .. b) end
 		T.eq(l.ja[1]:find("[。、]%s"), nil, "wrap-friendly")
 	end
+	T.eq(texts.inflationLines(3).ja[1], "インフレ： 普通。物価は年 1.5%、賃金は年 2.5% 上がります。")
+	T.eq(texts.inflationLines(1).en[1], "Inflation: None. Prices and wages do not rise.")
+	T.eq(texts.inflationLines(nil).ja[1], texts.inflationLines(3).ja[1], "unreadable: normal")
 	local base = texts.runtimeLines("europe", 1900, {})
 	local with = texts.runtimeLines("europe", 1900, { inflation = 3 })
 	T.eq(#with.ja, #base.ja + 1)
@@ -2409,7 +2424,7 @@ T.test("inflation line: the first introduction's decade, the line per level, las
 	T.eq(#texts.runtimeLines("europe", 1900, { inflation = "3" }).ja, #base.ja)
 	-- the written entry stays as it is
 	local t = texts.decadeText("europe", 1900, { inflation = 5 })
-	T.truthy(table.concat(t.impacts.systems.ja, "\n"):find("「とても高い」", 1, true))
+	T.truthy(table.concat(t.impacts.systems.ja, "\n"):find("インフレ： とても高い。", 1, true))
 	T.eq(table.concat(texts.decades.europe[1900].impacts.systems.ja, "\n"):find("インフレ", 1, true), nil)
 end)
 
@@ -2455,9 +2470,9 @@ T.test("inflation line: the game script sends the level with the first introduct
 	-- the notice shows it; an older notice without the field does not
 	local build = T.mock.useFn(NOTICE .. "@build")
 	local desc = build({ kind = "era", region = "europe", decade = 1900, inflation = 5 }, "ja").description
-	T.truthy(desc:find("「とても高い」（物価 年2.1%、賃金 年3.5%）", 1, true), desc)
+	T.truthy(desc:find("インフレ： とても高い。物価は年 2.1%、賃金は年 3.5% 上がります。", 1, true), desc)
 	T.eq(build({ kind = "era", region = "europe", decade = 1900 }, "ja").description:find("インフレ", 1, true), nil)
-	T.truthy(build({ kind = "era", region = "europe", decade = 1900, inflation = 0 }, "en").description:find("taken as \"Normal\"", 1, true))
+	T.truthy(build({ kind = "era", region = "europe", decade = 1900, inflation = 0 }, "en").description:find("Inflation: Normal. Prices rise 1.5% a year", 1, true))
 end)
 
 T.test("era texts: every decade's picture is a 720x405 24-bit TGA, stored bottom-up, beside the feature", function()

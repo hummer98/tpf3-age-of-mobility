@@ -215,16 +215,14 @@ T.test("run-time lines: a translation shows; Chinese takes the ja marks and sent
 	local why = texts.expected.reasons.europe[1900].intercity
 	local wk = text.runtimeKey("era_and_region", "exp_why_europe_1900_intercity")
 	local lk = text.runtimeKey("era_and_region", "exp_label_intercity")
-	local sk = text.runtimeKey("era_and_region", "exp_start")
 	withLocales({
 		de = { [wk] = entry("Zu Fuss.", why.en), [lk] = entry("Erwartet zwischen Städten", texts.expected.label.intercity.en) },
-		zh_CN = { [wk] = entry("步行。 马车。", why.en), [sk] = entry("说明。 第二句。", texts.expected.start.en) },
+		zh_CN = { [wk] = entry("步行。 马车。", why.en) },
 	}, function()
 		local de = texts.expectedLines("europe", 1900, "de")
 		T.truthy(de.de[1]:find("^Erwartet zwischen Städten .-km/h: Zu Fuss%.$"), de.de[1])
 		local zh = texts.expectedLines("europe", 1900, "zh_CN")
 		T.truthy(zh.zh_CN[1]:find("km/h： 步行。马车。", 1, true), zh.zh_CN[1])
-		T.eq(zh.zh_CN[#zh.zh_CN], "说明。第二句。", "no space after 。")
 		T.eq(#zh.zh_CN, #zh.ja)
 		-- a stale reason: the English again (a short text)
 		l10n.reset()

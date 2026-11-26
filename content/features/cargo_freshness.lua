@@ -82,8 +82,8 @@ local F = {}
 F.id = "cargo_freshness"
 F.name = { ja = "生鮮貨物の鮮度のご褒美", en = "Fresh cargo bonus" }
 F.description = {
-	ja = "期限が1286秒以下の生鮮貨物（バニラでは肉・飲料・魚・野菜・穀物。ほかの MOD の貨物も同じ基準。穀物はバニラでは町の需要にならないので、ご褒美は付きません）が町の建物に届いたとき、車両に積まれてからの期限の残りが多いほどその1個の割増運賃と町の経験値を増やします（残り50%以上で最大×1.3、残り0%で×1.0、その間は直線。期限切れは×1.0で、ペナルティはありません）。ご褒美は町・品目ごとに、その月の需要の量までの個数だけです。距離と速さは使わず、バニラの供給の評価は変えません。産業への配送には付きません。期限は作られた時刻ではなく車両に積まれた時刻から数えるので、駅で積み込みを待った時間は数えません。",
-	en = "When perishable cargo (deadline 1286 s or less: meat, beverages, fish, vegetables and grain in vanilla; other mods' cargo by the same rule; vanilla towns never demand grain, so grain earns nothing) reaches a town building, the more of its deadline is left since it was loaded onto a vehicle, the more that item earns: a freight surcharge and extra town experience (up to x1.3 with half the time or more left, x1.0 at none left, in a straight line between; late items x1.0, no penalty). Only up to the month's demand per town and cargo type. Distance and speed play no part, and vanilla's supply rating is unchanged. Deliveries to industries get nothing. The deadline is counted from loading, not from when the item was made, so time spent waiting at the station does not count.",
+	ja = "期限が1286秒以下の生鮮貨物（バニラでは肉・飲料・魚・野菜・穀物。ほかの MOD の貨物も同じ基準。穀物はバニラでは町の需要にならないので、ご褒美は付きません）が町の建物に届いたとき、車両に積まれてからの期限の残りが多いほどその1個の割増運賃と町の経験値を増やします（残り50%以上で最大×1.3、残り0%で×1.0、その間は直線。期限切れは×1.0（割増なし）で、バニラと同じく町の「配達」の評価は下がります）。ご褒美は町・品目ごとに、その月の需要の量までの個数だけです。距離と速さは使わず、バニラの供給の評価は変えません。産業への配送には付きません。期限は作られた時刻ではなく車両に積まれた時刻から数えるので、駅で積み込みを待った時間は数えません。",
+	en = "When perishable cargo (deadline 1286 s or less: meat, beverages, fish, vegetables and grain in vanilla; other mods' cargo by the same rule; vanilla towns never demand grain, so grain earns nothing) reaches a town building, the more of its deadline is left since it was loaded onto a vehicle, the more that item earns: a freight surcharge and extra town experience (up to x1.3 with half the time or more left, x1.0 at none left, in a straight line between; late items x1.0 (no surcharge) and, as in vanilla, they lower the town's delivery rating). Only up to the month's demand per town and cargo type. Distance and speed play no part, and vanilla's supply rating is unchanged. Deliveries to industries get nothing. The deadline is counted from loading, not from when the item was made, so time spent waiting at the station does not count.",
 }
 F.defaultEnabled = true
 
@@ -142,7 +142,7 @@ F.params = {
 		key = "cap",
 		name = { ja = "ご褒美の上限", en = "Bonus up to" },
 		tooltip = {
-			ja = "町・品目ごとに、月にご褒美が付く個数の上限。需要の量（町のウィンドウの「供給/需要」の右の数）が月の個数かはゲーム内で確かめ中なので、2倍と上限なしも選べます。",
+			ja = "町・品目ごとに、月にご褒美が付く個数の上限。需要の量（町ウィンドウの「供給/需要」の右の数）が月の個数かはゲーム内で確かめ中なので、2倍と上限なしも選べます。",
 			en = "How many items of a cargo type per town and month can earn the bonus. Whether the demand (the right-hand number of \"supply / demand\" in the town window) is a monthly amount is still being checked in game, so x2 and no cap can be chosen too.",
 		},
 		values = {

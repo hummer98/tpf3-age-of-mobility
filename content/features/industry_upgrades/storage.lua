@@ -1,16 +1,21 @@
--- The storage upgrade (在庫の増強, D-20261115-44): the industry's own
--- stocks x (1 + 0.5 x step), built in by a rebuild on
+-- The storage upgrade (在庫の増強, D-20261115-44): every stock of the
+-- industry x (1 + 0.5 x step), built in by a rebuild on
 -- the same base as the other upgrades. No cargo, no rule and no trade
 -- volume (D-20261118-15: renting more room is a convenience, not growth,
 -- so it is not held back by the shipping bank of D-20261116-69): a fitting
 -- cost of two years of the level's upkeep, since with neither cargo nor a
 -- gate a free fitting would make it a mere monthly toggle, and the upkeep.
--- Still one level at a time (ONE_STEP). The stocks the other
--- upgrades add have their own fixed size (recipe.stockSize) and are not
--- scaled: storage is applied first (kinds.APPLY). Neither is the stock of a
--- raw industry's vanilla booster cargo (tools at a coal mine: D-20261116-70,
--- the booster stays the owner's, D-20261116-50); a processing industry's
--- input stocks of its production are enlarged with its outputs.
+-- Still one level at a time (ONE_STEP). Every stock of the industry
+-- grows by the level (D-20261126-27, replacing D-20261116-70: 「在庫ブー
+-- スターは全在庫に効くほうが簡単」): its outputs, a processing industry's
+-- inputs, a raw industry's vanilla booster cargo (tools at a coal mine; the
+-- booster itself stays the owner's, no gate nor cost on it, D-20261116-50)
+-- and the stocks the other upgrades add (their cargo, the raw industries'
+-- food). Those are sized by the others when they are added
+-- (recipe.stockSize x M.multiplier of the params' level, recipe.apply), so
+-- applyTo passes over the inputs only our rules take: the result is the
+-- same whichever kind is applied first (kinds.APPLY has storage first).
+-- The upkeep and cost stay by the production capacity alone.
 --
 -- Provisional values (tuned in a test game), reasons: three steps of +50%
 -- each as decided; from 1850 (no technology of an era needed). The upkeep
@@ -66,7 +71,7 @@ function M.unlocked(year)
 	return n
 end
 
--- the stocks x this
+-- the stocks x this (any step out of range: 1)
 function M.multiplier(step)
 	local s = M.STEPS[tonumber(step) or 0]
 	if not s then return 1 end
@@ -103,7 +108,8 @@ end
 
 -- The input positions (1-based among the input stocks, as a rule's input
 -- set counts them) that only a booster rule takes: a vanilla booster's
--- cargo, not the production's
+-- cargo, not the production's (no longer left out by applyTo since
+-- D-20261126-27; kept for the readers that tell them apart)
 function M.boosterOnlyInputs(rules)
 	local byProduction, byBooster = {}, {}
 	for _, r in ipairs(type(rules) == "table" and rules or {}) do
@@ -123,17 +129,42 @@ function M.boosterOnlyInputs(rules)
 	return out
 end
 
+-- The input positions that only rules isOurs(rule) tells ours take (the
+-- stocks the other upgrades added, sized by them already, recipe.apply);
+-- none without isOurs
+function M.oursOnlyInputs(rules, isOurs)
+	if type(isOurs) ~= "function" then return {} end
+	local byOthers, byOurs = {}, {}
+	for _, r in ipairs(type(rules) == "table" and rules or {}) do
+		if type(r) == "table" then
+			local into = isOurs(r) and byOurs or byOthers
+			for _, set in ipairs(type(r.input) == "table" and r.input or {}) do
+				for j, n in ipairs(type(set) == "table" and set or {}) do
+					if (tonumber(n) or 0) > 0 then into[j] = true end
+				end
+			end
+		end
+	end
+	local out = {}
+	for j in pairs(byOurs) do
+		if not byOthers[j] then out[j] = true end
+	end
+	return out
+end
+
 -- The step built into a construction result (in place): every stock with a
--- capacity, but a vanilla booster's input (boosterOnlyInputs), replaced by
--- a copy (the original hands out its configuration's tables) with the
--- capacity x multiplier. Returns result and the number of stocks enlarged,
--- or result, nil and why ("no industry", "no stocks").
-function M.applyTo(result, step)
+-- capacity, a vanilla booster's input too (D-20261126-27), but the inputs
+-- only our rules take (isOurs: recipe.apply's; those stocks are sized with
+-- the level already), replaced by a copy (the original hands out its
+-- configuration's tables) with the capacity x multiplier. Returns result
+-- and the number of stocks enlarged, or result, nil and why ("no
+-- industry", "no stocks").
+function M.applyTo(result, step, isOurs)
 	local sub = industrySub(result)
 	if not sub then return result, nil, "no industry" end
 	local m = M.multiplier(step)
 	local n = 0
-	local skip = M.boosterOnlyInputs(sub.rules)
+	local skip = M.oursOnlyInputs(sub.rules, isOurs)
 	local pos = 0
 	for i, st in ipairs(type(sub.stocks) == "table" and sub.stocks or {}) do
 		local cap = type(st) == "table" and tonumber(st.capacity) or nil

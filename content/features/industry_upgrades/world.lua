@@ -101,6 +101,15 @@ function M.cargoId(c)
 	return nil
 end
 
+-- whether a cargo is one of this map's economy (wrap.cargoVisible: a
+-- hidden one has a type but ends the game in a stock); where visibility
+-- cannot be read, whether it has a type at all
+function M.cargoVisible(c)
+	local v = wrap.cargoVisible(c)
+	if v ~= nil then return v end
+	return M.cargoId(c) ~= nil
+end
+
 -- { wrapped, original, stocks, rules, levels, commercialCapacity,
 -- industrialCapacity } of a construction file, nil when
 -- the resource cannot be read
@@ -157,7 +166,8 @@ end
 
 -- The running industry: { ours (rule index), running, other, producing,
 -- workers, full (output stocks full), stocks = { { cargo id, lot, count,
--- capacity } } of ours, boost, boostRunning, boostStocks (the same for the
+-- capacity, perYear (lot x its rule's cycles a year, recipe.live's
+-- rates) } } of ours, boost, boostRunning, boostStocks (the same for the
 -- output boost's rule), all = { { cargo, capacity, input } } every stock
 -- (storage.fitted) }, nil when its stock list cannot be read. now: game
 -- time (ms).
@@ -228,11 +238,12 @@ function M.live(industry, now)
 		info.all[#info.all + 1] = { cargo = cargo, id = M.cargoId(cargo), capacity = c, input = isIn }
 		if isIn then
 			pos = pos + 1
-			for _, which in ipairs({ { info.ours and info.inputs, info.stocks }, { info.boost and info.boostInputs, info.boostStocks } }) do
+			for _, which in ipairs({ { info.ours and info.inputs, info.stocks, info.rates }, { info.boost and info.boostInputs, info.boostStocks, info.boostRates } }) do
 				local lot = which[1] and which[1][pos]
 				if lot then
 					local okC, n = pcall(api.engine.system.simEntityAtStockSystem.getStockCount, industry, i - 1)
-					which[2][#which[2] + 1] = { cargo = cargo, lot = lot, count = okC and tonumber(n) or nil, capacity = c }
+					local rate = type(which[3]) == "table" and tonumber(which[3][pos]) or recipe.RATE
+					which[2][#which[2] + 1] = { cargo = cargo, lot = lot, count = okC and tonumber(n) or nil, capacity = c, perYear = lot * rate }
 				end
 			end
 		end

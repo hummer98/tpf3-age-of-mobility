@@ -178,6 +178,7 @@ local function world2()
 		for _, k in ipairs(choice.KEYS) do params[k] = (opts.choices or {})[k] end
 		-- how a raw industry's boost is built (raw_boost.lua, U6)
 		params[rawBoost.MODE_KEY] = (opts.choices or {})[rawBoost.MODE_KEY]
+		params[rawBoost.FOODS_KEY] = (opts.choices or {})[rawBoost.FOODS_KEY]
 		if opts.choice ~= nil then params[choice.SLOT_KEYS[1]] = opts.choice end
 		-- the stock test's params (stock_test.lua), as a rebuild left them
 		for k, v in pairs(opts.extra or {}) do params[k] = v end
@@ -206,7 +207,14 @@ local function world2()
 				output = x.output, consumptionFactor = x.consumptionFactor }
 		end
 		local stocks = {}
-		for i, s in ipairs(sub.stocks) do stocks[i] = { type = s.type == "INPUT_STOCK" and 0 or 1, cargoType = idOf(s.cargoType), capacity = s.capacity } end
+		for i, s in ipairs(sub.stocks) do
+			-- as the engine (create_proposal_data.cpp:1047): a stock of a cargo
+			-- the map hides ends the game, so a test that hides one (by
+			-- isVisible) fails on any proposal that would stock it
+			local vis = api.res.cargoTypeRep.isVisible
+			if vis and vis(idOf(s.cargoType)) == false then error("Assertion 'stk.m_cargoTypeRep->IsVisible(stock.cargoType)' failed: " .. tostring(s.cargoType)) end
+			stocks[i] = { type = s.type == "INPUT_STOCK" and 0 or 1, cargoType = idOf(s.cargoType), capacity = s.capacity }
+		end
 		w.rulesOf[ind] = rules
 		w.histories[ind] = w.histories[ind] or {}
 		local datas = {}
@@ -226,6 +234,7 @@ local function world2()
 		local out = {}
 		for _, k in ipairs(choice.KEYS) do out[k] = p[k] end
 		out[rawBoost.MODE_KEY] = p[rawBoost.MODE_KEY]
+		out[rawBoost.FOODS_KEY] = p[rawBoost.FOODS_KEY]
 		return out
 	end
 	local function again(ind)

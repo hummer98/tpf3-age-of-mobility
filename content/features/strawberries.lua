@@ -74,9 +74,9 @@ F.params = {
 	},
 	{
 		key = "dev_card",
-		name = { ja = "開発用：町の窓のカード", en = "Developer: town window card" },
+		name = { ja = "開発用：町ウィンドウのセクション", en = "Developer: town window section" },
 		tooltip = {
-			ja = "町の窓に、いちごの需要を足す・農園を置くボタンを出します（試験用。ふつうはオフ）。「開発用の試験の機能」もオンのときだけ出ます。",
+			ja = "町ウィンドウに、いちごの需要を足す・農園を置くボタンを出します（試験用。ふつうはオフ）。「開発用の試験の機能」もオンのときだけ出ます。",
 			en = "Shows buttons in the town window that add the strawberry demand or place the farm (for testing; normally off). Shown only while \"Development test tools\" is on as well.",
 		},
 		uiType = "Button",

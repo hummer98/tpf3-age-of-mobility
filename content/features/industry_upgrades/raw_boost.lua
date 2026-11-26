@@ -27,9 +27,15 @@
 --             base/mod.script.tl:567; engine Rule input {{integer}}) [source];
 --             that the engine runs a booster on any one set is not seen
 --             [guess], and vanilla's window reads the first set only
---             (industry_util.tl:69). M.FOOD_OR "sets" (one rule, one set a
---             food) or "rules" (one rule a food, the way the food factory
---             writes its two recipes: then two foods at once boost twice).
+--             (industry_util.tl:69). M.FOOD_OR "rules" (one rule a food, the
+--             way the food factory writes its two recipes) or "sets" (one
+--             rule, one set a food; the e2e's form before D-20261126-26).
+--             "rules" lets every food eat one unit a cycle at a rate of its
+--             own (M.foodPerYear); two foods in stock then both run down,
+--             and the boost is still one (the workers script asks only
+--             whether any of them runs, M.productivity), the food's own
+--             +1.1% twice [source: industry_util.tl getIndustryBoost
+--             multiplies the boosters; the engine's the same, guess].
 --   factor    vanilla's worker bonus multiplies production by the
 --             construction's persistentMetadata.workersBoostFactor, else
 --             1.5 + a random number by the seed (industry_productivity_util
@@ -110,7 +116,7 @@ end
 
 -- the switches of what the game has not shown yet (see the head)
 M.SET_CAPACITY = true
-M.FOOD_OR = "sets"
+M.FOOD_OR = "rules"
 M.WORKERS_BOOST_FACTOR = nil
 M.HISTORY = "capacity"
 -- no trade volume for a raw industry's boost (the plan's proposal
@@ -126,19 +132,47 @@ M.VANILLA_CAPACITY = 20
 M.WORKERS_FRACTION = 0.5
 
 -- the foods, any one of which feeds the boost (D-20261120-26 item 8: fish,
--- meat, cabbage (vegetables), tinned food); every base climate has them
--- (base/content/economy/*.eco.lua) [source]
+-- meat, cabbage (vegetables), tinned food). Not every climate has all of
+-- them: a cargo's categoryList names its economies, and the base's postRun
+-- hides the others (base/mod.script.tl: cargoTypeRep.setVisible) [source]:
+-- fish is not of the dry economy, vegetables not of the subarctic. A stock
+-- of a hidden cargo in a rebuild ends the game (create_proposal_data.cpp:
+-- 1047, "stk.m_cargoTypeRep->IsVisible(stock.cargoType)", a subarctic crop
+-- farm's Workers' huts on 2026-11-26) [measured], so the game script sends
+-- the foods this map shows (M.FOODS_KEY) and the construction script takes
+-- only those.
 M.FOODS = { cargo("fish"), cargo("meat"), cargo("vegetables"), cargo("tinned_food") }
--- the food's amount: the level's share (boost.STEPS) of the production a
--- year for a food of this weight (tier 1, meat), a lower tier twice as
--- much (fish and vegetables), a higher half (tinned food), as the works'
--- cargo (groups.WEIGHTS, D-20261120-26 item 5)
+-- The construction param holding the foods the map shows (short names,
+-- "," between; "" for none), undeclared as M.MODE_KEY: the game script
+-- writes it with every rebuild of a raw industry (choice.params), as only
+-- it can read the cargo's visibility for sure
+M.FOODS_KEY = "hummer_aom_upg_boost_foods"
+-- the foods of every base economy (each cargo's categoryList), taken when
+-- the params hold no M.FOODS_KEY (a rebuild not of ours)
+M.EVERY_CLIMATE_FOODS = { meat = true, tinned_food = true }
+-- The food's amount (D-20261126-26, replacing the share of the production
+-- and the lots' floor of before): the workers the level wants (half its
+-- capacity, M.workersNeeded) over the FOOD_FREE_WORKERS vanilla's bonus
+-- wants anyway, FOOD_PER_WORKER meat a year each (Lv1 to Lv7: 15, 30, 45,
+-- 60, 90, 120, 195). The workers eat whatever the industry makes, so the
+-- amount follows them, not the output. A food of another weight by its
+-- tier against meat's (groups.WEIGHTS, D-20261120-26 item 5): fish and
+-- vegetables twice, tinned food half.
+-- FOOD_PER_WORKER is provisional (「年3でバランスを見ます」): the test play
+-- sets it again (and the decided table in the raw boost test with it)
+M.FOOD_PER_WORKER = 3
+-- the arrivals vanilla's bonus wants at its own capacity
+-- (M.workersNeeded(M.VANILLA_CAPACITY)): food is asked only for the workers
+-- beyond them
+M.FOOD_FREE_WORKERS = 10
 M.REFERENCE_WEIGHT = groups.WEIGHTS[1]
 
 -- what to look at in the game, one line each (the e2e's list)
 M.PREMISES = {
 	"capacity: a rebuild with personCapacity 30..150 gives the industry that many workplaces (PERSON_CAPACITY.capacity), and a level down to fewer leaves no harm",
-	"any food: one booster rule with one input set per food runs on a single food in stock (FOOD_OR sets); else FOOD_OR rules",
+	"any food: one booster rule per food, one unit a cycle at its own rate (FOOD_OR rules, up to 390 cycles a year): the rebuild goes through, each runs on its food alone, two foods in stock both run down and the boost is not doubled; else FOOD_OR sets",
+	"food rate: a year's drop of a food stock near its rule's cycles (Lv7 fish 390, meat 195; Lv1 tinned food 8), not held to the production's cycles",
+	"food running: with fish alone at Lv7 and tinned food alone at Lv1 the workers script's look every RAW_CHECK_S never finds the food stopped between two cycles (productivity steady); else a grace in recipe.running or fewer, larger lots",
 	"productivity: stockList.modifiers.productivity above vanilla's 2.5 (bonus x (1 + boost), up to x10 at level 7) multiplies the output as vanilla's bonus does; the window and the production card read it",
 	"food read: the workers script reads the food's booster running from STOCK_LIST ruleDatas' applyHistory (as world.live does) and the boost's level from the construction's params; the change shows within RAW_CHECK_S",
 	"food without workers: the engine still runs the food's booster and consumes the food (no way to stop it short of a rebuild); production only +1.1% (FOOD_FACTOR) then, and the food only runs down (the card says so: food_rule, view.lua)",
@@ -159,6 +193,21 @@ function M.workersNeeded(capacity)
 	local c = tonumber(capacity)
 	if not c or c ~= c or c <= 0 then return nil end
 	return math.ceil(c * M.WORKERS_FRACTION - 1e-9)
+end
+
+-- The food a level asks a year (D-20261126-26, see M.FOOD_PER_WORKER):
+-- meat's amount by the workers wanted beyond vanilla's, times the food's
+-- weight against meat's (cargo: a resource or short name; another mod's
+-- cargo weighs as meat), rounded half up (tinned food's 7.5 at Lv1 is 8).
+-- With M.FOOD_OR "rules" it is the cycles a year of the food's rule, one
+-- unit each. At least 1 for a level that asks any (a rule of no cycles
+-- would never run); nil for no level.
+function M.foodPerYear(step, c)
+	local cap = M.capacity(step)
+	if not cap then return nil end
+	local over = math.max(0, (M.workersNeeded(cap) or 0) - M.FOOD_FREE_WORKERS)
+	local w = groups.weight(c) or M.REFERENCE_WEIGHT
+	return math.max(1, math.floor(over * M.FOOD_PER_WORKER * w / M.REFERENCE_WEIGHT + 0.5))
 end
 
 -- whether an industry of this group with these params builds this boost
@@ -192,6 +241,25 @@ function M.foods(stocks, allowed)
 		local ok = allowed == nil or (type(allowed) == "function" and allowed(k) == true) or (type(allowed) == "table" and allowed[k] == true)
 		if not own[k] and ok then out[#out + 1] = c end
 	end
+	return out
+end
+
+-- M.FOODS_KEY's value: the short names of the foods allowed takes (a
+-- function or set of short names, as M.foods; nil: every one), in
+-- M.FOODS' order
+function M.foodsValue(allowed)
+	local out = {}
+	for _, c in ipairs(M.foods(nil, allowed)) do out[#out + 1] = short(c) end
+	return table.concat(out, ",")
+end
+
+-- The foods a construction's params allow (a set of short names, for
+-- M.foods): M.FOODS_KEY's, else M.EVERY_CLIMATE_FOODS
+function M.allowedFoods(params)
+	local v = type(params) == "table" and params[M.FOODS_KEY] or nil
+	if type(v) ~= "string" then return M.EVERY_CLIMATE_FOODS end
+	local out = {}
+	for k in v:gmatch("[^,]+") do out[k] = true end
 	return out
 end
 

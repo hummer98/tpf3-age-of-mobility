@@ -518,12 +518,10 @@ local function snapshot(ctx, param)
 		nameOf = function(id) return engine.nameOf(id) end,
 		models = {
 			speed = ctx.isOn("passenger_speed_xp") ~= nil and model("hummer_age_of_mobility::/features/passenger_speed_xp/model.lua") or nil,
-			-- this year's sensitivity and subsidy share (view.values), read
-			-- with the features' own tables
+			-- this year's sensitivity (view.values), read with the
+			-- feature's own table (no subsidy share: D-20261126-21)
 			exposure = ctx.isOn("exposure_pollution_rating") ~= nil and model("hummer_age_of_mobility::/features/exposure_pollution_rating/exposure.lua") or nil,
-			subsidy = ctx.isOn("transit_subsidy") ~= nil and model("hummer_age_of_mobility::/features/transit_subsidy/rates.lua") or nil,
 		},
-		subsidyMult = subsidyMult(ctx),
 		-- the cargo tables and chips: industry_upgrades' levels (its own
 		-- STEPS), the cargo types' names and icons, this game's perishables
 		-- (D-20261120-26: the tables by group, pollution control's two cargo

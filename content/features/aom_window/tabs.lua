@@ -37,9 +37,6 @@
 --   hints       { { needs, ja, en } }: one line each
 --   features    { { id } }: the features the tab is about, listed last
 --               with their state
--- the explanation of vanilla's inflation setting is the core's, so every
--- place says the same (D-20261117-05)
-local priceIndex = require "hummer_age_of_mobility::/core/price_index.lua"
 local about = require "hummer_age_of_mobility::/features/aom_window/about.lua"
 local rawBoost = require "hummer_age_of_mobility::/features/industry_upgrades/raw_boost.lua"
 
@@ -67,6 +64,15 @@ local function row(needs, cond, res, option, chips)
 	return { needs = needs, cond = cond, res = res, option = option, tip = tip, tmpl = tmpl, chips = chips }
 end
 
+-- A raw industry's meat a year at each boost level (raw_boost.foodPerYear,
+-- D-20261126-26): the industry table's food row takes its numbers from
+-- here, so they follow the provisional factor as the section's do.
+function M.rawMeatPerYear()
+	local out = {}
+	for lv = 1, #rawBoost.CAPACITY do out[lv] = rawBoost.foodPerYear(lv, "meat") end
+	return out
+end
+
 -- How many background paragraphs a tab shows before base's fold ("N more"
 -- opens the rest): the UI review A3 (2026-11-17), economy has eight. nil
 -- for a tab: all shown. The number is open with 0c: change it here.
@@ -77,6 +83,11 @@ M.BG_SHOWN = { economy = 3 }
 M.GROUP_FOLD = { pollution = true, economy = true }
 -- how many of those groups are open at first (two in the large window)
 M.GROUP_OPEN = 2
+
+-- vehicle_aging's settings in its rows (N5): {1} the running cost's maximum,
+-- {2} the years to it, {3} noise and pollution's maximum (view.lua fills
+-- option.more after the first)
+local AGING_OPTION = { "vehicle_aging", "maintenance", more = { { "vehicle_aging", "ramp_years" }, { "vehicle_aging", "emissions" } } }
 
 M.TABS = {
 	{
@@ -100,39 +111,82 @@ M.TABS = {
 			{ bg = "S-B2", needs = { "passenger_speed_xp" } },
 			{
 				needs = { "passenger_speed_xp" },
-				ja = "下の表は、ゲームの中で住民の期待がどう移り変わるかの目安です。新しい車や道路が庶民に普及して当たり前になる時期を考えて作り、登場する車両の時期、自家用車の速さ、道路の制限速度の移り変わりを参考にしました。",
-				en = "The table below is a guide to how residents' expectations change in the game. It was drawn up around when new cars and roads spread to ordinary people and became normal, taking the arrival of vehicles, car speeds and road speed limits over the years as a reference.",
+				ja = "期待速度の表は、ゲームの中での旅客の期待速度の移り変わりです。新しい車や道路が庶民に普及して当たり前になる時期を考えて作り、登場する車両の時期、自家用車の速さ、道路の制限速度の移り変わりを参考にしました。",
+				en = "The expected speed table shows how passengers' expected speed changes in the game. It was drawn up around when new cars and roads spread to ordinary people and became normal, taking the arrival of vehicles, car speeds and road speed limits over the years as a reference.",
 			},
+			-- express fares reward speed too, so they are told here, not in
+			-- economy (D-20261126-18)
+			{ sub = { ja = "特急料金", en = "Express fares" } },
+			{
+				needs = { "express_fare" },
+				ja = "バニラの運賃は乗った距離で決まり、速さは関係ありません。速い車両や線路は高くつくので、鉄道を速くするほど収益が悪くなりがちでした。",
+				en = "Vanilla fares follow the distance ridden, not the speed. Fast vehicles and track cost more, so speeding up a railway tended to hurt its profits.",
+			},
+			{ bg = "E-B6", needs = { "express_fare" } },
 		},
 		rulesTitle = { ja = "この MOD での決まり", en = "The rules in this mod" },
 		-- {1}..{4}: passenger_speed_xp's tuning (view.lua: the transfer
-		-- minutes, the months, the full ratio, the largest multiplier)
+		-- minutes, the months, the full ratio, the largest multiplier).
+		-- Three headings say whose speed is measured, against what, and
+		-- which town gets the bonus (D-20261126: the table had no subject);
+		-- the express fares (D-20261126-18) follow as a fourth
 		groups = {
-			{ rows = {
-				row({ "passenger_speed_xp" }, { ja = "住民が公共交通でほかの町から着く", en = "A resident arrives by public transport from another town" },
-					{ ja = "家から目的地までの速さ（歩く・待つ・乗り換えを含む）を、その時代の期待速度と比べます", en = "Their speed from home to destination (walking, waiting and changes included) is compared with the era's expected speed" }),
-				row({ "passenger_speed_xp" }, { ja = "期待速度", en = "The expected speed" },
-					{ ja = "市外（ほかの町から）の移動だけ。10年ごとに変わり、今の文化圏の値を使います", en = "Trips between towns only (from another town); it changes every decade, with the current cultural region's values" }),
-				row({ "passenger_speed_xp" }, { ja = "期待速度が上がる時期", en = "When the expected speed rises" },
+			{ title = { ja = "測るもの（旅客 1 人ずつ）", en = "What is measured (each passenger)" }, rows = {
+				row({ "passenger_speed_xp" }, { ja = "対象", en = "Who" },
+					{ ja = "ほかの町から公共交通で着いた旅客", en = "Passengers arriving by public transport from another town" }),
+				row({ "passenger_speed_xp" }, { ja = "速さ", en = "Speed" },
+					{ ja = "家から目的地まで。歩く時間と待つ時間も入ります", en = "Home to destination, walking and waiting included" }),
+				row({ "passenger_speed_xp" }, { ja = "乗り換え", en = "Changes" },
+					{ ja = "1回ごとに、かかった時間に{1}分を足します。直通のほうが速い扱いになります", en = "Each adds {1} minutes to the trip, so a direct service counts as faster" }),
+			} },
+			{ title = { ja = "期待速度（比べる相手）", en = "The expected speed (what it is compared with)" }, rows = {
+				row({ "passenger_speed_xp" }, { ja = "決まり方", en = "How it is set" },
+					{ ja = "10年ごとに、今の文化圏の値に変わります", en = "Every decade, it changes to the current cultural region's values" }),
+				row({ "passenger_speed_xp" }, { ja = "上がる時期", en = "When it rises" },
 					{ ja = "北米 → 欧州 → 日本 の順。最後はどの文化圏も同じ値", en = "North America first, then Europe, then Japan; every cultural region ends on the same values" }),
-				row({ "passenger_speed_xp" }, { ja = "乗り換え1回", en = "Each change" },
-					{ ja = "+{1}分を足して測ります", en = "+{1} minutes on the trip" }),
-				row({ "passenger_speed_xp" }, { ja = "直近{2}か月の比（実際の速さ ÷ 期待速度）が 1 を超える町", en = "Towns whose ratio over the last {2} months (actual speed / expected) is above 1" },
-					{ ja = "ほかの町から公共交通で着いた旅客の経験値が増えます", en = "Passengers arriving by public transport from other towns give more experience" }),
-				row({ "passenger_speed_xp" }, { ja = "比が {3}", en = "A ratio of {3}" },
-					{ ja = "経験値 最大 ×{4}（月1回）", en = "Experience up to x{4} (monthly)" }),
+			} },
+			{ title = { ja = "ボーナス（着いた町に付きます）", en = "The bonus (for the town they arrive in)" }, rows = {
+				row({ "passenger_speed_xp" }, { ja = "期待速度より速い町（直近{2}か月の平均）", en = "Towns faster than the expected speed (average over the last {2} months)" },
+					{ ja = "速いほど、ほかの町から着いた旅客の経験値が増えます", en = "The faster, the more experience passengers from other towns give" }),
+				row({ "passenger_speed_xp" }, { ja = "期待速度の {3} 倍の速さ", en = "{3} times the expected speed" },
+					{ ja = "経験値は最大で ×{4}。それより速くしても増えません", en = "Experience at most x{4}; going faster adds no more" }),
 				row({ "passenger_speed_xp" }, { ja = "期待より遅い町", en = "Towns slower than expected" },
-					{ ja = "経験値は減りません（上乗せだけ）", en = "Lose no experience (a bonus only)" }),
-				row({ "passenger_speed_xp" }, { ja = "件数の少ない町", en = "Towns with few trips" },
-					{ ja = "住民を抜き取って測るので、効果が弱まります", en = "Residents are sampled, so the effect is weaker" }),
+					{ ja = "経験値は減りません", en = "Lose no experience" }),
+				row({ "passenger_speed_xp" }, { ja = "旅客の少ない町", en = "Towns with few passengers" },
+					{ ja = "測れる人数が少ないので、ボーナスが弱まります", en = "Fewer can be measured, so the bonus is weaker" }),
+			} },
+			{ title = { ja = "特急料金（路線の運賃）", en = "Express fares (line fares)" }, rows = {
+				-- N29: what is compared, then what the speed is; the threshold's
+				-- make-up and floor are told once, in the row "The threshold"
+				row({ "express_fare" }, { ja = "路線ごとに毎月", en = "Every month, per line" },
+					{ ja = "停車込みの平均速度を、基準と比べます", en = "Its average speed with stops is compared with the threshold" }),
+				row({ "express_fare" }, { ja = "停車込みの平均速度", en = "The average speed with stops" },
+					{ ja = "停留所の間の直線距離の合計を、停車を含む1周の時間で割った速さです。鉄道でいう表定速度です", en = "The straight-line length between its stops over the time of a lap, stops included; what railways call the scheduled speed" }),
+				row({ "express_fare" }, { ja = "停車込みの平均速度が基準の0.8倍以上", en = "At 0.8 of the threshold" },
+					{ ja = "「急行」 運賃 +15%", en = "An express: fares +15%" }),
+				row({ "express_fare" }, { ja = "停車込みの平均速度が基準以上", en = "At the threshold" },
+					{ ja = "「特急」 運賃 +30%〜+60%（下の「特急の率」）", en = "A limited express: fares +30% to +60% (see \"The limited express's rate\")" }),
+				row({ "express_fare" }, { ja = "特急の率", en = "The limited express's rate" },
+					{ ja = "その時代の自家用車の速さで決まります。65 km/h 未満 +30%、85 km/h 未満 +40%、100 km/h 未満 +50%、100 km/h 以上 +60%（係数では変わりません）", en = "Follows the era's car speed: under 65 km/h +30%, under 85 km/h +40%, under 100 km/h +50%, 100 km/h and over +60% (the factor does not change it)" }),
+				row({ "express_fare" }, { ja = "停車込みの平均速度が 150 km/h 以上（1981年から）", en = "At 150 km/h or more (from 1981)" },
+					{ ja = "「超特急」 運賃 +100%。鉄道の路線だけです。150 km/h は、どの時代も文化圏も同じです", en = "A super express: fares +100%. Railway lines only; 150 km/h is the same in every era and cultural region" }),
+				row({ "express_fare" }, { ja = "割増", en = "The surcharge" },
+					{ ja = "乗客全員の運賃に、最低距離運賃と物価指数の上から掛かります", en = "On every passenger's fare, on top of the minimum-distance fare and the price index" }),
+				row({ "express_fare" }, { ja = "対象の路線", en = "Lines rated" },
+					{ ja = "初期設定は鉄道（地下鉄を含み、ライトレールが含まれる路線を除く）だけ。設定「対象の路線」で、トラム・バスや船・飛行機にも広げられます（超特急はライトレールを除く鉄道の路線だけ）", en = "Railways only by default (metro included, lines with light rail not); the \"Lines rated\" setting adds trams and buses, or ships and planes (the super express stays railway lines without light rail)" }),
+				row({ "express_fare" }, { ja = "基準", en = "The threshold" },
+					{ ja = "その時代の自家用車の速さ × 係数 {1}。自家用車の普及に合わせて10年ごとに変わります（文化圏で時期がずれます）。自家用車がまだ遅い時代は、下限の特急 50 km/h・急行 40 km/h", en = "The era's car speed x a factor of {1}; it changes by decade as cars spread (at different times in each cultural region); while cars are still slow, a floor of limited express 50 km/h, express 40 km/h" }, { "express_fare", "coef" }),
 			} },
 		},
 		rules = "expected",
+		-- the expected speeds by decade under the expected speed's heading
+		rulesGroup = 2,
 		live = "speed",
 		hints = {
-			{ needs = { "passenger_speed_xp" }, ja = "地下鉄や高架で道路から離れた路線、速い都市間路線、乗り換えの少ない路線網が効きます。", en = "Lines off the road (metro, elevated), fast intercity lines and networks with few changes pay off." },
+			{ needs = { "passenger_speed_xp" }, ja = "期待速度を超えるには、地下鉄や高架で道路から離れた路線、速い都市間路線、乗り換えの少ない路線網を作りましょう。", en = "To get above the expected speed, build lines off the road (metro, elevated), fast intercity lines and networks with few changes." },
+			{ needs = { "express_fare" }, ja = "路線ウィンドウに、停車込みの平均速度・基準・あと何 km/h で認定されるか・割増率が出ます。基準と特急の率の変化は、時代紹介で確認できます。", en = "The line window shows the average speed with stops, the thresholds, how many km/h are missing and the surcharge; changes to the thresholds and rates can be checked in the era introductions." },
 		},
-		features = { { id = "passenger_speed_xp" } },
+		features = { { id = "passenger_speed_xp" }, { id = "express_fare" } },
 	},
 	{
 		key = "pollution",
@@ -158,12 +212,10 @@ M.TABS = {
 			{ title = { ja = "公害の評価", en = "The pollution rating" }, rows = {
 				row({ "exposure_pollution_rating" }, { ja = "町の公害の評価", en = "A town's pollution rating" },
 					{ ja = "バニラと同じく、町の範囲の公害の総量で決まります。下の感度がそれに掛かります", en = "As in vanilla, the total pollution over the town's area; the sensitivity below scales it" }),
-				row({ "exposure_pollution_rating" }, { ja = "住民の公害の感度（難易度の値に掛ける）", en = "Residents' pollution sensitivity (times the difficulty value)" },
-					{ ja = "時代と文化圏の表で、10年単位で上がります。1900年は現代の水準の25%", en = "Rises by decades, from a table by era and cultural region; 25% of the modern level in 1900" }),
+				row({ "exposure_pollution_rating" }, { ja = "住民の公害の感度", en = "Residents' pollution sensitivity" },
+					{ ja = "時代と文化圏で、10年ごとに上がります。1900年は現代の水準の25%です。バニラの「評価感度」にこの値を掛けます", en = "Rises every decade with the era and cultural region; 25% of the modern level in 1900. Vanilla's \"Ratings Sensitivity\" is multiplied by it" }),
 				row({ "exposure_pollution_rating" }, { ja = "現代の水準（100%、バニラと同じ）に届く年代", en = "When it reaches the modern level (100%, vanilla's)" },
 					{ ja = "欧州は2010年代、北米・日本は2000年代", en = "The 2010s in Europe, the 2000s in North America and Japan" }),
-				row({ "exposure_pollution_rating" }, { ja = "文化圏を変える", en = "The cultural region is changed" },
-					{ ja = "感度は5年かけて新しい文化圏の値へ移ります", en = "The sensitivity moves to the new cultural region's over 5 years" }),
 			} },
 			{ title = { ja = "車両と駅", en = "Vehicles and stations" }, rows = {
 				row({ "vehicle_emissions" }, { ja = "車両の公害・騒音", en = "Vehicles' pollution and noise" },
@@ -179,11 +231,9 @@ M.TABS = {
 				row({ "vehicle_emissions" }, { ja = "ほかの貨車", en = "Other wagons" },
 					{ ja = "穀物・セメント専用の貨車（ほかの MOD など）は粉じんが軽め。汎用・有蓋・液体・長物の貨車は出しません", en = "Wagons made for grain or cement only (as in other mods) raise less dust; universal, box, tank and flatbed wagons none" }),
 				row({ "vehicle_emissions" }, { ja = "全体の倍率 ×1.0", en = "Overall x1.0" },
-					{ ja = "道路の車両の平均がバニラと同じ（欧州の年代で。北米・日本は1980〜2009年の車両の分だけ低い）。騒音の値は音の強さで、2倍で +3 dB", en = "Road vehicles average the same as vanilla (with Europe's decades; in North America and Japan the 1980-2009 vehicles make it lower). Noise values are sound intensity: twice is +3 dB" }),
+					{ ja = "×1.0 で、道路の車両の公害の平均がバニラと同じになります", en = "At x1.0, road vehicles' pollution averages the same as vanilla" }),
 				row({ "station_emissions" }, { ja = "駅・停留所・ターミナル（旅客も貨物も）の建物とホーム", en = "Stations, stops and terminals (passenger and cargo)" },
 					{ ja = "公害 {1}、騒音は控えめ（バニラに対して）", en = "{1} of their vanilla pollution, and less noise" }, { "station_emissions", "pollution" }),
-				row({ "station_emissions" }, { ja = "駅を建てる", en = "A station is built" },
-					{ ja = "その時点で値が決まります。既存の駅は、建て替える（モジュールを足す・外す）まで変わりません", en = "Its values are fixed then; an existing station changes only when rebuilt (a module added or removed)" }),
 			} },
 			{ title = { ja = "低公害型の設備", en = "Clean buildings" }, rows = {
 				row({ "clean_maintenance" }, { ja = "メンテナンス設備（道路・鉄道・船）", en = "Maintenance buildings (road, rail, water)" },
@@ -212,7 +262,7 @@ M.TABS = {
 				-- the right side follows industry_closure's switch: without the
 				-- attraction there is no Prospecting tab to point at
 				row({ "prospecting_off" }, { ja = "バニラの資源調査（運次第の会社ランクの報酬）", en = "Vanilla's prospecting (a company rank reward left to luck)" },
-					{ ja = "なくします。原料の産業は「資源調査」のタブで誘致します。すでに始めた資源調査は、そのまま続きます", en = "Gone; raw industries are attracted from the \"Prospecting\" tab. A prospection already started goes on" },
+					{ ja = "会社報酬から外れます。原料の産業は、パークの「資源調査」のタブで、お金を払って誘致できます", en = "Taken out of the company rewards; raw industries can be attracted for money from the \"Prospecting\" tab under Perks" },
 					{ "industry_closure", "enabled", alt = { value = false, res = { ja = "なくします。原料の産業は、バニラが自然に出すものだけになります", en = "Gone; the only new raw industries are the ones vanilla places by itself" } } }),
 				row({ "industry_closure" }, { ja = "道路の後片付け", en = "Roads left behind" },
 					{ ja = "バニラの閉鎖と同じ", en = "Cleared as in vanilla's own closure" }),
@@ -235,8 +285,8 @@ M.TABS = {
 				-- once they do, view.lua fills tmpl from them ({1} the first
 				-- level's factor, {2} the last level, {3} its factor)
 				row({ "industry_upgrades" }, { ja = "増産すると", en = "When output is boosted",
-					tmpl = { ja = "公害も増えます。生産中の公害は、レベル1で ×{1}、レベル{2}で ×{3} になります（バニラの公害の1レベル分を含む全体の倍率）。公害対策は、増えた分にも掛かります", en = "Pollution rises too: while producing, it is ×{1} at level 1 and ×{3} at level {2} (the whole factor, vanilla's one pollution level included). A fitted pollution control also applies to the increase" } },
-					{ ja = "公害も増えます。生産中の公害は、レベル1で ×1.75、レベル7で ×12 になります（バニラの公害の1レベル分を含む全体の倍率）。公害対策は、増えた分にも掛かります", en = "Pollution rises too: while producing, it is ×1.75 at level 1 and ×12 at level 7 (the whole factor, vanilla's one pollution level included). A fitted pollution control also applies to the increase" }),
+					tmpl = { ja = "公害も増えます。増産していないときに比べて、レベル1で ×{1}、レベル{2}で ×{3} です。公害対策の効き目は、増えた分にも及びます", en = "Pollution rises too: compared with no boost, ×{1} at level 1 and ×{3} at level {2}. A fitted pollution control also works on the increase" } },
+					{ ja = "公害も増えます。増産していないときに比べて、レベル1で ×1.75、レベル7で ×12 です。公害対策の効き目は、増えた分にも及びます", en = "Pollution rises too: compared with no boost, ×1.75 at level 1 and ×12 at level 7. A fitted pollution control also works on the increase" }),
 				-- U6 (D-20261120-26 item 8, raw_boost.lua): aom-text's rows for the
 				-- boost through workers and food (2026-11-20), taken from aom-text's
 				-- M.u6 (food and workers both, D-20261120-26's addition of
@@ -245,14 +295,22 @@ M.TABS = {
 				row({ "industry_upgrades" }, { ja = "お金", en = "Money" },
 					{ ja = "生産能力に比例（原料産業も同じ）。維持費は、増えた産物を2 km運ぶ運賃の4割", en = "It follows the capacity (at raw industries too); the upkeep is 40% of the fare of the extra output carried 2 km" }),
 				row({ "industry_upgrades" }, { ja = "原料産業", en = "Raw industries" },
-					{ ja = "労働者の定員が増えます。増えた分の生産は、食料（魚・肉・野菜・缶詰のうち、その産業が作らないもののどれか1つ）を消費していて、直近2年のうちに路線で着いた労働者が定員の半分に届いている間だけ効き、その間は加工産業と同じく公害も増えます。食料だけが途切れたときはバニラの労働者のボーナスだけが残り、労働者が足りないときはどちらも効きません。取引量は要りません。もともと持つバニラのブースター（炭鉱の道具など）はそのままです", en = "They take more workers. The extra output comes only while they consume food (any one of fish, meat, vegetables and canned food they do not make) and the workers arriving by line in the last two years reach half the capacity; meanwhile pollution rises too, as at a processing industry. When only the food runs out, vanilla's worker bonus is all that stays; when workers are short, neither works. No trade volume is needed. The vanilla boosters they are built with (tools at a coal mine and the like) stay as they are" }),
+					{ ja = "労働者の定員が増えます。取引量は要りません。もともと持つバニラのブースター（炭鉱の道具など）も、そのまま効きます", en = "They take more workers. No trade volume is needed. The vanilla boosters they are built with (tools at a coal mine and the like) work as before" }),
+				row({ "industry_upgrades" }, { ja = "原料産業で、増産が効く条件", en = "At a raw industry, what the boost needs" },
+					{ ja = "食料を消費していて、直近2年に路線で着いた労働者の数が定員の半分に届いている間だけ効きます。食料だけが途切れると、バニラの労働者のボーナスだけが残ります。労働者が足りないと、どちらも効きません。労働者が足りない間も、届いた食料は消費されます", en = "It works only while the industry consumes food and the workers arriving by line in the last two years reach half the capacity. When only the food runs out, vanilla's worker bonus is all that stays; when workers are short, neither works, and delivered food is consumed all the same" }),
+				-- the meat a year by level from the implementation
+				-- (raw_boost.foodPerYear, D-20261126-26; the factor of 3 is
+				-- provisional), the same numbers the section shows
+				row({ "industry_upgrades" }, { ja = "原料産業の食料", en = "Raw industries' food" },
+					{ ja = "マップの気候で手に入る食料のうち、その産業が作らないものなら、どれか1種類で足ります。量は肉ならレベル1〜7で年 " .. table.concat(M.rawMeatPerYear(), "・") .. "。魚と野菜は肉の2倍、缶詰は半分の量です。2種類以上を届けると、どれもそれぞれの量ずつ消費されますが、増産の効果は1種類分のままです",
+						en = "Any one food the map's climate has, other than the industry's own output, is enough. Meat: " .. table.concat(M.rawMeatPerYear(), ", ") .. " a year at levels 1 to 7; fish and vegetables take twice as much, canned food half. Deliver two or more and each is consumed at its own rate, but the boost is no bigger than with one" }),
 				row({ "industry_upgrades" }, { ja = "原料産業の定員", en = "Raw industries' capacity" },
 					{ ja = "レベル1〜7で " .. table.concat(rawBoost.CAPACITY, "・") .. "人（バニラは " .. rawBoost.VANILLA_CAPACITY .. "人）",
 						en = table.concat(rawBoost.CAPACITY, ", ") .. " at levels 1 to 7 (vanilla " .. rawBoost.VANILLA_CAPACITY .. ")" }),
 			} },
 			{ title = { ja = "在庫の増強", en = "Storage" }, rows = {
 				row({ "industry_upgrades" }, { ja = "レベル1・2・3", en = "Levels 1, 2, 3" },
-					{ ja = "産業の産物の在庫と加工産業の原料の在庫が +50%・+100%・+150%（原料産業のバニラのブースターの貨物の在庫は変わりません）", en = "The industry's output stocks and a processing industry's input stocks +50%, +100%, +150% (not the stock of a raw industry's vanilla booster cargo)" }),
+					{ ja = "産業のすべての在庫が +50%・+100%・+150%", en = "All of the industry's stocks +50%, +100%, +150%" }),
 				row({ "industry_upgrades" }, { ja = "お金", en = "Money" },
 					{ ja = "貨物も取引量も要らず、設置費（そのレベルの維持費の2年分）と毎月の維持費（生産能力に比例）", en = "Neither cargo nor trade volume; a fitting cost (two years of the level's upkeep) and a monthly upkeep (following the capacity)" }),
 			} },
@@ -260,7 +318,7 @@ M.TABS = {
 				row({ "industry_upgrades" }, { ja = "その産業から運び出した産物・製品の個数", en = "The items carried away from the industry" },
 					{ ja = "貯めた分で、1レベルずつ上げられます", en = "Saved up, they buy a level at a time" }),
 				row({ "industry_upgrades" }, { ja = "必要取引量", en = "The required trade volume" },
-					{ ja = "レベルが上がるほど多くなります。次のレベルに要る量は、産業の窓のカードに出ます", en = "It grows with each level; the card in the industry window shows what the next level needs" }),
+					{ ja = "レベルが上がるほど多くなります。次のレベルに要る量は、産業ウィンドウのセクションに出ます", en = "It grows with each level; the section in the industry window shows what the next level needs" }),
 				row({ "industry_upgrades" }, { ja = "レベルを上げる", en = "Going up a level" },
 					{ ja = "取引量を使います。下げても戻りません", en = "Spends the volume, which a level down does not give back" }),
 				row({ "industry_upgrades" }, { ja = "数えないもの", en = "Not counted" },
@@ -271,24 +329,21 @@ M.TABS = {
 			{ title = { ja = "緑化", en = "Greenify" }, rows = {
 				row({ "greenify_off" }, { ja = "会社報酬「産業の緑化」（許可1つで公害を80%永続削減）", en = "The company reward \"industry greenify\" (one permit cuts pollution by 80% for good)" },
 					{ ja = "なくします", en = "Gone" }),
-				row({ "greenify_off" }, { ja = "公害の係数がオン", en = "Pollution factors on" },
-					{ ja = "こちらがオフでも、緑化のツールは隠れます", en = "The greenify tool is hidden even with this off" }),
 				row({ "emission_factors" }, { ja = "産業の公害・騒音", en = "Industries' pollution and noise" },
 					{ ja = "バニラの計算 × MOD の係数（係数は公害対策が決め、対策のない産業は1）", en = "The vanilla values x the mod's factors (set by pollution control; 1 without it)" }),
-				row({ "emission_factors" }, { ja = "緑化済みの産業", en = "Greenified industries" },
-					{ ja = "バニラの緑化の効果は使わないので、元の公害に戻ります。緑化のツールも隠れます", en = "The vanilla greenify effect is not used, so they pollute as before; the greenify tool is hidden too" }),
 			} },
 		},
 		live = "pollution",
 		hints = {
-			{ needs = { "exposure_pollution_rating" }, ja = "感度が上がる10年は時代紹介に出ます。上がったら、産業の窓から最新の公害対策を入れます。", en = "The era introductions announce each rise of the sensitivity; then fit the newest measure from the industry window." },
-			{ needs = { "vehicle_emissions" }, ja = "町の中を通すなら電化します。古いバラ積み貨車の積み下ろしは町から離します。", en = "Through town, electrify. Load old open wagons away from town." },
-			{ needs = { "clean_maintenance" }, ja = "1970年からは、メンテナンス設備を町の中に置くなら、緑の葉のバッジが付いた低公害型を建てて、高い維持費を払います。", en = "From 1970, to place a maintenance building in town, build the clean one, marked with a green leaf, and pay its higher upkeep." },
-			{ needs = { "clean_depot" }, ja = "1970年からは、車庫を町の中に置くなら、緑の葉のバッジが付いた低公害型を建てて、高い維持費を払います。", en = "From 1970, to place a depot in town, build the clean one, marked with a green leaf, and pay its higher upkeep." },
-			{ needs = { "industry_closure" }, ja = "町のそばの産業で困ったら、産業の窓の「閉鎖する」で閉鎖し、必要なら建設メニューのパーク（トロフィー）の「資源調査」（原料の産業）か「産業の誘致」（加工の産業）で別の場所に誘致します。クールダウンの間は誘致できず、地図のツールチップに残りの年月が出るので、場所はよく選んでください。", en = "When an industry next to a town is a problem, close it with \"Close\" in its window and, if needed, attract one elsewhere from the build menu under \"Perks\": \"Prospecting\" for a raw industry, \"Industry attraction\" for a processing works. During the cooldown no attraction is possible and the map's tooltip shows the time left, so choose the spot with care." },
-			{ needs = { "industry_upgrades" }, ja = "公害対策は産業の窓の「公害対策」のカード、増産は「増産」、在庫の増強は「在庫の増強」のカードで入れます。増産のカードに、貯めた取引量と次のレベルに要る量が出ます。", en = "Pollution control is on the industry window's \"Pollution control\" card, the boost on its \"Output boost\" card and storage on its \"Storage\" card; the boost's card shows the trade volume saved and what the next level needs." },
-			{ needs = { "industry_upgrades" }, ja = "バニラの産業の窓では、公害対策が貨物を消費している間「ブースト中」と出ます（生産が約1%増えます）。", en = "While a measure consumes its cargo, the vanilla industry window shows the industry as boosted (production about 1% higher)." },
-			{ needs = { "emission_factors" }, ja = "バニラの産業の窓などは緑化のアイコンを出し続けることがありますが、公害は元の値です。", en = "The vanilla industry window and others may still show the greenify icon, but the pollution is back to its old value." },
+			-- each says what doing it brings (D-20261126, the shape of the
+			-- electrification hint); the depot and the maintenance building
+			-- share one, shown whatever their settings (a hint, not a rule:
+			-- D-20261126, 「ヒントなんで出しちゃってOKです」)
+			{ needs = { "exposure_pollution_rating" }, ja = "住民の公害の感度が上がる時期は、10年ごとに表示される時代紹介で確認できます。産業に最新の公害対策を入れておけば、町の公害の評価は下がりにくくなります。", en = "The era introductions announce each rise in residents' pollution sensitivity; fitting the newest pollution control from the industry window then helps keep the town's pollution rating from falling." },
+			{ needs = { "vehicle_emissions" }, ja = "町の中を通る路線は、電化すると公害が減ります。古いバラ積み貨車は粉じん対策がされていないため公害の元になります。積み下ろしは町から離れた駅でしましょう。", en = "Lines through town pollute less once electrified. Old open wagons have no dust control and are a source of pollution, so load and unload them at stations away from town." },
+			{ ja = "町の中に置く車庫やメンテナンス設備は、1970年から建てられる低公害型にすると、公害と騒音が減ります。低公害型は建設メニューで緑の葉のバッジが付いていて、維持費は高めです。", en = "Depots and maintenance buildings in town make less pollution and noise as the clean type, available from 1970: the one with a green leaf in the build menu, with higher upkeep." },
+			{ needs = { "industry_closure" }, ja = "不要な産業は、産業ウィンドウから閉鎖することができます。代わりの産業は、建設メニューのパーク（トロフィー）の「資源調査」（原料の産業）か「産業の誘致」（加工の産業）で、町から離れた場所に誘致できます。誘致したあとはしばらく次の誘致ができないので、場所はよく選びましょう。", en = "An industry you no longer need can be closed from its industry window. A replacement can be attracted away from town from the build menu under \"Perks\": \"Prospecting\" for a raw industry, \"Industry attraction\" for a processing one. After one, the next must wait a while, so choose the place well." },
+			{ needs = { "industry_upgrades" }, ja = "産業ウィンドウの「公害対策」のセクションで対策を入れると、その産業の公害が減ります。「増産」のセクションで増産すると、生産と一緒に公害も増えます。増産のレベルを上げるのに要る取引量は、そのセクションで確認できます。", en = "Fitting pollution control on the industry window's \"Pollution control\" section cuts that industry's pollution. A boost in its \"Output boost\" section raises output and pollution alike; the trade volume the next level needs is shown in that section." },
 		},
 		-- trade_record is not listed: it only records, and this window shows
 		-- no per-industry values (D-20261117-19 J-10)
@@ -323,11 +378,13 @@ M.TABS = {
 				row({ "late_level_demands" }, { ja = "Lv12 以降の町", en = "Towns of level 12 and up" },
 					{ ja = "一定のレベルごと（初期設定は2レベルごと）に、需要の種類が1種ずつ増えます（バニラは Lv11 で止まります）", en = "Gain a demand type every few levels (every 2 by default); vanilla stops at level 11" }),
 				row({ "late_level_demands" }, { ja = "需要が増えなくなるとき", en = "When the demands stop" },
-					{ ja = "気候の貨物の種類が尽きたとき、または設定「止めるレベル」", en = "When the climate's cargo types run out, or at the \"Last level\" setting" }),
-				row({ "prosperity_xp" }, { ja = "Lv12 以上の町で、需要している貨物のうち安定して届く種類（3か月続けて毎月届き、平均で需要の半分以上）が多い", en = "Towns of level 12 and up with more of their demanded cargo types delivered steadily (every month for 3 months, on average at least half the demand)" },
-					{ ja = "公共交通の到着の経験値が増えます（全種類で ×1.5、届いている割合に比例。月1回）", en = "Transit arrivals give more experience (x1.5 with all of them, in proportion; monthly)" }),
+					{ ja = "町の需要に、そのマップの気候の貨物が全種類入ったとき。または設定「止めるレベル」に届いたとき", en = "When the town demands every cargo type of the map's climate, or when it reaches the \"Last level\" setting" }),
+				row({ "prosperity_xp" }, { ja = "豊かさ（Lv12 以上の町）", en = "Prosperity (towns of level 12 and up)" },
+					{ ja = "需要している貨物のうち、安定して届く種類の割合に比例して、公共交通で着いた旅客による経験値が増えます。全種類で ×1.5（月1回）", en = "Passengers arriving by public transport give more experience in proportion to the share of demanded cargo types delivered steadily: x1.5 with all of them (monthly)" }),
+				row({ "prosperity_xp" }, { ja = "安定して届く", en = "Delivered steadily" },
+					{ ja = "3か月続けて、毎月の平均で需要の半分以上が届いている種類", en = "A type of which at least half the demand has arrived on average every month for 3 months running" }),
 				row({ "prosperity_xp" }, { ja = "速達性と豊かさが両方最大", en = "Speed and prosperity both at their best" },
-					{ ja = "経験値 ×2.0（足し算。速達性の機能がオフでも豊かさは有効です）", en = "Experience x2.0 (they add up; prosperity works with the speed feature off too)" }),
+					{ ja = "増えた分どうしを足して、経験値 ×2.0", en = "The increases add up: experience x2.0" }),
 				row({ "prosperity_xp" }, { ja = "貨物の配達の経験値", en = "Cargo delivery experience" },
 					{ ja = "掛かりません", en = "Not scaled" }),
 				row({ "passenger_speed_xp" }, { ja = "速達性", en = "Fast trips" },
@@ -343,22 +400,20 @@ M.TABS = {
 					{ ja = "車両に積まれてからの期限の残りが多いほど、その1個の割増運賃と町の経験値が増えます（初期設定では残り50%以上で最大 ×1.3、残り0%で ×1.0、その間は直線）", en = "Earns a surcharge and extra town experience the more of its deadline is left since loading (by default up to x1.3 with half or more left, x1.0 with none left, a straight line between)" }),
 				-- res: this game's perishable cargo as icons and names (view.lua freshChips)
 				row({ "cargo_freshness" }, { ja = "このゲームの生鮮貨物", en = "Perishable cargo in this game" }, nil, nil, "fresh"),
-				row({ "cargo_freshness" }, { ja = "期限切れ（積まれてから期限を過ぎたもの）", en = "Late items (past the deadline since loading)" },
-					{ ja = "×1.0。ペナルティはありません", en = "x1.0, no penalty" }),
+				row({ "cargo_freshness" }, { ja = "期限切れの貨物", en = "Late items" },
+					{ ja = "割増は付きません（×1.0）。バニラと同じく、町の「配達」の評価は下がります", en = "No surcharge (x1.0); as in vanilla, they lower the town's delivery rating" }),
 				row({ "cargo_freshness" }, { ja = "数える個数", en = "How many count" },
 					{ ja = "町・品目ごとに、その月の需要の量まで", en = "Up to the month's demand per town and cargo type" }),
 				row({ "cargo_freshness" }, { ja = "割増の決め方", en = "What sets it" },
 					{ ja = "期限の残りだけ（車両に積まれた時刻から数え、駅で待った時間は数えません）。距離と速さは使わず、バニラの供給の評価は変えません", en = "The deadline left only (counted from loading; waiting at the station does not count); distance and speed play no part, and vanilla's supply rating is unchanged" }),
 				row({ "cargo_freshness" }, { ja = "産業への配送・穀物", en = "Deliveries to industries, grain" },
 					{ ja = "付きません（穀物はバニラでは町の需要にならないため）", en = "Earn nothing (vanilla towns never demand grain)" }),
-				row({ "cargo_freshness" }, { ja = "バニラで期限が切れた貨物", en = "A late item in vanilla" },
-					{ ja = "届き、運賃も経験値も変わりません（町の「配達」の評価を下げます）", en = "Is still delivered and pays and counts the same (it lowers the town's delivery rating)" }),
 			} },
 		},
 		rules = "ratings",
 		live = "growth",
 		hints = {
-			{ needs = { "prosperity_xp" }, ja = "町の窓に、安定して届いている種類の数と、まだ届いていない貨物が出ます。", en = "The town window shows how many types arrive steadily and which do not yet." },
+			{ needs = { "prosperity_xp" }, ja = "町ウィンドウに、安定して届いている種類の数と、まだ届いていない貨物が出ます。", en = "The town window shows how many types arrive steadily and which do not yet." },
 		},
 		features = {
 			{ id = "exposure_pollution_rating" }, { id = "late_level_demands" }, { id = "passenger_speed_xp" },
@@ -377,17 +432,9 @@ M.TABS = {
 			{ bg = "E-B1", needs = { "price_index" } },
 			{ bg = "E-B2", needs = { "price_index" } },
 			{ sub = { ja = "運賃", en = "Fares" } },
-			{
-				needs = { "express_fare" },
-				ja = "バニラの運賃は乗った距離で決まり、速さは関係ありません。速い車両や線路は高くつくので、鉄道を速くするほど収益が悪くなりがちでした。",
-				en = "Vanilla fares follow the distance ridden, not the speed. Fast vehicles and track cost more, so speeding up a railway tended to hurt its profits.",
-			},
-			{ bg = "E-B6", needs = { "express_fare" } },
 			{ bg = "E-B3", needs = { "city_flat_fare" } },
 			{ sub = { ja = "車両の経年劣化", en = "Vehicle ageing" } },
 			{ bg = "E-B4", needs = { "vehicle_aging", "vehicle_lifespans" } },
-			{ sub = { ja = "公共交通への補助", en = "Public transport subsidy" } },
-			{ bg = "E-B5", needs = { "transit_subsidy" } },
 			-- the ship rework's paragraph (aom-text's draft E-B8, placed in
 			-- economy for now: running cost per unit carried; aom-ui decides
 			-- whether ships get a tab of their own)
@@ -402,25 +449,9 @@ M.TABS = {
 				row({ "city_flat_fare" }, { ja = "最低距離（{1}）までの乗車", en = "A ride up to the minimum distance ({1})" },
 					{ ja = "一律の額", en = "One flat amount" }, { "city_flat_fare", "min_distance" }),
 				row({ "city_flat_fare" }, { ja = "それより長い乗車", en = "A longer ride" },
-					{ ja = "バニラと同じ距離比例。初乗りはありません", en = "Vanilla's distance price, with no boarding charge" }),
+					{ ja = "運賃は、バニラと同じく距離に比例します。一律の額は付きません", en = "As in vanilla, the fare follows the distance; no flat amount is added" }),
 				row({ "city_flat_fare" }, { ja = "乗り換え", en = "A change" },
 					{ ja = "乗り換えるたびに払います。額は物価指数に連動", en = "Paid again on every change; the amount follows the price index" }),
-				row({ "express_fare" }, { ja = "路線ごとに毎月", en = "Every month, per line" },
-					{ ja = "停車込みの平均速度（停留所間の直線距離の合計 ÷ 停車を含む1周の時間。鉄道でいう表定速度）を、基準（その時代の自家用車の速さ × 係数 {1}。自家用車がまだ遅い時代は下限の特急 50 km/h・急行 40 km/h）と比べます", en = "Its average speed with stops (the straight-line length between its stops over a lap with stops; what railways call the scheduled speed) is compared with the threshold (the era's car speed x a factor of {1}; while cars are still slow, a floor of limited express 50 km/h, express 40 km/h)" }, { "express_fare", "coef" }),
-				row({ "express_fare" }, { ja = "停車込みの平均速度が基準の0.8倍以上", en = "At 0.8 of the threshold" },
-					{ ja = "「急行」 運賃 +15%", en = "An express: fares +15%" }),
-				row({ "express_fare" }, { ja = "停車込みの平均速度が基準以上", en = "At the threshold" },
-					{ ja = "「特急」 運賃 +30%〜+60%（下の「特急の率」）", en = "A limited express: fares +30% to +60% (see \"The limited express's rate\")" }),
-				row({ "express_fare" }, { ja = "特急の率", en = "The limited express's rate" },
-					{ ja = "その時代の自家用車の速さで決まります。65 km/h 未満 +30%、85 km/h 未満 +40%、100 km/h 未満 +50%、100 km/h 以上 +60%（係数では変わりません）", en = "Follows the era's car speed: under 65 km/h +30%, under 85 km/h +40%, under 100 km/h +50%, 100 km/h and over +60% (the factor does not change it)" }),
-				row({ "express_fare" }, { ja = "停車込みの平均速度が 150 km/h 以上（1981年から）", en = "At 150 km/h or more (from 1981)" },
-					{ ja = "「超特急」 運賃 +100%。ライトレールを除く鉄道の路線だけで、基準は時代や文化圏、係数で変わりません", en = "A super express: fares +100%. Railway lines without light rail only; the threshold does not change with the era, the cultural region or the factor" }),
-				row({ "express_fare" }, { ja = "割増", en = "The surcharge" },
-					{ ja = "乗客全員の運賃に、最低距離運賃と物価指数の上から掛かります", en = "On every passenger's fare, on top of the minimum-distance fare and the price index" }),
-				row({ "express_fare" }, { ja = "対象の路線", en = "Lines rated" },
-					{ ja = "初期設定は鉄道（地下鉄を含み、ライトレールが含まれる路線を除く）だけ。設定「対象の路線」で、トラム・バスや船・飛行機にも広げられます（超特急はライトレールを除く鉄道の路線だけ）", en = "Railways only by default (metro included, lines with light rail not); the \"Lines rated\" setting adds trams and buses, or ships and planes (the super express stays railway lines without light rail)" }),
-				row({ "express_fare" }, { ja = "基準", en = "The threshold" },
-					{ ja = "自家用車の普及に合わせて10年ごとに変わります（文化圏で時期がずれます）。自家用車がまだ遅い時代は、下限の特急 50 km/h・急行 40 km/h", en = "Changes by decade as cars spread (at different times in each cultural region); while cars are still slow, a floor of limited express 50 km/h, express 40 km/h" }),
 				row({ "cargo_freshness" }, { ja = "期限の短い生鮮貨物を、積まれてから期限の残りが多いうちに町へ届ける", en = "Perishable cargo delivered to a town with much of its deadline left since loading" },
 					{ ja = "その1個の運賃が増えます（最大{1}。町・品目ごとに月の需要の量まで。距離比例のバニラの運賃の上から、物価指数と一緒に掛かります。「町の成長」のタブ）", en = "That item pays more (up to {1}; up to the month's demand per town and cargo type; on top of vanilla's distance price, together with the price index; see the town growth tab)" }, { "cargo_freshness", "fare_max" }),
 			} },
@@ -430,7 +461,7 @@ M.TABS = {
 				row({ "price_index" }, { ja = "線路・道路・信号の維持費", en = "Track, road and signal upkeep" },
 					{ ja = "毎月、バニラの額との差額を請求します", en = "The difference to vanilla's amount is billed monthly" }),
 				row({ "price_index" }, { ja = "車両の購入価格・運行費・整備費と売却額", en = "Vehicle prices, running and maintenance costs, and sale prices" },
-					{ ja = "物価指数に合わせて上がります（古い車両も、値上がりした分だけ高く売れます）。運行費は、購入画面と車両の窓に出る額のとおりに払います", en = "Rise with the price index (an old vehicle also sells for more as prices rise); the running cost shown when buying and in the vehicle window is what is charged" }),
+					{ ja = "物価指数に合わせて上がります（古い車両も、値上がりした分だけ高く売れます）。運行費は、購入画面と車両ウィンドウに出る額のとおりに払います", en = "Rise with the price index (an old vehicle also sells for more as prices rise); the running cost shown when buying and in the vehicle window is what is charged" }),
 				row({ "price_index" }, { ja = "線路・道路（橋・トンネル・踏切・地形工事を含む）の建設", en = "Building tracks and roads (bridges, tunnels, level crossings and terrain work included)" },
 					{ ja = "建設の直後に、バニラの建設費との差額を請求します", en = "The difference to vanilla's construction cost is billed right after the build" }),
 				row({ "price_index" }, { ja = "駅など建物を含む建設、建物を撤去する建設", en = "A build with buildings in it, such as a station, or one that removes buildings" },
@@ -447,17 +478,17 @@ M.TABS = {
 				row({ "price_index" }, { ja = "設定の場所", en = "Where it is set" },
 					{ ja = "ゲームプレイ設定の「経済」の欄。難易度を選ぶと、それに合わせて決まります", en = "Under Economy in the gameplay settings; choosing a difficulty sets it too" }),
 				row({ "price_index" }, { ja = "インフレ「なし」", en = "Inflation \"None\"" },
-					{ ja = "物価も賃金も上がりません。ほかの設定は、下の表の伸びが物価指数と人件費指数の両方に同じ割合で効きます", en = "Neither prices nor wages rise; the other levels' growth in the table below applies to both indices alike" }),
-				row({ "price_index" }, { ja = "セーブの途中で設定を変える", en = "The setting is changed in a running save" },
-					{ ja = priceIndex.CHANGE_NOTE.ja, en = priceIndex.CHANGE_NOTE.en }),
+					{ ja = "物価も賃金も上がりません", en = "Neither prices nor wages rise" }),
 				row({ "rank_fare_off" }, { ja = "ランクによる運賃補正の機能をオフにする", en = "The rank fare feature is off" },
 					{ ja = "バニラは補正の強さもこの設定で決めるので、設定はバニラの補正と、この MOD の物価と賃金の伸びの両方に効きます", en = "Vanilla also sets its correction's strength with this setting, so it then drives both vanilla's correction and this mod's growth of prices and wages" }),
 			} },
 			{ title = { ja = "車両の経年劣化と耐用年数", en = "Vehicle ageing and lifespans" }, rows = {
+				-- N5: the years and both maxima are settings, filled in as chosen
+				-- ({1} the running cost's, {2} the years, {3} noise and pollution's)
 				row({ "vehicle_aging" }, { ja = "耐用年数を過ぎた車両の運行費", en = "Running cost past the lifespan" },
-					{ ja = "約10年（設定）かけて、最大{1}まで上がります（購入画面に出る運行費に対して。差額を毎月請求）", en = "Rises over about 10 years (a setting) to at most {1} (against the running cost shown when buying; the difference billed monthly)" }, { "vehicle_aging", "maintenance" }),
+					{ ja = "耐用年数を過ぎてから{2}かけて、最大{1}まで上がります。差額を毎月請求します", en = "Rises over {2} after the lifespan to at most {1}; the difference is billed monthly" }, AGING_OPTION),
 				row({ "vehicle_aging" }, { ja = "耐用年数を過ぎた車両の騒音と公害", en = "Noise and pollution past the lifespan" },
-					{ ja = "約10年かけて、最大 +50%（初期設定）まで増えます", en = "Grow over about 10 years to at most +50% (default)" }),
+					{ ja = "{2}かけて、最大{3}まで増えます", en = "Grow over {2} to at most {3}" }, AGING_OPTION),
 				row({ "vehicle_aging" }, { ja = "耐用年数まで", en = "Before the lifespan" },
 					{ ja = "何も変わりません。速さはいつも変わりません", en = "Nothing changes; speed never changes" }),
 				row({ "vehicle_aging" }, { ja = "買い替える", en = "Replacing the vehicle" },
@@ -473,32 +504,21 @@ M.TABS = {
 				row({ "vehicle_lifespans" }, { ja = "経年劣化", en = "Ageing" },
 					{ ja = "この耐用年数を過ぎてから始まります", en = "Starts once this lifespan is over" }),
 			} },
-			{ title = { ja = "公共交通への補助", en = "Public transport subsidy" }, rows = {
-				row({ "transit_subsidy" }, { ja = "旅客を運ぶ路線（バス・トラム・旅客列車・旅客船・旅客機）の車両の費用", en = "What the vehicles of passenger lines (buses, trams, passenger trains, ships and planes) cost" },
-					{ ja = "一部を毎月、補助金として払い戻します。貨物は対象外", en = "A share comes back every month as a subsidy; freight gets none" }),
-				row({ "transit_subsidy" }, { ja = "対象の費用", en = "The costs it covers" },
-					{ ja = "車両の運行費・整備費（物価指数で上がった分を含む）と、乗務員の固定費・経年劣化の上乗せ", en = "Vehicles' running and maintenance costs (with what the price index adds) plus the crew cost and ageing surcharge" }),
-				row({ "transit_subsidy" }, { ja = "割合", en = "The share" },
-					{ ja = "文化圏と年代の表 × 設定の倍率（{1}）。欧州は1960年代10%・1970年代25%・1980年代から40%、北米は1970年代から20%、日本は1970年代から5%、それより前は0%", en = "A table by cultural region and decade x the setting's factor ({1}): Europe 10% in the 1960s, 25% in the 1970s, 40% from the 1980s; North America 20% from the 1970s; Japan 5% from the 1970s; 0% before" }, { "transit_subsidy", "mult" }),
-			} },
 		},
 		rules = "inflation",
 		rulesGroup = 4,
 		live = "economy",
 		hints = {
-			{ needs = { "express_fare" }, ja = "路線の窓に、停車込みの平均速度・基準・あと何 km/h で認定されるか・割増率が出ます。基準と特急の率の変化は時代紹介で知らせます。", en = "The line window shows the average speed with stops, the thresholds, how many km/h are missing and the surcharge; the era introductions announce new thresholds and rates." },
-			{ needs = { "price_index" }, ja = "建設前のプレビューの費用はバニラの額です（建てた後に差額が来ます）。", en = "The preview before building shows vanilla's cost (the difference comes after the build)." },
-			{ needs = { "vehicle_aging" }, ja = "車両の窓に「耐用年数を過ぎています」と今の倍率が出ます。", en = "The vehicle window shows \"Past its lifespan\" with the scales now." },
-			{ needs = { "transit_subsidy" }, ja = "補助は財務の「補助金」の行に入ります（バニラの補助金は変わりません）。割合が変わる10年は時代紹介に出ます。", en = "The subsidy shows in the finance window's subsidy row (vanilla's subsidies are unchanged); a decade where the share changes says so in its era introduction." },
-			-- the bills and the subsidy are journal entries per carrier
-			-- (price_index/bill.lua, transit_subsidy.lua): vanilla's line
-			-- window and per-line balances (UI Overhaul's line manager among
-			-- them) never see them
-			{ needs = { "price_index", "vehicle_aging", "transit_subsidy" }, ja = "この MOD の上乗せの費用と補助金は、輸送手段別に記帳します。路線ごとの収支には入りません（財務の画面には入ります）。", en = "This mod's added costs and its subsidy are booked per transport mode, so they are not in a line's balance (they are in the finance window)." },
+			{ needs = { "price_index" }, ja = "線路・道路を建てるときは、プレビューの額のあとに差額が請求されます。", en = "When you build track or roads, the difference is billed after the previewed amount." },
+			{ needs = { "vehicle_aging" }, ja = "車両ウィンドウに「耐用年数を過ぎています」と今の倍率が出ます。", en = "The vehicle window shows \"Past its lifespan\" with the scales now." },
+			-- the bills are journal entries per carrier (price_index/bill.lua):
+			-- vanilla's line window and per-line balances (UI Overhaul's line
+			-- manager among them) never see them
+			{ needs = { "price_index", "vehicle_aging" }, ja = "この MOD の上乗せの費用は、輸送手段別に記帳されます。路線ごとの収支には入りません（財務の画面には入ります）。", en = "This mod's added costs are booked per transport mode, so they are not in a line's balance (they are in the finance window)." },
 		},
 		features = {
-			{ id = "price_index" }, { id = "city_flat_fare" }, { id = "express_fare" }, { id = "cargo_freshness" },
-			{ id = "rank_fare_off" }, { id = "vehicle_aging" }, { id = "vehicle_lifespans" }, { id = "transit_subsidy" },
+			{ id = "price_index" }, { id = "city_flat_fare" }, { id = "cargo_freshness" },
+			{ id = "rank_fare_off" }, { id = "vehicle_aging" }, { id = "vehicle_lifespans" },
 			{ id = "ship_rework" },
 		},
 	},
@@ -519,9 +539,7 @@ M.TABS = {
 		groups = {
 			{ rows = {
 				row({ "era_and_region" }, { ja = "セーブの始め", en = "When the save starts" },
-					{ ja = "文化圏（欧州・北米・日本）が決まって記録されます。勝手には変わりません", en = "The cultural region (Europe, North America, Japan) is decided and recorded; it does not change by itself" }),
-				row({ "era_and_region" }, { ja = "設定で途中から文化圏を変える", en = "The cultural region is changed in the settings mid-game" },
-					{ ja = "期待速度は次の月から新しい文化圏の値。公害の評価は5年かけて新しい文化圏へ移ります", en = "The expected speed takes the new cultural region's values from the next month; the pollution rating moves over to it over 5 years" }),
+					{ ja = "文化圏（欧州・北米・日本）が決まり、記録されます", en = "The cultural region (Europe, North America, Japan) is decided and recorded" }),
 				row({ "era_and_region" }, { ja = "新しい年代になる", en = "A new decade begins" },
 					{ ja = "その年代の時代紹介が開きます（設定「時代紹介の出し方」）", en = "Its era introduction opens (setting \"Era introductions\")" }),
 				row({ "passenger_speed_xp" }, { ja = "期待速度", en = "The expected speed" },
@@ -564,8 +582,6 @@ M.REGION_ROWS = {
 		diff = { ja = "減る年代（1990・2000・2010年代）が、北米・日本は10年早い", en = "Falls (1990s, 2000s, 2010s) ten years earlier in North America and Japan" } },
 	{ needs = "express_fare", what = { ja = "特急料金の基準と特急の率（自家用車の速さ。遅い時代は下限）", en = "Express fare threshold and limited express rate (the car speed; a floor while cars are slow)" },
 		diff = { ja = "上がる時期が文化圏でずれる", en = "Rises at different times in each cultural region" } },
-	{ needs = "transit_subsidy", what = { ja = "公共交通への補助", en = "Public transport subsidy" },
-		diff = { ja = "割合と時期（欧州が厚く、北米・日本は少なめ）", en = "Share and timing (more in Europe, less in North America and Japan)" } },
 }
 
 -- The welcome tab ("Getting started"), first in the window and the one it
@@ -599,8 +615,13 @@ M.INTRO = {
 			paras = {
 				{
 					needs = { "passenger_speed_xp" },
-					cond = { ja = "ほかの町から公共交通で、家から目的地まで期待より速く着く町", en = "Towns that residents from other towns reach by public transport faster than expected (home to destination)" },
-					res = { ja = "旅客の経験値が増えます。期待速度は欧州・北米・日本（文化圏）と時代で決まり、自家用車が庶民に広まる時期に合わせて上がります（「期待速度と速達性」）", en = "Gain more passenger experience. The expected speed depends on the era and on Europe, North America or Japan (cultural region), and rises as private cars spread to ordinary people (\"Expected speed\")" },
+					cond = { ja = "期待速度", en = "Expected speed" },
+					res = { ja = "ほかの町から公共交通で来る旅客が、期待速度より速く着くと、町の経験値が増えます。期待速度は時代と文化圏で決まり、自家用車が広まるにつれて上がります（「期待速度と速達性」）", en = "When passengers coming from other towns by public transport travel faster than the expected speed, the town gains more experience. The expected speed depends on the era and the cultural region, and rises as private cars spread (the \"Expected speed\" tab)" },
+				},
+				{
+					needs = { "express_fare" },
+					cond = { ja = "特急料金", en = "Express fares" },
+					res = { ja = "停車込みの平均速度が基準より速い路線は、急行・特急に認定され、運賃が上がります（「期待速度と速達性」）", en = "Lines whose average speed with stops is faster than the threshold are rated as expresses or limited expresses and charge higher fares (the \"Expected speed\" tab)" },
 				},
 				{
 					needs = { "exposure_pollution_rating" },
@@ -612,6 +633,21 @@ M.INTRO = {
 					cond = { ja = "産業", en = "Industries" },
 					-- true at each of the four speeds: the paragraph only knows the switch
 					res = { ja = "運び出すほど自動で大きくなり（その速さは設定で選べます。初期設定はバニラと同じ）、増産と在庫の増強でさらに育てられます（「公害と産業」）", en = "Grow by themselves the more you ship (how fast is a setting, the same as vanilla by default), and further through the output boost and storage (\"Pollution and industry\")" },
+				},
+				{
+					needs = { "industry_upgrades" },
+					cond = { ja = "産業の公害対策", en = "Industry pollution control" },
+					res = { ja = "産業ウィンドウから公害対策を入れると、その産業の公害が減ります。増産すると、公害も増えます（「公害と産業」）", en = "Fit pollution control from the industry window to cut its pollution; a boost raises pollution too (the \"Pollution and industry\" tab)" },
+				},
+				{
+					needs = { "price_index" },
+					cond = { ja = "物価と賃金", en = "Prices and wages" },
+					res = { ja = "運賃も、建設費と維持費も、年とともに上がります。車両には、乗務員の固定費が毎月かかります（「経済」）", en = "Fares, building costs and upkeep rise over the years, and each vehicle pays a monthly crew cost (the \"Economy\" tab)" },
+				},
+				{
+					needs = { "vehicle_aging" },
+					cond = { ja = "車両の経年劣化", en = "Vehicle ageing" },
+					res = { ja = "耐用年数を過ぎた車両は、運行費・騒音・公害が年々増えます。買い替えると元に戻ります（「経済」）", en = "Past their lifespan, vehicles cost more to run and make more noise and pollution year by year; replacing them resets it (the \"Economy\" tab)" },
 				},
 				{
 					needs = { "late_level_demands" },
@@ -669,8 +705,8 @@ M.UI = {
 	now_no_year = { ja = "今のゲームでの値", en = "In this game now" },
 	expected_now = { ja = "今年の期待速度（市外）: {1} km/h", en = "Expected speed this year (between towns): {1} km/h" },
 	col_town = { ja = "町", en = "Town" },
-	col_ratio_out = { ja = "市外の比", en = "Ratio between towns" },
-	col_mult = { ja = "倍率", en = "Multiplier" },
+	col_ratio_out = { ja = "期待速度の何倍", en = "Times expected speed" },
+	col_mult = { ja = "経験値の倍率", en = "Experience multiplier" },
 	col_pollution = { ja = "公害の評価", en = "Pollution rating" },
 	col_level = { ja = "レベル", en = "Level" },
 	col_lowest = { ja = "いちばん低い評価", en = "Lowest rating" },
@@ -683,16 +719,16 @@ M.UI = {
 	expected_none = { ja = "期待速度の表を読めませんでした。", en = "The expected speed table could not be read." },
 	-- the grey line under the heading where the in-town column was
 	-- (D-20261126-04: trips within a town are not rated)
-	expected_town_off = { ja = "同じ町の中の移動には、速達性の上乗せは付きません。", en = "Trips within one town earn no trip speed bonus." },
+	expected_town_off = { ja = "速達性のボーナスは、市外の移動だけに付きます。", en = "The trip speed bonus goes only to trips between towns." },
 	chart_intercity = { ja = "市外（ほかの町から）", en = "Between towns" },
 	chart_plateau = { ja = "{1}は{2}年代から {3} km/h で一定。", en = "{1}: level at {3} km/h from the {2}s." },
 	chart_this_game = { ja = "{1}（このゲーム、太線）", en = "{1} (this game, thick)" },
 	chart_now = { ja = "今の年代", en = "This decade" },
 	chart_plateau_mark = { ja = "頭打ち", en = "Levels off" },
 	chart_scale_note = { ja = "縦軸は km/h。線が重なる所は同じ値です。", en = "Speeds in km/h. Where lines overlap, the values are the same." },
-	table_show = { ja = "▼ 表で見る", en = "▼ Show as a table" },
-	table_hide = { ja = "▲ 表を閉じる", en = "▲ Hide the table" },
-	expected_note = { ja = "▶ が今の年代です。", en = "▶ marks the current decade." },
+	table_show = { ja = "表で見る", en = "Show as a table" },
+	table_hide = { ja = "表を閉じる", en = "Hide the table" },
+	expected_note = { ja = "→ が今の年代です。", en = "→ marks the current decade." },
 	cars_heading = { ja = "ゲーム中に各時代に登場する自家用車", en = "Cars in the game by decade" },
 	cars_note = { ja = "各年代に登場する自家用車をすべて、登場年の順に並べています（ゲームのデータのまま、MOD の車も含み、どの文化圏も同じ）。期待速度は、車の普及の時期を参考に別に決めた表の値です。", en = "Every residents' car that appears in each decade, by the year it appears, as in the game's data (MOD cars included, the same in every cultural region). The expected speeds are a table of their own, drawn up with the cars' spread in mind." },
 	cars_none = { ja = "ゲームの自家用車のデータをまだ読めていません。", en = "The game's car data has not been read yet." },
@@ -708,8 +744,6 @@ M.UI = {
 	region_how = { ja = "決まり方", en = "Decided" },
 	region_how_auto = { ja = "自動（マップの名前リストから）、{1}年に記録", en = "Automatically (from the map's name list), recorded in {1}" },
 	region_how_set = { ja = "設定で選択、{1}年に記録", en = "Chosen in the settings, recorded in {1}" },
-	region_moving_name = { ja = "移行中", en = "Moving" },
-	region_moving = { ja = "{1}から{2}へ：期待速度はすでに{2}の値。公害の評価は{3}年から{4}年かけて移ります。", en = "From {1} to {2}: the expected speed already uses {2}'s values; the pollution rating moves over {4} years from {3}." },
 	region_none = { ja = "文化圏はまだ決まっていません。", en = "The cultural region is not recorded yet." },
 	decade_label = { ja = "{1}年代", en = "{1}s" },
 	eras_heading = { ja = "時代紹介", en = "Era introductions" },
@@ -784,8 +818,8 @@ M.UI = {
 	-- under the levels tables: how the cargo listed becomes an industry's
 	-- (pollution control: the next candidate; the boost: left out, no
 	-- substitute, D-20261120-26 item 3). Provisional words (aom-text)
-	step_note_pollution = { ja = "候補のうち、その産業が自分で扱う品目と、増産の品目は飛ばして、次の候補を使います。その産業で実際に要る品目は、産業の窓のカードに出ます", en = "A candidate item the industry handles itself, or one of the boost's items, is passed over for the next candidate; the industry window's card shows what that industry actually needs" },
-	step_note_boost = { ja = "その産業が自分で扱う品目は求めません。表で「（…を作る産業が無ければ …）」と候補が添えてある品目なら次の候補に替わり、ほかの品目は代わりなしで外れます。原料産業の増産は下の行のとおりです。その産業で実際に要る品目は、産業の窓のカードに出ます", en = "An item the industry handles itself is not asked for. One the table gives candidates for (\"if nothing makes …\") goes on to the next candidate; any other is left out, nothing in its place. Raw industries' boost is in the rows below. The industry window's card shows what that industry actually needs" },
+	step_note_pollution = { ja = "候補のうち、その産業が自分で扱う品目と、増産の品目は飛ばして、次の候補を使います。その産業で実際に要る品目は、産業ウィンドウのセクションに出ます", en = "A candidate item the industry handles itself, or one of the boost's items, is passed over for the next candidate; the industry window's section shows what that industry actually needs" },
+	step_note_boost = { ja = "その産業が自分で扱う品目は求めません。表で「（…を作る産業が無ければ …）」と候補が添えてある品目なら次の候補に替わり、ほかの品目は代わりなしで外れます。原料産業の増産は下の行のとおりです。その産業で実際に要る品目は、産業ウィンドウのセクションに出ます", en = "An item the industry handles itself is not asked for. One the table gives candidates for (\"if nothing makes …\") goes on to the next candidate; any other is left out, nothing in its place. Raw industries' boost is in the rows below. The industry window's section shows what that industry actually needs" },
 	-- the economy tab's "now" block: vanilla's inflation setting as AoM
 	-- reads it (price_index), then vehicle_aging's last month
 	-- the economy tab's values (vehicle_aging's last month, the inflation
@@ -807,12 +841,11 @@ M.UI = {
 	-- what a value that cannot be read shows (J-12)
 	dash = { ja = "—", en = "—" },
 	-- the growth tab's ratings table (rules = "ratings")
-	ratings_heading = { ja = "町の6つの評価（いちばん低い評価が成長を止める）", en = "The town's six ratings (the lowest holds growth back)" },
+	ratings_heading = { ja = "町の6つの評価（いちばん低い評価が成長を抑えます）", en = "The town's six ratings (the lowest holds growth back)" },
 	col_rating = { ja = "評価", en = "Rating" },
 	col_rating_lowers = { ja = "下げるもの（バニラ）", en = "Lowered by (vanilla)" },
 	col_rating_mod = { ja = "この MOD では", en = "In this mod" },
 	-- the era tab's table (rules = "regions")
-	-- (not "the same end": the subsidy shares differ to the last)
 	regions_heading = { ja = "文化圏で変わるもの", en = "What the cultural region changes" },
 	col_region_what = { ja = "変わるもの", en = "What" },
 	col_region_diff = { ja = "文化圏の違い", en = "Difference" },
@@ -830,8 +863,6 @@ M.UI = {
 	value_sensitivity = { ja = "今年の住民の公害の感度（現代の水準に対する割合）", en = "Residents' pollution sensitivity this year (share of the modern level)" },
 	value_sensitivity_cell = { ja = "{1}・{2}年代: {3}", en = "{1}, {2}s: {3}" },
 	value_sensitivity_cell_noregion = { ja = "{1}年代: {2}", en = "{1}s: {2}" },
-	value_subsidy = { ja = "今年の補助の割合", en = "Subsidy share this year" },
-	value_subsidy_cell = { ja = "{1}: {2}", en = "{1}: {2}" },
 	value_express = { ja = "特急料金の基準", en = "Express fare thresholds" },
 	value_express_cell = { ja = "特急 {1} km/h・急行 {2} km/h", en = "limited express {1} km/h, express {2} km/h" },
 	value_express_year = { ja = "特急 {1} km/h・急行 {2} km/h（{3}年の判定）", en = "limited express {1} km/h, express {2} km/h (rated {3})" },

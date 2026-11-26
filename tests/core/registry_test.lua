@@ -206,3 +206,16 @@ T.test("ctx.configDict: each feature its own copy", function()
 	T.eq(seen.b, "orig")
 	T.eq(load.configDict.nameList, "orig")
 end)
+
+-- D-20261126-21: a hidden feature has no setting the player can see, so a
+-- switch the game hands over (an older save's) does not turn it on
+T.test("options: a hidden feature stays off even when the game hands it 2 (on)", function()
+	local fs = {
+		{ id = "h", name = { ja = "h", en = "h" }, description = { ja = "h", en = "h" }, defaultEnabled = false, hidden = true },
+		{ id = "s", name = { ja = "s", en = "s" }, description = { ja = "s", en = "s" }, defaultEnabled = false },
+	}
+	local o = T.registry.options(fs, { h = 2, s = 2 })
+	T.eq(o.h.enabled, false, "hidden: off")
+	T.eq(o.s.enabled, true, "not hidden: on as handed")
+	T.eq(T.registry.options(fs, { h = "2" }).h.enabled, false, "a numeric string too")
+end)

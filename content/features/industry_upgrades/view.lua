@@ -94,11 +94,12 @@ M.STRINGS = {
 	-- volume, a fitting of two years' upkeep, D-20261118-15)
 	gated_how_boost = { ja = "増産: 貨物を消費している間だけ生産が上がり、公害も増えます（レベルが上がるほど大きく）。", en = "Output boost: production rises only while its cargo is consumed, and pollution rises too (the more, the higher the level)." },
 	-- a raw industry's boost through workers and food (aom-text's draft,
-	-- D-20261120-26 item 8; U6, raw_boost.lua; 2026-11-23: that more than
-	-- one food adds nothing and is eaten all the same, measured by e2e), and
+	-- D-20261120-26 item 8; U6, raw_boost.lua; what two or more foods do is
+	-- food_rule's alone since D-20261126-26: it shows only on a card that
+	-- has this line too, and only where more than one food is listed), and
 	-- the how's line on its workers, where a works' card has the trade
 	-- volume's (gated_how_gate)
-	gated_how_boost_raw = { ja = "増産: 定員が増えます。増えた分の生産は、食料を消費し、労働者が足りている間だけ効き、公害も増えます。食料を2種以上届けても効き目は1種と同じで、どれも消費されます。取引量は要りません。", en = "Output boost: more workers are taken. The extra output comes only while the industry consumes food and has enough workers, and pollution rises too. Two or more foods work no better than one, and each is consumed. No trade volume is needed." },
+	gated_how_boost_raw = { ja = "増産: 定員が増えます。増えた分の生産は、食料を消費し、労働者が足りている間だけ効き、公害も増えます。取引量は要りません。", en = "Output boost: more workers are taken. The extra output comes only while the industry consumes food and has enough workers, and pollution rises too. No trade volume is needed." },
 	gated_how_workers = { ja = "労働者: 直近2年のうちに路線で着いた人数が定員の半分に届かないと、増産もバニラの労働者のボーナスも効きません。", en = "Workers: unless the workers who arrived by line in the last two years reach half the capacity, neither the boost nor vanilla's worker bonus works." },
 	-- U6's card lines for a raw industry: a level's workers needed, white
 	-- while the arrivals reach it, yellow when short (2026-11-23: no word of
@@ -108,8 +109,8 @@ M.STRINGS = {
 	-- at all, and an older save's boost on the bridge's cargo (raw_boost.mode)
 	workers_level = { ja = "このレベルには労働者が {1}人要ります。", en = "This level needs {1} workers." },
 	workers_short_level = { ja = "労働者が足りません（このレベルには {1}人が要ります）。", en = "Not enough workers ({1} needed at this level)." },
-	food_rule = { ja = "食料は1種で足ります。届いた食料は、2種以上でも、労働者が足りなくても、どれも消費されます。", en = "One food is enough; more add nothing. Every food delivered is consumed, even with too few workers." },
-	short_food = { ja = "食料が届いていないため、効いていません（{1}のどれか1つ）。", en = "Not working: no food delivered (any one of {1})." },
+	food_rule = { ja = "食料はどれか1種類で足ります。2種類以上を届けると、どれもそれぞれの量ずつ消費されますが、増産の効果は1種類分のままです。労働者が足りない間も、食料は消費されます。", en = "Any one food is enough. Deliver two or more and each is consumed at its own rate, but the boost is no bigger than with one. Delivered food is consumed even while workers are short." },
+	short_food = { ja = "食料が届いていないため、効いていません（{1}のどれか1種類）。", en = "Not working: no food delivered (any one of {1})." },
 	-- a raw industry's boost without enough workers (D-20261120-26, the
 	-- addition of 2026-11-21: shown on the fitted boost; the arrivals are
 	-- vanilla's workers row, 2026-11-23)
@@ -129,7 +130,7 @@ M.STRINGS = {
 	no_auto_extend = { ja = "この MOD の設定で、産業の自動拡張を止めています。育てるのは増産と在庫の増強です。", en = "This mod's settings stop industries from extending on their own; they grow through the output boost and storage." },
 	-- the canvas' "how it works" of pollution control (Main board)
 	how = {
-		ja = "導入できるのは、その時代の最新の技術だけです。要る貨物は、産業の種類と、そのマップにある産業で、導入するときに決まり、レベルを上げても変わりません（その貨物を作る産業がマップから無くなったときだけ、ほかの候補に替わります）。入れた対策は時代が進んでも効き続け、新しい技術が出ると入れ替えられます。貨物を消費している間だけ効き、途切れたときは対策のない状態に戻るだけで、ペナルティはありません。撤去はいつでもできます（設置費は戻りません）。",
+		ja = "導入できるのは、その時代の最新の技術だけです。要る貨物は、産業の種類と、そのマップにある産業で、導入するときに決まり、レベルを上げても変わりません（その貨物を作る産業がマップから無くなったときだけ、ほかの候補に替わります）。入れた対策は時代が進んでも効き続け、新しい技術が出ると入れ替えられます。貨物を消費している間だけ効き、途切れたときは対策のない状態に戻るだけで、産業にペナルティは付きません。撤去はいつでもできます（設置費は戻りません）。",
 		en = "Only the era's newest technology can be fitted. The cargo is chosen when the measure is fitted, from the kind of industry and the industries on the map, and stays as the levels go up, unless no industry on the map makes it any more and another candidate is made. A fitted measure keeps working as the years pass, and can be replaced when a newer one comes. It works only while its cargo is consumed; when the cargo runs out, the industry is back to how it was without the measure, nothing worse. It can be removed at any time (the fitting cost is not refunded).",
 	},
 	why_factors_off = { ja = "「公害の係数」がオフ（対策は公害の係数で効くため）", en = "\"Pollution factors\" is off (measures work through those factors)" },
@@ -148,7 +149,7 @@ M.STRINGS = {
 	boost_next_locked = { ja = "次のレベル: {1}（{2}年から）", en = "Next upgrade level: {1} (from {2})" },
 	boost_none_yet = { ja = "増産は{1}年から導入できます。", en = "The output boost can be fitted from {1}." },
 	boost_how = {
-		ja = "バニラのブースターと同じく、貨物を消費している間だけ生産が上がり、公害も増えます（レベル1で ×{1} からレベル7で ×{2}。公害対策を付けていれば、その係数は増えた分にも掛かります）。要る貨物は、工場の種類と、そのマップにある産業で、導入するときに決まり、レベルを上げても変わりません（その貨物を作る産業がマップから無くなったときだけ、ほかの候補に替わります）。動力はレベル3・4 が石炭、レベル5 からは燃料です。工場が自分で扱う貨物は求めません。途切れたときは増産のない状態に戻るだけです（ペナルティはありません）。取引量で1レベルずつ受け付けます。維持費はこの産業の生産能力に比例します（増えた産物を2 km運んだときの運賃の4割。原料の運び込みと、増えた公害の分は含めません）。設置費も生産能力に比例します。撤去はいつでもできます（設置費は戻りません）。",
+		ja = "バニラのブースターと同じく、貨物を消費している間だけ生産が上がり、公害も増えます（レベル1で ×{1} からレベル7で ×{2}。公害対策を付けていれば、その係数は増えた分にも掛かります）。要る貨物は、工場の種類と、そのマップにある産業で、導入するときに決まり、レベルを上げても変わりません（その貨物を作る産業がマップから無くなったときだけ、ほかの候補に替わります）。動力はレベル3・4 が石炭、レベル5 からは燃料です。工場が自分で扱う貨物は求めません。途切れたときは増産のない状態に戻るだけで、産業にペナルティは付きません。取引量で1レベルずつ受け付けます。維持費はこの産業の生産能力に比例します（増えた産物を2 km運んだときの運賃の4割。原料の運び込みと、増えた公害の分は含めません）。設置費も生産能力に比例します。撤去はいつでもできます（設置費は戻りません）。",
 		en = "Like a vanilla booster, production rises only while the cargo is consumed, and pollution rises too (x{1} at level 1 up to x{2} at level 7; a fitted pollution control measure also applies to what it adds). The cargo is chosen when it is fitted, from the kind of works and the industries on the map, and stays as the levels go up (it changes only if no industry on the map makes it any more and another candidate is made). For power, levels 3 and 4 take coal and from level 5 on, fuel. A works is never asked for a cargo it already uses or makes. When the cargo runs out, the output is back to how it was without the boost, nothing worse. Taken one level at a time from the trade volume. The upkeep follows this industry's capacity (40% of the fare of the extra output carried 2 km; the inputs carried in and the extra pollution are not counted), and so does the fitting cost. It can be removed at any time (the fitting cost is not refunded).",
 	},
 	-- the boost's tooltip at a raw industry (M.boostHowKey; U6,
@@ -162,8 +163,8 @@ M.STRINGS = {
 	-- factors, {6} {7} the arrivals vanilla's and level 1's capacity want
 	-- (industry_upgrades.lua texts).
 	boost_how_raw = {
-		ja = "原料産業の増産は、労働者の定員を増やします（レベル1の{1}人からレベル7の{2}人。バニラは{3}人）。増えた分の生産が効くのは、食料（魚・肉・野菜・缶詰のうち、この産業が作らないもののどれか1つ）を消費していて、直近2年のうちに路線で着いた労働者が定員の半分に届いている間だけです。そのとき、バニラの労働者のボーナス（産業ごとに生産 +50〜150%）に、加工産業と同じ増産の倍率が掛かり、公害も加工産業と同じく増えます（レベル1で ×{4} からレベル7で ×{5}）。食料だけが途切れたときは、バニラの労働者のボーナスだけが残ります。労働者が足りないときは、増産もバニラの労働者のボーナスも効きません。定員が増えた分、要る人数も増えます（バニラの{6}人に対して、レベル1で{7}人）。足りないとバニラの労働者のボーナスも消えるので、旅客の路線で町から十分に通わせないと、増産の前より生産が減ることもあります。取引量は要りません。原料産業がもともと持つバニラのブースター（炭鉱の道具など）はそのままです。お金は設置費と毎月の維持費で、加工産業と同じく生産能力に比例します。撤去はいつでもできます（設置費は戻りません）。",
-		en = "At a raw industry the boost raises the number of workers it takes ({1} at level 1 up to {2} at level 7; vanilla {3}). The extra output comes only while it consumes food (any one of fish, meat, vegetables and canned food it does not make itself) and the workers who arrived by line in the last two years reach half the capacity; then vanilla's worker bonus (production +50% to +150%, by industry) is multiplied by the same boost as at a processing industry, and pollution rises as at a processing industry too (x{4} at level 1 up to x{5} at level 7). When only the food runs out, vanilla's worker bonus is all that stays. When workers are short, neither the boost nor vanilla's worker bonus works. A larger capacity needs more of them (from {7} at level 1, against vanilla's {6}); short of them vanilla's worker bonus goes too, so without passenger lines bringing enough from the towns, output can fall below what it was before the boost. No trade volume is needed. The vanilla boosters raw industries are built with (tools at a coal mine and the like) stay as they are. The money is a fitting cost and a monthly upkeep, following the capacity as at a processing industry. It can be removed at any time (the fitting cost is not refunded).",
+		ja = "原料産業の増産は、労働者の定員を増やします（レベル1の{1}人からレベル7の{2}人。バニラは{3}人）。増えた分の生産が効くのは、食料（そのマップの気候で手に入り、この産業が作らないもののどれか1種類）を消費していて、直近2年のうちに路線で着いた労働者が定員の半分に届いている間だけです。そのとき、バニラの労働者のボーナス（産業ごとに生産 +50〜150%）に、加工産業と同じ増産の倍率が掛かり、公害も加工産業と同じく増えます（レベル1で ×{4} からレベル7で ×{5}）。食料だけが途切れたときは、バニラの労働者のボーナスだけが残ります。労働者が足りないときは、増産もバニラの労働者のボーナスも効きません。定員が増えた分、要る人数も増えます（バニラの{6}人に対して、レベル1で{7}人）。足りないとバニラの労働者のボーナスも消えるので、旅客の路線で町から十分に通わせないと、増産の前より生産が減ることもあります。取引量は要りません。原料産業がもともと持つバニラのブースター（炭鉱の道具など）も、そのまま効きます。お金は設置費と毎月の維持費で、加工産業と同じく生産能力に比例します。撤去はいつでもできます（設置費は戻りません）。",
+		en = "At a raw industry the boost raises the number of workers it takes ({1} at level 1 up to {2} at level 7; vanilla {3}). The extra output comes only while it consumes food (any one of the foods the map's climate has that it does not make) and the workers who arrived by line in the last two years reach half the capacity; then vanilla's worker bonus (production +50% to +150%, by industry) is multiplied by the same boost as at a processing industry, and pollution rises as at a processing industry too (x{4} at level 1 up to x{5} at level 7). When only the food runs out, vanilla's worker bonus is all that stays. When workers are short, neither the boost nor vanilla's worker bonus works. A larger capacity needs more of them (from {7} at level 1, against vanilla's {6}); short of them vanilla's worker bonus goes too, so without passenger lines bringing enough from the towns, output can fall below what it was before the boost. No trade volume is needed. The vanilla boosters raw industries are built with (tools at a coal mine and the like) work as before. The money is a fitting cost and a monthly upkeep, following the capacity as at a processing industry. It can be removed at any time (the fitting cost is not refunded).",
 	},
 
 
@@ -177,8 +178,8 @@ M.STRINGS = {
 	storage_no_cargo = { ja = "貨物は要りません", en = "No cargo needed" },
 	storage_none_yet = { ja = "在庫の増強は{1}年から導入できます。", en = "Storage can be fitted from {1}." },
 	storage_how = {
-		ja = "産業の産物の在庫と、加工産業の原料の在庫をレベルごとに ×1.5、×2、×2.5 にします（原料産業がもともと持つバニラのブースターの貨物、炭鉱の道具などの在庫はそのまま）。貨物も取引量も要りません。お金は設置費と毎月の維持費です（維持費は生産能力に比例: レベルごとに能力の5%分の産物を2 km運ぶ運賃の4割。設置費はそのレベルの維持費の2年分）。1回に1レベルずつ上げられます。建て替えのとき在庫の中身が残るかは未確認です。撤去はいつでもできます（設置費は戻りません）。",
-		en = "The industry's output stocks, and a processing industry's input stocks, x1.5, x2 or x2.5 by level (the stock of a raw industry's vanilla booster cargo, tools at a coal mine and the like, stays as it is). Neither cargo nor trade volume is needed; the money is a fitting cost and the monthly upkeep (the upkeep in proportion to the capacity: 40% of the fare of 5% of it carried 2 km, a level; the fitting two years of the level's upkeep). Levels go up one at a time. Whether a rebuild keeps what is in the stocks is not confirmed yet. It can be removed at any time (the fitting cost is not refunded).",
+		ja = "産業のすべての在庫を、レベルごとに ×1.5、×2、×2.5 にします。貨物も取引量も要りません。お金は設置費と毎月の維持費です（維持費は生産能力に比例: レベルごとに能力の5%分の産物を2 km運ぶ運賃の4割。設置費はそのレベルの維持費の2年分）。1回に1レベルずつ上げられます。建て替えのとき在庫の中身が残るかは未確認です。撤去はいつでもできます（設置費は戻りません）。",
+		en = "All of the industry's stocks x1.5, x2 or x2.5 by level. Neither cargo nor trade volume is needed; the money is a fitting cost and the monthly upkeep (the upkeep in proportion to the capacity: 40% of the fare of 5% of it carried 2 km, a level; the fitting two years of the level's upkeep). Levels go up one at a time. Whether a rebuild keeps what is in the stocks is not confirmed yet. It can be removed at any time (the fitting cost is not refunded).",
 	},
 	-- the shipping gate (D-20261116-69), the boost's only (D-20261118-15): a
 	-- stock bar with "{have}/{need}" beside it, as items (years x the

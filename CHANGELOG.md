@@ -11,6 +11,72 @@ copies of the same version taken between releases.
 
 ## [Unreleased]
 
+### Changed
+- Industry upgrades, a raw industry's boost: the food it eats follows the
+  workers the level wants, 3 meat a year for each one over vanilla's 10
+  (15 at level 1 up to 195 at level 7; fish and vegetables twice, tinned
+  food half), one unit at a time, each food on a rule of its own.
+- Industry upgrades, storage: every stock of the industry grows by the
+  level, also the stocks the other upgrades add (their cargo, a raw
+  industry's food) and a raw industry's vanilla booster cargo (tools at a
+  coal mine). The money stays as it was.
+- AoM window, "Expected speed" tab: the rules are grouped under three
+  headings (what is measured, the expected speed it is compared with, the
+  bonus for the town), with the expected speed table under the second;
+  "a ratio of 2" now reads "twice the expected speed". The express fares
+  (their rules, hint and background) moved here from the economy tab, as
+  a fourth heading, and "Getting started" has a line for them.
+- Era introductions: the inflation line gives only the level and the
+  yearly rates; what AoM does with the setting is in the AoM window.
+- Wording: the trip speed reward is called a bonus throughout, and late
+  perishable cargo is said to get no surcharge (as in vanilla, it still
+  lowers the town's delivery rating).
+- The public transport subsidy is now off and no longer offered in the
+  settings or shown in the AoM window: its effect was hard to see for how
+  much it asked the player to follow.
+- AoM window, "Pollution and industry" tab: the hints say what each step
+  brings; the depot and maintenance building hints are one, shown whatever
+  those settings are.
+- Japanese texts: windows are named as in the game ("産業ウィンドウ" and so
+  on), and the parts the mod adds to them are "sections".
+- Era introductions: the "changes to the game" lines give the values only
+  (the express fare thresholds without how they are made, the industry
+  upgrades led by their year, the bonus explanation of the 1900s gone).
+- AoM window: rules reworded where they read wrongly (the fare beyond the
+  minimum distance, the construction bill, vehicle ageing's years and
+  maxima now as set, prosperity, the express fare's speed);
+  "Getting started" has lines for prices and wages, vehicle ageing and
+  industry pollution control.
+- Raw industries' boost: the food is said to be one the map's climate has.
+- The mod's description marks its sections with ● (the English font has
+  no ■).
+
+### Removed
+- Explanations of changing the cultural region or the inflation setting in
+  a running save (settings, AoM window, mod.io page): a mid-game change is
+  not supported.
+- The in-town line of the trip speed bonus's description and two hints on
+  the pollution tab (vanilla's "boosted" label, the greenify icon).
+- What happens to industries greenified before (settings, AoM window,
+  mod.io page): a new game has none, as the greenify tool is gone.
+- The public transport subsidy from the cultural regions' first
+  introduction.
+
+### Fixed
+- AoM window in English: the "Show as a table" / "Hide the table" buttons
+  and the mark of this decade in the expected speed tables showed an empty
+  box, since the English font has no ▼ ▲ ▶. The buttons now show the
+  game's own fold arrow, as the other folds in the window do, and the
+  decade is marked "→", in every language.
+- AoM window: at the large font, the expected speed table cut its
+  "Expected between towns" heading short; the speed column is now wide
+  enough for it.
+- Industry upgrades: the output boost of a raw industry on a subarctic or
+  dry map crashed the game (it asked for vegetables or fish, which those
+  maps do not have). It now asks only for the foods the map has, and a
+  level whose rebuild would need a cargo the map does not have is not
+  offered and never sent.
+
 ## [0.9.1] - 2026-11-26
 
 ### Changed

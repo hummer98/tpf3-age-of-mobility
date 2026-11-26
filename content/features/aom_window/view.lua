@@ -34,6 +34,13 @@ M.EV_HINTS = "aom_window.hints"   -- the welcome page's check -> game script: { 
 -- ({ hint = key | "all" }), the switch set ({ on = true | false })
 M.EV_HINT_RESET = "aom_window.hint_reset"
 M.EV_HINTS_SET = "aom_window.hints_set"
+-- this decade's row in the expected-speed tables, in every language: the
+-- English font (Lato) has no ▶ / ▼ / ▲ and no ideographic space (they come
+-- out as tofu), so an arrow both Lato and Noto CJK carry, and ASCII spaces
+-- about as wide as "→ " in Lato (→ 1.0 em + space 0.26 em = 5 spaces) so
+-- the other rows' years line up roughly with the marked one
+M.NOW_MARK = "→ "
+M.NOW_PAD = "     "
 -- a test event sent by hand (dev_tests on), relayed the same way: marks
 -- seen as closing them would ({ welcome = true, era = true, hint = key },
 -- each optional; era: the decade due, else this year's), so an automated
@@ -755,10 +762,10 @@ function live.era(input, ui, blocks)
 		rows[#rows + 1] = { ui("region_heading"), name(region.current(s)) }
 		local how = s.setting == "auto" and "region_how_auto" or "region_how_set"
 		rows[#rows + 1] = { ui("region_how"), M.fill(ui(how), tostring(s.recordedYear or "?")) }
-		if s.from and region.valid(s.from) then
-			rows[#rows + 1] = { ui("region_moving_name"), M.text(M.fill(ui("region_moving"), name(s.from), name(s.region),
-				tostring(s.switchYear and math.floor(s.switchYear) or "?"), tostring(region.TRANSITION_YEARS))) }
-		end
+		-- no "Moving" row while a switch is under way: a region changed
+		-- mid-game is not supported, so the window does not speak of it
+		-- (D-20261126-16, D-20261126-23); the switch itself still blends
+		-- (region.mix) and its own notice is left as it is
 	else
 		rows[#rows + 1] = { ui("region_heading"), ui("region_none") }
 	end
@@ -794,7 +801,7 @@ local function carBlocks(model, decades, now, ui, blocks)
 			for _, c in ipairs(d and type(g.cars) == "table" and g.cars or {}) do
 				local v = type(c) == "table" and tonumber(c.kmh) or nil
 				if v then
-					local label = named and "" or ((d == now and "▶ " or "　") .. M.fill(ui("year_row"), d))
+					local label = named and "" or ((d == now and M.NOW_MARK or M.NOW_PAD) .. M.fill(ui("year_row"), d))
 					named = true
 					local y = tonumber(c.year)
 					rows[#rows + 1] = { label, c.name ~= nil and tostring(c.name) or "-", M.fill(ui("kmh"), string.format("%.0f", v)),
@@ -935,7 +942,7 @@ function rules.expected(input, ui, blocks)
 		local d = type(e) == "table" and tonumber(e.decade) or nil
 		if d then
 			decades[#decades + 1] = d
-			rows[#rows + 1] = { (d == now and "▶ " or "　") .. M.fill(ui("year_row"), d), M.fill(ui("kmh"), tableKmh(e.intercityKmh)) }
+			rows[#rows + 1] = { (d == now and M.NOW_MARK or M.NOW_PAD) .. M.fill(ui("year_row"), d), M.fill(ui("kmh"), tableKmh(e.intercityKmh)) }
 		end
 	end
 	local header = { ui("col_year"), ui("col_expected_out") }
@@ -955,11 +962,16 @@ function rules.expected(input, ui, blocks)
 	local cok, chart = pcall(speedChart, model, input, ui, r, decades, now)
 	local folded = cok and chart ~= nil
 	if folded then blocks[#blocks + 1] = chart end
-	-- the ▶ note belongs to the table: over a folded one it would point at
+	-- the → note belongs to the table: over a folded one it would point at
 	-- nothing, so it goes with the table (ui.lua shows it when opened)
 	local note = M.text(ui("expected_note"))
 	if not folded then blocks[#blocks + 1] = { kind = "p", text = note } end
-	blocks[#blocks + 1] = { kind = "table", header = header, rows = rows,
+	-- weights 1 : 4 (aom-w1of5 / aom-w4of5): the plain cells' 140 cut the
+	-- between-towns heading at the large font ("Expected betwee", English,
+	-- 2026-11-26); with the in-town column gone the row has room, and the
+	-- year keeps about the plain first cell's 200, so it still lines up
+	-- with the cars' table under it
+	blocks[#blocks + 1] = { kind = "table", header = header, rows = rows, weights = { 1, 4 },
 		fold = folded and "expected" or nil, show = ui("table_show"), hide = ui("table_hide"), note = folded and note or nil }
 	carBlocks(model, decades, now, ui, blocks)
 end
@@ -1028,20 +1040,38 @@ local function valueOf(ui, fn)
 	return ui("dash")
 end
 
+-- The tab a value of a feature goes on: the first in tabs.TABS whose
+-- features list it (a feature listed on two tabs, as
+-- exposure_pollution_rating on pollution and growth, shows its value once,
+-- on the first); nil when no tab lists it. Read each call, not cached.
+function M.valueTab(id)
+	for _, t in ipairs(tabs.TABS) do
+		for _, f in ipairs(t.features or {}) do
+			if f.id == id then return t.key end
+		end
+	end
+	return nil
+end
+
 -- The values of this year the features work with that the window did not
 -- show before (J-12): the price and wage index (price_index), the
 -- residents' pollution sensitivity (exposure_pollution_rating), the
--- subsidy share (transit_subsidy), the express fare thresholds
--- (express_fare). A row only while its feature is on (a feature that is off
+-- express fare thresholds (express_fare). No subsidy share: transit_subsidy
+-- is off and kept out of the window (D-20261126-21), and with it off the
+-- row could never show. A row only while its feature is on (a feature that is off
 -- does not apply its value to this game); "—" when it cannot be read. Read
 -- as the features read them: the indices from this GUI's inflation rates
--- (input.inflation, price_index.currentRates), the sensitivity and the
--- share from the era slice and the year with the features' own modules
--- (input.models.exposure, input.models.subsidy), the thresholds from
+-- (input.inflation, price_index.currentRates), the sensitivity from the era
+-- slice and the year with the feature's own module
+-- (input.models.exposure), the thresholds from
 -- express_fare's saved slice (input.express.th, written by its monthly
 -- rating). Returns { { name, value } }.
+-- A row goes on its feature's tab (M.valueTab), not on a tab named here:
+-- moving a feature between tabs in tabs.lua moves its value with it
+-- (D-20261126-18: the express thresholds from the economy tab to speed).
 function M.values(input, ui, tabKey)
 	local out = {}
+	local function here(id) return M.valueTab(id) == tabKey and input.isOn(id) == true end
 	local year = tonumber(input.year)
 	local models = type(input.models) == "table" and input.models or {}
 	local function add(name, fn) out[#out + 1] = { ui(name), valueOf(ui, fn) } end
@@ -1052,7 +1082,7 @@ function M.values(input, ui, tabKey)
 		local r = speedRegion(input)
 		return r ~= nil and regionLabel(input, r) or nil
 	end
-	if tabKey == "pollution" and input.isOn("exposure_pollution_rating") == true then
+	if here("exposure_pollution_rating") then
 		add("value_sensitivity", function()
 			local m = models.exposure
 			if not year or type(m) ~= "table" or type(m.regionEraFactor) ~= "function" then return nil end
@@ -1063,54 +1093,39 @@ function M.values(input, ui, tabKey)
 			return M.fill(ui("value_sensitivity_cell"), name, math.floor(year / 10) * 10, pctFine(v))
 		end)
 	end
-	if tabKey == "economy" then
-		if input.isOn("price_index") == true then
-			for _, spec in ipairs({ { "value_price", "priceAt" }, { "value_wage", "wageAt" } }) do
-				add(spec[1], function()
-					if not year or type(input.inflation) ~= "table" then return nil end
-					local v = priceIndex[spec[2]](year, input.inflation)
-					if type(v) ~= "number" or v ~= v then return nil end
-					return M.fill(ui("value_index"), string.format("%.2f", v))
-				end)
+	if here("price_index") then
+		for _, spec in ipairs({ { "value_price", "priceAt" }, { "value_wage", "wageAt" } }) do
+			add(spec[1], function()
+				if not year or type(input.inflation) ~= "table" then return nil end
+				local v = priceIndex[spec[2]](year, input.inflation)
+				if type(v) ~= "number" or v ~= v then return nil end
+				return M.fill(ui("value_index"), string.format("%.2f", v))
+			end)
+		end
+	end
+	if here("express_fare") then
+		add("value_express", function()
+			local th = type(input.express) == "table" and input.express.th or nil
+			if type(th) ~= "table" or type(th.limited) ~= "number" or type(th.express) ~= "number" then return nil end
+			-- half up (string.format rounds half to even: 64.5 gave 64)
+			local l, e = tostring(math.floor(th.limited + 0.5)), tostring(math.floor(th.express + 0.5))
+			-- from 1981 the super tier's threshold first (express_fare
+			-- saves it in th.super once open; never the floor then)
+			local sup = type(th.super) == "number" and th.super or nil
+			if sup and sup > 0 then
+				local su = tostring(math.floor(sup + 0.5))
+				if type(th.year) == "number" then return M.fill(ui("value_express_year_super"), su, l, e, math.floor(th.year)) end
+				return M.fill(ui("value_express_cell_super"), su, l, e)
 			end
-		end
-		if input.isOn("transit_subsidy") == true then
-			add("value_subsidy", function()
-				local m = models.subsidy
-				if not year or type(m) ~= "table" or type(m.rate) ~= "function" then return nil end
-				local v = m.rate(input.era, year)
-				if type(v) ~= "number" then return nil end
-				local mult = input.subsidyMult == nil and 1 or tonumber(input.subsidyMult)
-				if not mult then return nil end
-				local name = regionName()
-				if not name then return pctFine(v * mult) end
-				return M.fill(ui("value_subsidy_cell"), name, pctFine(v * mult))
-			end)
-		end
-		if input.isOn("express_fare") == true then
-			add("value_express", function()
-				local th = type(input.express) == "table" and input.express.th or nil
-				if type(th) ~= "table" or type(th.limited) ~= "number" or type(th.express) ~= "number" then return nil end
-				-- half up (string.format rounds half to even: 64.5 gave 64)
-				local l, e = tostring(math.floor(th.limited + 0.5)), tostring(math.floor(th.express + 0.5))
-				-- from 1981 the super tier's threshold first (express_fare
-				-- saves it in th.super once open; never the floor then)
-				local sup = type(th.super) == "number" and th.super or nil
-				if sup and sup > 0 then
-					local su = tostring(math.floor(sup + 0.5))
-					if type(th.year) == "number" then return M.fill(ui("value_express_year_super"), su, l, e, math.floor(th.year)) end
-					return M.fill(ui("value_express_cell_super"), su, l, e)
-				end
-				-- the floor (express_fare model.LIMITED_FLOOR_KMH) rather than
-				-- the car x factor: said, as the line window does. The flag
-				-- alone: a slice saved before the floor has no floor in it,
-				-- and the next month's rating writes the flag.
-				local floor = th.floor == true
-				local suffix = floor and "_floor" or ""
-				if type(th.year) == "number" then return M.fill(ui("value_express_year" .. suffix), l, e, math.floor(th.year)) end
-				return M.fill(ui("value_express_cell" .. suffix), l, e)
-			end)
-		end
+			-- the floor (express_fare model.LIMITED_FLOOR_KMH) rather than
+			-- the car x factor: said, as the line window does. The flag
+			-- alone: a slice saved before the floor has no floor in it,
+			-- and the next month's rating writes the flag.
+			local floor = th.floor == true
+			local suffix = floor and "_floor" or ""
+			if type(th.year) == "number" then return M.fill(ui("value_express_year" .. suffix), l, e, math.floor(th.year)) end
+			return M.fill(ui("value_express_cell" .. suffix), l, e)
+		end)
 	end
 	return out
 end
@@ -1442,8 +1457,13 @@ function M.ruleTab(input, ui, tab, present, nowHeading)
 					if alt and input.optionValue and input.optionValue(r.option[1], r.option[2]) == alt.value then
 						res = input.tr(M.ID, key .. "_r" .. n .. "_alt", alt.res)
 					end
-					local label = input.optionLabel and input.optionLabel(r.option[1], r.option[2])
-					cond, res = M.fill(cond, label or "?"), M.fill(res, label or "?")
+					local function labelOf(o) return input.optionLabel and input.optionLabel(o[1], o[2]) or "?" end
+					-- option.more: further settings as {2}, {3}, ... (vehicle
+					-- ageing's years and maxima, N5)
+					local labels = { labelOf(r.option) }
+					for _, o in ipairs(r.option.more or {}) do labels[#labels + 1] = labelOf(o) end
+					local up = table.unpack or unpack
+					cond, res = M.fill(cond, up(labels)), M.fill(res, up(labels))
 				end
 				cond, res = M.text(speedFill(cond)), M.text(speedFill(res))
 				-- text: the row as one line, for whatever reads a block as text
@@ -1677,11 +1697,11 @@ end
 --   towns        live.lua rows { id, name, level, ratings, demands } (nil)
 --   ratingName(r)  a rating's name (base's _()), nil for the fallback
 --   nameOf(id)   a town's name for an id not in towns
---   models       { speed, exposure, subsidy } model
---                modules (exposure: exposure_pollution_rating/exposure.lua,
---                subsidy: transit_subsidy/rates.lua)
+--   models       { speed, exposure } model modules (speed:
+--                passenger_speed_xp/model.lua, exposure:
+--                exposure_pollution_rating/exposure.lua; no subsidy share,
+--                D-20261126-21)
 --   inflation    price_index.currentRates() of this GUI (nil: unreadable)
---   subsidyMult  transit_subsidy's setting factor (nil: x1)
 --   express      ctx.peek of express_fare (its saved thresholds .th)
 --   backgrounds  the approved background paragraphs (backgrounds.lua);
 --                nil: the file tabs.lua loaded, false: none
@@ -1729,6 +1749,7 @@ end
 -- input: lang, tr, isOn, era (era_and_region's slice), texts, region,
 -- vehicleModels (M.vehicleRows' models; nil: every vehicle line shown),
 -- decade (the one to show; nil or outside the written range: none),
+-- subsidyMult (transit_subsidy's setting factor for its line; nil: x1),
 -- pending (the decade opened by itself, marked seen when the popup closes
 -- on it). Returns nil when there is nothing to show; else
 --   { decade, title (window bar), heading ("1900年代（欧州）／<title>"),

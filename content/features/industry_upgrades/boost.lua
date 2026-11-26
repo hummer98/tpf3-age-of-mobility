@@ -346,15 +346,17 @@ function M.cargoFor(step, stocks, params, ctx)
 	local s = M.STEPS[tonumber(step) or 0]
 	if not s then return {} end
 	-- a raw industry's boost through workers and food (U6): any one of the
-	-- foods it does not make (an "or"), by their own weights against the
-	-- food's reference, and the level's person capacity (recipe.apply)
+	-- foods it does not make (an "or"), each its own amount by the workers
+	-- the level wants (raw_boost.foodPerYear, D-20261126-26), and the
+	-- level's person capacity (recipe.apply); only the foods the map shows
+	-- (raw_boost.allowedFoods: the game script's key)
 	if rawBoost.builds(M.groupOf(stocks, ctx), params) then
 		local own = {}
 		for _, list in ipairs({ type(stocks) == "table" and stocks or {}, type(ctx) == "table" and type(ctx.stocks) == "table" and ctx.stocks or {} }) do
 			for _, st in ipairs(list) do own[#own + 1] = st end
 		end
-		return rawBoost.foods(own), nil,
-			{ any = true, referenceWeight = rawBoost.REFERENCE_WEIGHT, workers = true }
+		return rawBoost.foods(own, rawBoost.allowedFoods(params)), nil,
+			{ any = true, workers = true, perYear = function(c) return rawBoost.foodPerYear(step, c) end }
 	end
 	local own = {}
 	for _, list in ipairs({ type(stocks) == "table" and stocks or {}, type(ctx) == "table" and type(ctx.stocks) == "table" and ctx.stocks or {} }) do

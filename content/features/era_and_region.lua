@@ -28,8 +28,8 @@ F.params = {
 		key = "region",
 		name = { ja = "文化圏", en = "Cultural region" },
 		tooltip = {
-			ja = "自動はマップの町の名前リストから決める。セーブの途中で変えると通知が出る。期待速度は次の月から新しい文化圏の値になり、公害の評価は数年かけて新しい文化圏へ移る。",
-			en = "Auto follows the map's name list (where town names come from). Changing it in a running save is announced: the expected speed takes the new cultural region's values from the next month, and the pollution rating moves to the new cultural region over a few years.",
+			ja = "「自動」にすると、マップの町の名前のリストから決める。",
+			en = "Auto follows the map's name list (where town names come from).",
 		},
 		values = {
 			{ value = "auto", ja = "自動（名前リストから）", en = "Auto (from the name list)" },
@@ -43,8 +43,8 @@ F.params = {
 		key = "notices",
 		name = { ja = "時代紹介の出し方", en = "Era introductions" },
 		tooltip = {
-			ja = "新しい年代になったとき、時代紹介を専用のポップアップで開くか、バニラの通知で出すか。最初の文化圏の解説は「出さない」以外なら通知で出る。文化圏の記録と、設定を変えたときの通知はどの値でも行う。これまでの年代の紹介は、AoM ウィンドウの「時代と文化圏」タブの年代ボタンから読み直せる。",
-			en = "Whether each new decade opens a dedicated era-introduction popup or comes as a vanilla notification. The first cultural region explanation comes as a notification unless this is Off. The cultural region is recorded, and a setting change announced, either way. Past decades' introductions can be reread from the decade buttons on the AoM window's \"Era & region\" tab.",
+			ja = "新しい年代になったとき、時代紹介を専用のポップアップで開くか、バニラの通知で出すか。最初の文化圏の解説は「出さない」以外なら通知で出る。この設定がどの値でも、文化圏は記録する。これまでの年代の紹介は、AoM ウィンドウの「時代と文化圏」タブの年代ボタンから読み直せる。",
+			en = "Whether each new decade opens a dedicated era-introduction popup or comes as a vanilla notification. The first cultural region explanation comes as a notification unless this is Off. The cultural region is recorded either way. Past decades' introductions can be reread from the decade buttons on the AoM window's \"Era & region\" tab.",
 		},
 		-- index 1 and 2 keep what "Show" / "Hide" were before (saves keep
 		-- the index): shown, now in the era popup, and off

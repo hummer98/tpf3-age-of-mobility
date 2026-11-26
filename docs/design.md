@@ -18,9 +18,13 @@ Even so, within a town speed makes little difference. Stops are close together, 
 
 - Features: Passenger XP by trip speed
 
+In vanilla, trams and light rail are very well favoured and railways tend to lose out. So the express fare applies to railways, and trams and light rail are left out. As cars get faster the limited express threshold rises and is harder to reach, so the limited express's rate rises with the era too. The super express threshold, 150 km/h on average with stops, is set as railways' last goal, reached only by running high-speed trains on a large map with long distances between stations.
+
+- Features: Express fares
+
 ## Pollution and industry
 
-In vanilla, the more you ship from an industry, the more it grows by itself, and its pollution grows with it. As this mod gives each industry its own pollution control, the automatic extension is the same as in vanilla. On top of that, you choose which industries to grow further through their upgrades (output boost and storage).
+In vanilla, the more you ship from an industry, the more it grows by itself, and its pollution grows with it. The pollution an extension adds can be held down by each industry's own pollution control, so the automatic extension is the same as in vanilla. On top of that, you choose which industries to grow further through their upgrades (output boost and storage).
 
 - Features: Industry auto-extension speed
 
@@ -48,7 +52,7 @@ Vanilla towns could mark you down for late cargo or for passengers kept waiting,
 
 - Features: Pollution sensitivity by era and cultural region
 
-This mod sees a town's growth not as a matter of headcount but of how steadily the cargo it wants arrives. The game moves on even when the population does not grow.
+This mod sees a town's growth not as a matter of headcount but of how steadily the cargo it wants arrives. Even when the population does not grow, the town keeps growing as long as the cargo it wants keeps arriving.
 
 - Features: Late-game XP by prosperity
 
@@ -71,14 +75,6 @@ If fares only grew with distance, transport within towns, where most rides are s
 In vanilla, a vehicle past its lifespan suffers no penalty. This mod brings in ageing: a vehicle past its lifespan grows dearer to run and dirtier. And since in reality railway vehicles stay in service far longer than buses or trucks, rail is given longer lifespans.
 
 - Features: Vehicle lifespans (rail lasts longer), Vehicle ageing
-
-The public transport subsidy reflects how policy differs between the cultural regions. Europe pays a large share of running costs from public money, North America's federal aid came later, and Japan's private railways have paid their way from fares.
-
-- Features: Public transport subsidy
-
-In this game railways tend to lose out to trams, so the express fare applies to railways. Trams and light rail, already very well favoured in vanilla, are left out of it. As cars get faster the limited express threshold rises and is harder to reach, so the limited express's rate rises with the era too. The super express is the last goal, for railways with long distances between stations on a large map.
-
-- Features: Express fares
 
 Vanilla ships each carried very little, and as the eras changed, much the same carry-anything ships simply came back, and ports handled cargo no faster after containers arrived than before. So in this mod cargo ships and tankers carry what the real ships of their era did: the bigger the ship, the less it costs per unit carried, but the longer it stays in port. From 1966 a container yard added to a port lightens that burden for the goods cargo (books, clothes, tools, food and the like) that large ships carry. Ships that take almost anything load and unload slowly, so ships built for one cargo, such as fishing boats, tankers and bulk carriers, keep a reason to be chosen.
 
@@ -126,9 +122,13 @@ Transport Fever 3 は、住民一人ひとりが家から目的地まで移動�
 
 - 機能: 速達性で旅客の経験値を増やす
 
+バニラでは、トラムとライトレールが非常に優遇されていて、鉄道が不利になりがちです。そこで特急料金は鉄道を対象にし、トラムとライトレールは外しました。自家用車が速くなるほど特急の基準は上がって届きにくくなるので、特急の率も時代とともに上げました。超特急の基準は停車込みの平均で 150 km/h とし、駅の間を長く取れる広いマップで高速鉄道を走らせてやっと届く、鉄道の最後の目標に位置づけました。
+
+- 機能: 特急料金（速い路線の割増）
+
 #### 公害と産業
 
-バニラでは、運び出すほど産業が自動的に大きくなり、そのぶん公害も増えていきます。この MOD には産業ごとの公害対策があるので、自動的な拡張はバニラと同じにしてあります。そのうえで、どの産業をさらに育てるかは、産業のアップグレード（増産と在庫の増強）でプレイヤーが選べます。
+バニラでは、運び出すほど産業が自動的に大きくなり、そのぶん公害も増えていきます。拡張で増える公害は、産業ごとの公害対策で抑えられるので、自動的な拡張はバニラと同じにしました。そのうえで、どの産業をさらに育てるかは、産業のアップグレード（増産と在庫の増強）でプレイヤーが選べます。
 
 - 機能: 産業の自動拡張の速さ
 
@@ -156,7 +156,7 @@ Transport Fever 3 は、住民一人ひとりが家から目的地まで移動�
 
 - 機能: 公害の感度を時代と文化圏で
 
-町の成長は、人の数ではなく、欲しい貨物がどれだけ安定して届くかで決まるものと考えました。人口が伸びなくても、ゲームが先へ進むようにしています。
+町の成長は、人の数ではなく、欲しい貨物がどれだけ安定して届くかで決まるものと考えました。人口が伸びなくても、欲しい貨物が届き続ければ町は育ち続けます。
 
 - 機能: 豊かさで終盤の経験値を増やす
 
@@ -179,14 +179,6 @@ Transport Fever 3 は、住民一人ひとりが家から目的地まで移動�
 バニラでは、耐用年数を過ぎても車両にペナルティはありません。この MOD では、耐用年数を過ぎた車両の費用と公害が増えていく経年劣化を入れました。そのうえで、鉄道の車両は現実にはバスやトラックよりずっと長く使われるので、耐用年数を長く取りました。
 
 - 機能: 車両の耐用年数（鉄道は長持ち）、車両の経年劣化
-
-公共交通への補助は、文化圏ごとの政策の違いを表します。欧州は運行費の大きな部分を公費で賄い、北米は連邦の補助が後から入り、日本は私鉄が運賃で採算を取ってきました。
-
-- 機能: 公共交通への補助
-
-このゲームでは、トラムに比べて鉄道が不利になりがちなので、特急料金は鉄道を対象にしました。なお、バニラにおけるトラムとライトレールは非常に優遇されているので、この対象から外しています。自家用車が速くなるほど特急の基準は上がって届きにくくなるので、特急の率も時代とともに上げました。超特急は、広いマップで駅の間を長く取った鉄道の、最後の目標です。
-
-- 機能: 特急料金（速い路線の割増）
 
 バニラの船は、1隻で運べる量がとても小さく、時代が変わっても、何でも運べる似た船が出てくるだけで、コンテナが登場した後も、港の荷役の速さは変わりませんでした。そこでこの MOD では、貨物船とタンカーの積載量をその時代の実際の船に合わせて直し、大きい船ほど運ぶ量あたり安く、そのかわり港で長く止まるようにしました。1966年からは、港に建てるコンテナヤードで、大型船が運ぶ商品貨物（本・衣類・工具・食料など）ではその足かせが軽くなります。何でも積める船は港での積み下ろしを遅くし、漁船・タンカー・ばら積み船のように積むものの決まった船に、選ぶ理由が残るようにしました。
 

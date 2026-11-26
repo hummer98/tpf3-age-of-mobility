@@ -485,22 +485,6 @@
 			"defaultIndex": 1
 		},
 		{
-			"key": "transit_subsidy",
-			"name": "hummer_age_of_mobility_transit_subsidy_name",
-			"tooltip": "hummer_age_of_mobility_transit_subsidy_tip",
-			"uiType": "Button",
-			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
-			"defaultIndex": 1
-		},
-		{
-			"key": "transit_subsidy__mult",
-			"name": "hummer_age_of_mobility_transit_subsidy__mult_name",
-			"tooltip": "hummer_age_of_mobility_transit_subsidy__mult_tip",
-			"uiType": "ComboBox",
-			"values": ["hummer_age_of_mobility_transit_subsidy__mult_v1", "hummer_age_of_mobility_transit_subsidy__mult_v2", "hummer_age_of_mobility_transit_subsidy__mult_v3", "hummer_age_of_mobility_transit_subsidy__mult_v4"],
-			"defaultIndex": 2
-		},
-		{
 			"key": "cargo_freshness",
 			"name": "hummer_age_of_mobility_cargo_freshness_name",
 			"tooltip": "hummer_age_of_mobility_cargo_freshness_tip",

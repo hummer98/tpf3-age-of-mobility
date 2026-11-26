@@ -41,8 +41,8 @@ local F = {}
 F.id = "dev_tests"
 F.name = { ja = "開発用の試験の機能", en = "Development test tools" }
 F.description = {
-	ja = "開発用。外部の道具から送る試験用のイベント（AoM ウィンドウの試験の表示、産業の在庫の試験、いちごの手動の配置など）、試験用のログ（折りたたみのクリックごとの行、読み込み後の費用の記録の調べ）、各機能の開発用の設定（排出の係数の試験、乗客の経験値の全数計算、いちごの町の窓のカード）を有効にします。ふだんのプレイではオフのままにしてください。",
-	en = "Development only. Enables the test events sent from outside tools (the AoM window's test views, the industry stock test, placing strawberries by hand, ...), the test log lines (one per fold click, the check of the cost bookings after a load) and the features' development settings (the emission factor test, the full passenger experience count, the strawberry town window card). Leave it off for normal play.",
+	ja = "開発用。外部の道具から送る試験用のイベント（AoM ウィンドウの試験の表示、産業の在庫の試験、いちごの手動の配置など）、試験用のログ（折りたたみのクリックごとの行、読み込み後の費用の記録の調べ）、各機能の開発用の設定（排出の係数の試験、乗客の経験値の全数計算、いちごの町ウィンドウのセクション）を有効にします。ふだんのプレイではオフのままにしてください。",
+	en = "Development only. Enables the test events sent from outside tools (the AoM window's test views, the industry stock test, placing strawberries by hand, ...), the test log lines (one per fold click, the check of the cost bookings after a load) and the features' development settings (the emission factor test, the full passenger experience count, the strawberry town window section). Leave it off for normal play.",
 }
 F.defaultEnabled = false
 

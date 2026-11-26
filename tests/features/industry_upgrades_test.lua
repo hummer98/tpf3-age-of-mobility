@@ -527,29 +527,45 @@ T.test("needs: the stock size is fixed by level, 100 to level 4 and 200 from 5 (
 	T.eq(recipe.stockSize(5, 250.6), 250)
 end)
 
-T.test("needs: storage does not enlarge the stocks a step adds (applied first, kinds.APPLY)", function()
+T.test("needs: storage enlarges the stocks a step adds as the industry's own (D-20261126-27), whichever is applied first", function()
+	local kinds = require("hummer_age_of_mobility::/features/industry_upgrades/kinds.lua")
 	for _, case in ipairs({ { 1, 100 }, { 5, 200 } }) do
-		local cfg = chemicalConfig()
-		local r = result(cfg)
-		local sub = r.subconstructions[2]
-		local own = sub.stocks[1].capacity
-		local plan = recipe.plan(sub.stocks, sub.rules, { storage = 3, pollution = case[1], boost = case[1] },
-			{ [choice.SLOT_KEYS[1]] = "planks" })
-		for _, id in ipairs({ "pollution", "boost" }) do
-			T.truthy(#plan[id].needs > 0, id)
-			for _, nd in ipairs(plan[id].needs) do T.eq(nd.capacity, case[2], id .. " " .. case[1] .. " with storage 3") end
+		for sStep = 0, 3 do
+			local m = storage.multiplier(sStep)
+			local cfg = chemicalConfig()
+			local params = { [choice.SLOT_KEYS[1]] = "planks", [storage.PARAM_KEY] = storage.paramValue(sStep),
+				[pollution.PARAM_KEY] = pollution.paramValue(case[1]), [boost.PARAM_KEY] = boost.paramValue(case[1]) }
+			local plan = recipe.plan(cfg.stocks, cfg.rules, { storage = sStep, pollution = case[1], boost = case[1] }, params)
+			for _, id in ipairs({ "pollution", "boost" }) do
+				T.truthy(#plan[id].needs > 0, id)
+				for _, nd in ipairs(plan[id].needs) do T.eq(nd.capacity, math.floor(case[2] * m + 0.5), id .. " " .. case[1] .. " with storage " .. sStep) end
+			end
+			-- through a result in the wrapper's order and in the reverse: the same stocks
+			local function build(order)
+				local r = result(chemicalConfig())
+				for _, kind in ipairs(order) do
+					local step = kind.ID == "storage" and sStep or case[1]
+					if step > 0 then recipe.apply(r, step, kind, params) end
+				end
+				local out = {}
+				for i, st in ipairs(r.subconstructions[2].stocks) do out[i] = pollution.short(st.cargoType) .. "=" .. st.capacity end
+				-- (by cargo: the boost's and pollution control's stocks swap
+				-- places with the order, their sizes must not change)
+				table.sort(out)
+				return table.concat(out, ","), r.subconstructions[2]
+			end
+			local reverse = {}
+			for i = #kinds.APPLY, 1, -1 do reverse[#reverse + 1] = kinds.APPLY[i] end
+			local a, sub = build(kinds.APPLY)
+			local b = build(reverse)
+			T.eq(b, a, "storage last gives what storage first gives (case " .. case[1] .. ", storage " .. sStep .. ")")
+			T.eq(sub.stocks[1].capacity, math.floor(chemicalConfig().stocks[1].capacity * m + 0.5))
+			local seen = 0
+			for _, st in ipairs(sub.stocks) do
+				if st.decayRateFactor == 0 then seen = seen + 1; T.eq(st.capacity, math.floor(case[2] * m + 0.5)) end
+			end
+			T.truthy(seen >= 2, "both kinds' stocks found (" .. seen .. ")")
 		end
-		-- and through the wrapper's order on a result: the industry's own x2.5, ours as they are
-		for _, kind in ipairs(require("hummer_age_of_mobility::/features/industry_upgrades/kinds.lua").APPLY) do
-			local step = kind.ID == "storage" and 3 or case[1]
-			recipe.apply(r, step, kind, { [choice.SLOT_KEYS[1]] = "planks" })
-		end
-		T.eq(sub.stocks[1].capacity, math.floor(own * 2.5 + 0.5))
-		local seen = 0
-		for _, st in ipairs(sub.stocks) do
-			if st.decayRateFactor == 0 then seen = seen + 1; T.eq(st.capacity, case[2]) end
-		end
-		T.truthy(seen >= 2, "both kinds' stocks found (" .. seen .. ")")
 	end
 end)
 
@@ -2008,7 +2024,7 @@ T.test("boost apply: its booster with the step's factor, a third of the extra ou
 	T.truthy(not boost.isOurs(vb) and not recipe.isOurs(vb))
 end)
 
-T.test("storage apply: the industry's own stocks x the step (copies), not the stocks the others add (built first)", function()
+T.test("storage apply: every stock x the step (copies), the stocks the others add too (D-20261126-27)", function()
 	local cfg = chemicalConfig()
 	local r = result(cfg)
 	local shared = r.subconstructions[2].stocks[1]
@@ -2031,8 +2047,8 @@ T.test("storage apply: the industry's own stocks x the step (copies), not the st
 	-- the boost built first (D-20261120-26), the chemical plant told by
 	-- its original script: group A, bricks; pollution control's planks
 	-- behind it
-	T.eq(s2.stocks[2].cargoType, C("bricks")); T.eq(s2.stocks[2].capacity, 100, "the boost's own size (level 1: 100, not x storage)")
-	T.eq(s2.stocks[3].cargoType, C("planks")); T.eq(s2.stocks[3].capacity, 100, "pollution control's own size (level 1: 100, not x storage)")
+	T.eq(s2.stocks[2].cargoType, C("bricks")); T.eq(s2.stocks[2].capacity, 200, "the boost's stock (level 1: 100) x2")
+	T.eq(s2.stocks[3].cargoType, C("planks")); T.eq(s2.stocks[3].capacity, 200, "pollution control's stock (level 1: 100) x2")
 	T.eq(s2.stocks[4].capacity, 600, "dyes x2")
 	T.eq(#s2.rules, 3)
 	T.truthy(boost.isOurs(s2.rules[2])); T.truthy(recipe.isOurs(s2.rules[3]))
@@ -2041,6 +2057,23 @@ T.test("storage apply: the industry's own stocks x the step (copies), not the st
 	-- planks 852 x 4% / 16 x 8 / 4 = 4.26 -> 4
 	T.eq(s2.rules[2].input[1][2], 9); T.eq(s2.rules[3].input[1][3], 4)
 	T.eq(#s2.rules[1].input[1], 3)
+	-- storage's step as the wrapper builds it sizes the others' stocks: a
+	-- step the year cuts leaves them unenlarged too (D-20261126-27; storage
+	-- is out from 1850, so the cut is made up here)
+	local realUnlocked = storage.unlocked
+	storage.unlocked = function() return 0 end
+	local okCut, cut = pcall(function()
+		return wrap.run(d.updateScript.params, { [storage.PARAM_KEY] = 3, [pollution.PARAM_KEY] = 2, [boost.PARAM_KEY] = 2,
+			[choice.MATERIAL_KEY] = "bricks", [choice.SLOT_KEYS[1]] = "planks", [wrap.YEAR_KEY] = 1950 }).subconstructions[2]
+	end)
+	storage.unlocked = realUnlocked
+	assert(okCut, cut)
+	T.eq(cut.stocks[1].capacity, 800, "storage cut: chemicals as built")
+	local seenCut = 0
+	for _, st in ipairs(cut.stocks) do
+		if st.decayRateFactor == 0 then seenCut = seenCut + 1; T.eq(st.capacity, 100, "storage cut: " .. tostring(st.cargoType) .. " not enlarged") end
+	end
+	T.eq(seenCut, 2, "the boost's and pollution control's stocks")
 	-- input off: storage still enlarges the outputs, the boost is not added
 	out = wrap.run(d.updateScript.params, { [storage.PARAM_KEY] = 2, [boost.PARAM_KEY] = 2, inputEnabled = 1 })
 	T.eq(#out.subconstructions[2].stocks, 3)
@@ -2777,30 +2810,61 @@ T.test("input off with a step left: the remove button, and the request is taken"
 	end)
 end)
 
-T.test("storage on a raw industry: its vanilla booster's cargo stock stays, the output grows; a processing industry's inputs grow (D-20261116-70)", function()
+T.test("storage on a raw industry: its vanilla booster's cargo stock grows with the output (D-20261126-27, replacing D-20261116-70); the booster rule untouched; a processing industry's inputs grow", function()
 	local coal = result(coalConfig())
 	local _, n = recipe.apply(coal, 2, storage)
 	local sub = coal.subconstructions[2]
-	T.eq(n, 1)
-	T.eq(sub.stocks[1].cargoType, C("tools")); T.eq(sub.stocks[1].capacity, 100, "the tools booster's stock as it is")
+	T.eq(n, 2)
+	T.eq(sub.stocks[1].cargoType, C("tools")); T.eq(sub.stocks[1].capacity, 200, "the tools booster's stock x2")
 	T.eq(sub.stocks[2].capacity, 800, "coal x2")
 	T.eq(sub.rules[2].boostFactor, 1); T.eq(sub.rules[2].input[1][1], 13, "the booster rule untouched")
 	local chem = result(chemicalConfig())
 	recipe.apply(chem, 2, storage)
 	T.eq(chem.subconstructions[2].stocks[1].capacity, 1600, "the chemicals a works makes its goods from x2")
-	-- an input both the production and a booster take is the production's: enlarged
+	-- a booster-only input and a shared one: both enlarged
 	local both = { stocks = { { type = "INPUT_STOCK", cargoType = C("a"), capacity = 10 }, { type = "INPUT_STOCK", cargoType = C("b"), capacity = 10 },
 		{ type = "OUTPUT_STOCK", cargoType = C("c"), capacity = 10 } },
 		rules = { { input = { { 1, 0 } }, output = { [C("c")] = 1 }, capacity = 1 }, { input = { { 1, 2 } }, output = {}, capacity = 4, booster = true } } }
 	local r = result(both)
 	recipe.apply(r, 1, storage)
 	local st = r.subconstructions[2].stocks
-	T.eq(st[1].capacity, 15); T.eq(st[2].capacity, 10); T.eq(st[3].capacity, 15)
+	T.eq(st[1].capacity, 15); T.eq(st[2].capacity, 15); T.eq(st[3].capacity, 15)
+	-- boosterOnlyInputs still tells them apart (for its readers)
 	local only = storage.boosterOnlyInputs(both.rules)
 	T.eq(only[2], true); T.eq(only[1], nil)
 	T.eq(next(storage.boosterOnlyInputs(nil)), nil)
+	-- oursOnlyInputs: the positions our rules alone take; none without isOurs
+	T.eq(next(storage.oursOnlyInputs(both.rules, nil)), nil)
+	T.eq(next(storage.oursOnlyInputs(both.rules, recipe.isAnyOurs)), nil, "a vanilla booster is not ours")
 	-- the coal mine still reads as fitted (its output is bigger)
 	T.eq(storage.fitted(coalConfig().stocks, sub.stocks), true)
+	-- storage off (no step): every stock as it was
+	local plain = result(coalConfig())
+	local _, n0, why = recipe.apply(plain, 0, storage)
+	T.eq(n0, nil); T.eq(why, "no stocks")
+	T.eq(plain.subconstructions[2].stocks[1].capacity, 100); T.eq(plain.subconstructions[2].stocks[2].capacity, 400)
+end)
+
+T.test("storage: the upkeep and the fitting cost as before D-20261126-27 (by the production capacity, not the stocks it now enlarges)", function()
+	-- the amounts the code gave before the change (0229197)
+	local before = {
+		[320] = { [1] = { { 4053, 97272 }, { 8107, 194568 }, { 12160, 291840 } }, [2.5] = { { 10133, 243192 }, { 20267, 486408 }, { 30400, 729600 } } },
+		[1600] = { [1] = { { 20267, 486408 }, { 40533, 972792 }, { 60800, 1459200 } }, [2.5] = { { 50667, 1216008 }, { 101333, 2431992 }, { 152000, 3648000 } } },
+	}
+	for cap, byIndex in pairs(before) do
+		for idx, rows in pairs(byIndex) do
+			for st, want in ipairs(rows) do
+				T.near(storage.upkeep(st, idx, { capacity = cap }), want[1], 1e-6, cap .. " " .. idx .. " " .. st)
+				T.near(storage.cost(st, idx, { capacity = cap }), want[2], 1e-6, cap .. " " .. idx .. " " .. st)
+			end
+		end
+	end
+	T.eq(storage.upkeep(0, 1, { capacity = 320 }), 0); T.eq(#storage.STEPS, 3); T.eq(storage.GATED, false)
+	-- the capacity the money is read from (the production rules) is the same with storage built in
+	local coal = result(coalConfig())
+	local before = recipe.productionPerYear(coal.subconstructions[2].rules)
+	recipe.apply(coal, 3, storage)
+	T.eq(recipe.productionPerYear(coal.subconstructions[2].rules), before)
 end)
 
 T.test("bank review fixes: the boost's share out below the capacity, the industry's own capacity, merging, an id given to another industry", function()

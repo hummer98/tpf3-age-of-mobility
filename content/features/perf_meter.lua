@@ -19,8 +19,8 @@ local F = {}
 F.id = "perf_meter"
 F.name = { ja = "処理時間の計測", en = "Processing time meter" }
 F.description = {
-	ja = "開発用。重さを調べるために、機能ごと・処理の種類ごと（ゲームスクリプトの更新・イベント、GUI の更新・イベント、ウィンドウのカード、読み込み時の変更）に、ゲームの月ごとの回数・合計時間・最長時間をメモリで集計します。集計は画面には出ず、ゲームの動きも変えません。ゲームスクリプトの集計は直近3か月分をセーブ（AoM の state）に入れます（オフにすると消えます）。ふだんのプレイではオフのままにしてください。",
-	en = "Development only. To look into slowdowns, sums in memory, per feature and kind of call (game script update / events, GUI update / events, window cards, load-time modifiers), the calls, total and longest time of each game month. Nothing is shown in game and nothing in how the game runs changes; the game script's last 3 months are kept in the save (AoM's state; removed when switched off). Leave it off for normal play.",
+	ja = "開発用。重さを調べるために、機能ごと・処理の種類ごと（ゲームスクリプトの更新・イベント、GUI の更新・イベント、ウィンドウのセクション、読み込み時の変更）に、ゲームの月ごとの回数・合計時間・最長時間をメモリで集計します。集計は画面には出ず、ゲームの動きも変えません。ゲームスクリプトの集計は直近3か月分をセーブ（AoM の state）に入れます（オフにすると消えます）。ふだんのプレイではオフのままにしてください。",
+	en = "Development only. To look into slowdowns, sums in memory, per feature and kind of call (game script update / events, GUI update / events, window sections, load-time modifiers), the calls, total and longest time of each game month. Nothing is shown in game and nothing in how the game runs changes; the game script's last 3 months are kept in the save (AoM's state; removed when switched off). Leave it off for normal play.",
 }
 F.defaultEnabled = false
 

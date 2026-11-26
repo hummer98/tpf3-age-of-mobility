@@ -66,8 +66,8 @@ F.name = { ja = "産業のアップグレード（公害対策・増産・在庫
 -- M.u6 for its sentences (food and workers both, D-20261120-26's addition
 -- of 2026-11-21), put as the code works (provisional, aom-text).
 F.description = {
-	ja = "産業の窓の「公害対策」「増産」「在庫の増強」のカードから、産業に公害対策・増産・在庫の増強を付けられる（産業の建て替え）。公害対策は、レベルごとの貨物を消費している間だけ公害と騒音を下げる（貨物は、候補の順で、そのマップにある産業が作る最初の1つ。その産業が扱う貨物と、増産の貨物は除く。レベルが進むほど種類が増える。加工産業と原料産業で貨物が違う）。加工産業の増産はバニラのブースターと同じく、工場の種類ごとの貨物（レベル1〜4 はレンガ・セメント・板・砂・化学物質のどれかで、レベル3・4 は石炭も、レベル5 からは燃料・道具・機械など、レベル7 は車両なども）を消費している間だけ生産を上げ、公害も増える（レベル1で ×1.75 からレベル7で ×12）。工場が自分で扱う貨物は求めない。要る貨物は導入するときに決まり、レベルを上げても変わらない（その貨物を作る産業がマップから無くなったときだけ、ほかの候補に替わる）。原料産業の増産は労働者の定員を増やし、食料（魚・肉・野菜・缶詰のうち、その産業が作らないもののどれか1つ）を消費していて、直近2年に路線で着いた労働者が定員の半分に届いている間だけ、増えた分の生産が効く（取引量は要らない）。公害も加工産業と同じく増える。食料だけが途切れればバニラの労働者のボーナスだけが残り、労働者が足りなければどちらも効かない。在庫の増強は貨物も取引量も要らずに在庫を増やす。加工産業の増産は、その産業の取引量が貯まってから受け付ける（取引量 = 運び出した産物・製品の個数。レベル1は生産能力の0.5年分の個数、そこから1レベルごとに0.5年分ずつ増え、レベル7は6年分を使う。増産の貨物と増産で増えた分は数えない）。貨物が途切れればバニラに戻るだけ。費用は設置と毎月の維持費（在庫の増強の設置費は、そのレベルの維持費の2年分）。在庫の増強と増産の額は産業の生産能力に、公害対策の維持費は産業の公害の大きさに比例する（バニラの運賃と公害の単価から）。原料産業がもともと持つバニラのブースターはそのまま。公害の係数がオフだと公害対策は付けられない。この機能をオフにすると、付けたものは外され（建て替え）、係数も消える。公害対策は、その時代の最新の技術だけを入れられ、入れた対策は時代が進んでも残る。増産と在庫の増強は1回に1レベルずつ。増産の取引量は必要取引量（次のレベルに要る量）までしかたまらず、次のレベルが出る年まではたまらない。上げると使い、上げた後の取引で次の分をためる。",
-	en = "The industry window's \"Pollution control\", \"Output boost\" and \"Storage\" cards fit pollution control, an output boost or bigger storage to the industry (the industry is rebuilt). Pollution control lowers pollution and noise only while it consumes its level's cargo (the first of the candidates, in order, that an industry on the map makes, leaving out the cargo the industry uses or makes and the boost's cargo; the higher the level, the more cargo types; processing and raw industries take different cargo). At a processing industry the boost works like a vanilla booster: production rises only while it consumes the cargo of its kind of works (levels 1-4 one of bricks, cement, planks, sand or chemicals, with coal too at levels 3-4; from level 5 fuel, tools, machines and the like, at level 7 vehicles and the like too), and pollution rises too (x1.75 at level 1 up to x12 at level 7). A works is never asked for a cargo it already uses or makes. The cargo is chosen when it is fitted and stays as the levels go up, unless no industry on the map makes it any more and another candidate is made. At a raw industry the boost raises the number of workers it takes, and the extra output comes only while it consumes food (any one of fish, meat, vegetables and canned food it does not make itself) and the workers arriving by line in the last two years reach half the capacity (no trade volume needed). Pollution rises too, as at a processing industry. When only the food runs out, vanilla\'s worker bonus is all that stays; when workers are short, neither works. Storage enlarges the stocks with neither cargo nor trade volume. A processing industry's boost is taken only once its trade volume is high enough: what you ship, counted as items (0.5 years of its vanilla production capacity for the 1st level, half a year more for each level after, 6 for the 7th; the boost's cargo and the output it adds do not count), and a level up spends it. When the cargo runs out the industry is back to vanilla. It costs a fitting and a monthly upkeep (storage's fitting: two years of the level's upkeep). Storage's and the boost's money follow the industry's capacity, pollution control's upkeep its pollution (from vanilla's freight fare and a price per unit of pollution). The vanilla boosters raw industries are built with stay as they are. Without pollution factors on, no pollution control can be fitted. With this feature switched off, the upgrades are removed (rebuild) and their factors cleared. Pollution control can only be fitted with the era's newest technology, and a fitted measure stays as the years pass. The boost and storage go up one level at a time; the boost's trade volume builds up only to the required trade volume (what the next level needs) and only once the next level is out; a level up spends it, and the trade after it saves for the next.",
+	ja = "産業ウィンドウの「公害対策」「増産」「在庫の増強」のセクションから、産業に公害対策・増産・在庫の増強を付けられる（産業の建て替え）。公害対策は、レベルごとの貨物を消費している間だけ公害と騒音を下げる（貨物は、候補の順で、そのマップにある産業が作る最初の1つ。その産業が扱う貨物と、増産の貨物は除く。レベルが進むほど種類が増える。加工産業と原料産業で貨物が違う）。加工産業の増産はバニラのブースターと同じく、工場の種類ごとの貨物（レベル1〜4 はレンガ・セメント・板・砂・化学物質のどれかで、レベル3・4 は石炭も、レベル5 からは燃料・道具・機械など、レベル7 は車両なども）を消費している間だけ生産を上げ、公害も増える（レベル1で ×1.75 からレベル7で ×12）。工場が自分で扱う貨物は求めない。要る貨物は導入するときに決まり、レベルを上げても変わらない（その貨物を作る産業がマップから無くなったときだけ、ほかの候補に替わる）。原料産業の増産は労働者の定員を増やし、食料（そのマップの気候で手に入り、その産業が作らないもののどれか1つ）を消費していて、直近2年に路線で着いた労働者が定員の半分に届いている間だけ、増えた分の生産が効く（取引量は要らない）。公害も加工産業と同じく増える。食料だけが途切れればバニラの労働者のボーナスだけが残り、労働者が足りなければどちらも効かない。在庫の増強は貨物も取引量も要らずに在庫を増やす。加工産業の増産は、その産業の取引量が貯まってから受け付ける（取引量 = 運び出した産物・製品の個数。レベル1は生産能力の0.5年分の個数、そこから1レベルごとに0.5年分ずつ増え、レベル7は6年分を使う。増産の貨物と増産で増えた分は数えない）。貨物が途切れればバニラに戻るだけ。費用は設置と毎月の維持費（在庫の増強の設置費は、そのレベルの維持費の2年分）。在庫の増強と増産の額は産業の生産能力に、公害対策の維持費は産業の公害の大きさに比例する（バニラの運賃と公害の単価から）。原料産業がもともと持つバニラのブースターも、そのまま効く。公害の係数がオフだと公害対策は付けられない。この機能をオフにすると、付けたものは外され（建て替え）、係数も消える。公害対策は、その時代の最新の技術だけを入れられ、入れた対策は時代が進んでも残る。増産と在庫の増強は1回に1レベルずつ。増産の取引量は必要取引量（次のレベルに要る量）までしかたまらず、次のレベルが出る年まではたまらない。上げると使い、上げた後の取引で次の分をためる。",
+	en = "The industry window's \"Pollution control\", \"Output boost\" and \"Storage\" sections fit pollution control, an output boost or bigger storage to the industry (the industry is rebuilt). Pollution control lowers pollution and noise only while it consumes its level's cargo (the first of the candidates, in order, that an industry on the map makes, leaving out the cargo the industry uses or makes and the boost's cargo; the higher the level, the more cargo types; processing and raw industries take different cargo). At a processing industry the boost works like a vanilla booster: production rises only while it consumes the cargo of its kind of works (levels 1-4 one of bricks, cement, planks, sand or chemicals, with coal too at levels 3-4; from level 5 fuel, tools, machines and the like, at level 7 vehicles and the like too), and pollution rises too (x1.75 at level 1 up to x12 at level 7). A works is never asked for a cargo it already uses or makes. The cargo is chosen when it is fitted and stays as the levels go up, unless no industry on the map makes it any more and another candidate is made. At a raw industry the boost raises the number of workers it takes, and the extra output comes only while it consumes food (any one of the foods the map's climate has that it does not make) and the workers arriving by line in the last two years reach half the capacity (no trade volume needed). Pollution rises too, as at a processing industry. When only the food runs out, vanilla\'s worker bonus is all that stays; when workers are short, neither works. Storage enlarges the stocks with neither cargo nor trade volume. A processing industry's boost is taken only once its trade volume is high enough: what you ship, counted as items (0.5 years of its vanilla production capacity for the 1st level, half a year more for each level after, 6 for the 7th; the boost's cargo and the output it adds do not count), and a level up spends it. When the cargo runs out the industry is back to vanilla. It costs a fitting and a monthly upkeep (storage's fitting: two years of the level's upkeep). Storage's and the boost's money follow the industry's capacity, pollution control's upkeep its pollution (from vanilla's freight fare and a price per unit of pollution). The vanilla boosters raw industries are built with work as before. Without pollution factors on, no pollution control can be fitted. With this feature switched off, the upgrades are removed (rebuild) and their factors cleared. Pollution control can only be fitted with the era's newest technology, and a fitted measure stays as the years pass. The boost and storage go up one level at a time; the boost's trade volume builds up only to the required trade volume (what the next level needs) and only once the next level is out; a level up spends it, and the trade after it saves for the next.",
 }
 F.defaultEnabled = true
 
@@ -647,11 +647,12 @@ local function madeBy(makers)
 	end
 end
 
--- whether a cargo (a short name) has a type in this game: the only
+-- whether a cargo (a short name) is one of the map's economy: the only
 -- candidates the game script chooses, so the first free one asked while
--- none is made is one of the map's climate (a stock of a cargo without a
--- type is never built)
-local function typed(k) return world.cargoId(pollution.cargo(k)) ~= nil end
+-- none is made is one of the map's climate. A cargo of another climate
+-- still has a type (only hidden, world.cargoVisible), and a stock of it
+-- ends the game (create_proposal_data.cpp:1047, 2026-11-26)
+local function typed(k) return world.cargoVisible(pollution.cargo(k)) end
 
 -- The cargo the running industry's fitted upgrades were built with, by
 -- kind: { [kind id] = { short names } } from world.live (pollution
@@ -770,6 +771,10 @@ local function choiceParams(r, kind, step, getMakers, built)
 		local x = choice.resolve({ group = group, listGroup = listGroup, workers = rawMode == rawBoost.WORKERS,
 			stocks = res.stocks, kept = kept, boost = bStep, pollution = pStep, made = made, allowed = typed, legacy = old ~= nil })
 		x.rawMode = rawMode
+		-- a raw industry's foods: those the map shows (raw_boost.FOODS_KEY),
+		-- sent with the rebuild for the construction script, which takes
+		-- every food without it
+		if listGroup == groups.RAW then x.foods = rawBoost.foodsValue(typed) end
 		return x
 	end
 	local dropped = {}
@@ -817,8 +822,8 @@ end
 
 -- the names of the cargo of needs (recipe.needs) no industry on the map
 -- makes (makers: world.makers; nil, unreadable: none held back). A cargo
--- with no type in this game (not of the map's climate) is made by no one
--- either: a stock of it is never built.
+-- with no type in this game, or one the map's economy hides, is made by no
+-- one either (a hidden one is refused before this: planWhy, hiddenIn).
 -- Needs of an "or" (any: a raw industry's food, raw_boost.lua) hold
 -- nothing back while any one of them is made: only when none is, all of
 -- them are named.
@@ -913,6 +918,27 @@ local function newNeeds(plan, kind, current)
 	return out
 end
 
+-- The short names of the cargo a plan (recipe.plan, every kind) would
+-- stock that the map's economy hides (world.cargoVisible). The engine
+-- asserts on such a stock when the rebuild's proposal is made and the game
+-- ends (create_proposal_data.cpp:1047, IsVisible: a subarctic crop farm's
+-- vegetables on 2026-11-26), which no pcall here catches; so a step that
+-- would build one is refused before it is sent, and not offered.
+local function hiddenIn(plan)
+	local out, seen = {}, {}
+	for _, kind in ipairs(kinds.APPLY) do
+		local p = type(plan) == "table" and plan[kind.ID] or nil
+		for _, n in ipairs(p and p.needs or {}) do
+			local k = n.cargo and pollution.short(n.cargo)
+			if k and not seen[k] and not world.cargoVisible(n.cargo) then
+				seen[k] = true
+				out[#out + 1] = k
+			end
+		end
+	end
+	return out
+end
+
 -- why a step cannot be built on this industry (recipe.plan over every
 -- kind it would then have), nil when it can
 local function planWhy(r, kind, step, factorsOn, choice)
@@ -927,6 +953,8 @@ local function planWhy(r, kind, step, factorsOn, choice)
 		local p = plan[k.ID]
 		if p and p.why then return k.ID .. " would not fit any more: " .. p.why end
 	end
+	local hidden = hiddenIn(plan)
+	if #hidden > 0 then return "its rebuild would stock a cargo this map's economy does not have (" .. table.concat(hidden, ", ") .. "): the game would end" end
 	return nil
 end
 
@@ -1454,7 +1482,9 @@ local function cardData(ctx, industry)
 				local stocks, shown = {}, {}
 				for i, st in ipairs(ownStocks or {}) do
 					local name, icon = world.cargoName(st.cargo), world.cargoIcon(st.cargo)
-					local per = (tonumber(st.lot) or 0) * recipe.RATE
+					-- the lot x its rule's cycles (world.live: a raw industry's
+					-- food runs a rule of its own rate), else x recipe.RATE
+					local per = tonumber(st.perYear) or (tonumber(st.lot) or 0) * recipe.RATE
 					-- the lot tells the card a stock too low for a cycle
 					stocks[i] = { name = name, icon = icon, count = st.count, capacity = st.capacity, lot = st.lot, perYear = per }
 					shown[i] = { name = name, icon = icon, perYear = per }
@@ -1542,6 +1572,9 @@ local function cardData(ctx, industry)
 							fits = false
 						end
 					end
+					-- a level whose rebuild would stock a cargo the map hides
+					-- (hiddenIn: it would end the game) is not offered
+					if fits and #hiddenIn(plan) > 0 then fits = false end
 					if fits then
 						local needs = plan[kind.ID] and plan[kind.ID].needs
 						local g = (gatedFor(kind, r) and i > step) and gate(gs, r.construction, step, i) or nil

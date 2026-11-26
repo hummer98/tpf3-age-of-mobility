@@ -34,8 +34,8 @@ local F = {}
 F.id = "emission_factors"
 F.name = { ja = "公害の係数（緑化の効果を無効化）", en = "Pollution factors (no greenify effect)" }
 F.description = {
-	ja = "産業の公害・騒音をバニラの計算に MOD の係数を掛けて決めます。バニラの緑化の効果（80%削減）は使わないので、緑化済みの産業も元の公害に戻ります。係数は産業のアップグレード（公害対策）が決め、対策のない産業は1（緑化以外はバニラと同じ値）。緑化のツールも（「産業の緑化を無効化」がオフでも）報酬とメニューから外します。バニラの産業の窓などは緑化のアイコンを出し続けることがありますが、公害は元の値に戻っています。オフならバニラどおり緑化が有効になります。",
-	en = "Industries' pollution and noise follow the vanilla calculation times the mod's factors. The vanilla greenify effect (80% less) is not used, so industries greenified before pollute as they did. The factors come from the industry upgrades (pollution control); an industry without a measure has 1 (apart from greenify, the values are vanilla's). The greenify tool is removed from the rewards and the menu too (even with \"No industry greenify\" off). The vanilla industry window and others may keep showing the greenify icon, but the pollution is back to its old value. Off: greenify works as in vanilla.",
+	ja = "産業の公害・騒音をバニラの計算に MOD の係数を掛けて決めます。係数は産業のアップグレード（公害対策）が決め、対策のない産業は1（バニラと同じ値）。バニラの緑化（公害80%削減）は使わず、緑化のツールも（「産業の緑化を無効化」がオフでも）報酬とメニューから外します。オフならバニラどおり緑化が有効になります。",
+	en = "Industries' pollution and noise follow the vanilla calculation times the mod's factors. The factors come from the industry upgrades (pollution control); an industry without a measure has 1 (the vanilla values). The vanilla greenify (80% less pollution) is not used, and its tool is removed from the rewards and the menu (even with \"No industry greenify\" off). Off: greenify works as in vanilla.",
 }
 F.defaultEnabled = true
 

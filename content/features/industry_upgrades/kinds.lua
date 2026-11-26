@@ -7,7 +7,8 @@
 -- substitutes, the share of the amount each asks, pollution.pick) when
 -- its steps take cargo (recipe.apply adds them; ctx: the industry,
 -- recipe.context), or
--- applyTo(result, step) when it changes the result itself (storage).
+-- applyTo(result, step, isOurs) when it changes the result itself
+-- (storage; isOurs tells the rules of ours, recipe.isAnyOurs).
 -- Flags: NEEDS_INPUT (nothing to add with vanilla's input switched off),
 -- NEEDS_FACTORS (works through emission_factors), GATED (a step up spends
 -- the industry's shipping bank, D-20261116-69: bank.lua, one bank for all
@@ -29,8 +30,9 @@ local M = {}
 
 -- the card's order
 M.LIST = { pollution, boost, storage }
--- the order the wrapper builds them in: storage first, so it enlarges the
--- industry's own stocks only (not the stocks the others add); the boost
+-- the order the wrapper builds them in: storage first (it enlarges every
+-- stock, D-20261126-27; the others size theirs with its level, so the
+-- result does not depend on this place, recipe.apply); the boost
 -- before pollution control, as its cargo is fixed by the group and
 -- pollution control is the one to keep clear of the other's
 -- (D-20261120-26 item 3). The cargo itself no longer depends on the order:

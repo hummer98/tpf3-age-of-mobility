@@ -469,23 +469,19 @@ M.coefText = coefText
 -- the pieces of the line (this feature's run-time texts, core/text.lua):
 -- {1} "from → " or "", {2} the limited express threshold, {3} its fare
 -- ("+30% → +40%" in a decade it changes),
--- {4} the express threshold, {5} its fare, {6} why (floor / car: {1} the
--- car speed, {2} the factor)
+-- {4} the express threshold, {5} its fare. The values only (N15-N17,
+-- 2026-11-26): how the threshold is made (the car x the factor, the floor)
+-- is told once, in the AoM window's rules
 M.ERA_TEXT = {
 	line = {
-		ja = "特急料金の基準 {1}{2}km/h： 停車込みの平均速度がこれ以上の路線は特急、運賃 {3}。{4}km/h以上は急行で {5}。{6}",
-		en = "Express fare threshold {1}{2}km/h: lines at or above it in average speed with stops are limited expresses (fares {3}), from {4}km/h expresses ({5}). {6}",
+		ja = "特急料金の基準 {1}{2}km/h： 停車込みの平均速度がこれ以上の路線は特急で運賃 {3}、{4}km/h以上なら急行で {5}。",
+		en = "Express fare threshold {1}{2}km/h: lines at or above it in average speed with stops are limited expresses (fares {3}), from {4}km/h expresses ({5}).",
 	},
-	floor = {
-		ja = "車がまだ遅いので、この値は下限です（自家用車の速さ {1}km/h × 係数 {2} がこれを超えると、そちらが基準になります）。",
-		en = "Cars are still slow, so these are the floor (once the car speed {1}km/h x factor {2} passes it, that becomes the threshold).",
-	},
-	car = { ja = "自家用車の速さ {1}km/h × 係数 {2}。", en = "The era's car speed {1}km/h x factor {2}." },
 	-- the super tier's line, a line of its own (D-20261121-01): {1} the
 	-- year it opens, {2} its km/h, {3} its fare
 	super = {
-		ja = "超特急 {1}年から： 停車込みの平均速度が {2}km/h以上の鉄道の路線は超特急、運賃 {3}（基準は時代・文化圏・係数で一定）。",
-		en = "From {1} there is a super express tier: railway lines at {2}km/h or more in average speed with stops (fares {3}; a threshold that does not change with the era, the cultural region or the factor).",
+		ja = "超特急 {1}年から： 停車込みの平均速度が {2}km/h以上の鉄道の路線は超特急、運賃 {3}。",
+		en = "From {1} there is a super express tier: railway lines at {2}km/h or more in average speed with stops (fares {3}).",
 	},
 }
 
@@ -533,17 +529,10 @@ function M.eraLines(region, decade, coef, first, lang)
 	if not thresholdLine and not superLine then return out end
 	local from = (before and not same) and (kmh(before.limited) .. " → ") or ""
 	if before and not sameFare then fare = pct(before.limitedMult) .. " → " .. fare end
-	local c = coefText(now.coef)
-	-- the floor said with its reason: cars are still too slow, and when the
-	-- car speed x factor takes over (the same shape as the English,
-	-- D-20261119-15). One approved sentence without a space, so its run is
-	-- longer than the others; the window wraps it with textAutoWrap
-	local whyKey = M.isFloor(now) and "floor" or "car"
 	for _, l in ipairs(langs) do
 		local function tr(k) return text.runtime("express_fare", "era_" .. k, M.ERA_TEXT[k], l) end
 		if thresholdLine then
-			local why = text.fill(tr(whyKey), kmh(now.car), c)
-			out[l][#out[l] + 1] = text.fill(tr("line"), from, kmh(now.limited), fare, kmh(now.express), pct(M.EXPRESS_MULT), why)
+			out[l][#out[l] + 1] = text.fill(tr("line"), from, kmh(now.limited), fare, kmh(now.express), pct(M.EXPRESS_MULT))
 		end
 		if superLine then out[l][#out[l] + 1] = text.fill(tr("super"), tostring(M.SUPER_YEAR), kmh(M.SUPER_KMH), pct(M.SUPER_MULT)) end
 	end

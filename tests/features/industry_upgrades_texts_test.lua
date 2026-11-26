@@ -266,10 +266,96 @@ T.test("texts: no 【要確認】, TO CONFIRM or {p..} placeholder of the draft 
 	T.truthy(f.description.ja:find("原料産業の増産は労働者の定員を増やし", 1, true))
 	T.truthy(f.description.en:find("raw industry the boost raises the number of workers", 1, true))
 	T.eq(f.description.ja:find("板材", 1, true), nil, "the cargo of before")
-	-- the agreed words (D-20261118-18 and the rest): 「ペナルティ」 in the how texts
-	T.truthy(view.STRINGS.boost_how.ja:find("（ペナルティはありません）", 1, true))
+	-- the agreed words (D-20261118-18 and the rest): 「ペナルティ」 in the how
+	-- texts, saying whose (D4: the industry gets none)
+	T.truthy(view.STRINGS.boost_how.ja:find("産業にペナルティは付きません", 1, true))
+	T.truthy(view.STRINGS.how.ja:find("産業にペナルティは付きません", 1, true))
+	T.eq(view.STRINGS.boost_how.ja:find("ペナルティはありません", 1, true), nil)
+	T.eq(view.STRINGS.how.ja:find("ペナルティはありません", 1, true), nil)
 	-- not the raw boost's (D-20261120-26, 2026-11-21: without workers it does not work)
 	T.eq(view.STRINGS.boost_how_raw.ja:find("ペナルティ", 1, true), nil)
 	T.eq(view.STRINGS.boost_how_raw.en:find("nothing worse", 1, true), nil)
 	T.eq(view.STRINGS.install.ja, "{1} で導入")
+end)
+
+-- the raw boost's food as the code takes it since 19ea3f3 (raw_boost.lua
+-- M.allowedFoods: only the foods the map's economy shows), so the four
+-- foods are not listed as if every map had them; the window is named as
+-- vanilla's (産業ウィンドウ, its parts セクション / section)
+T.test("texts: the raw boost's food is one the map's climate has; the industry window's sections", function()
+	-- マップ, as vanilla's menus say (aom-text, 2026-11-26)
+	for _, t in ipairs({ f.description, view.STRINGS.boost_how_raw }) do
+		T.truthy(t.ja:find("そのマップの気候で手に入り", 1, true), t.ja)
+		T.eq(t.ja:find("地図", 1, true), nil, t.ja)
+		T.truthy(t.en:find("any one of the foods the map's climate has that it does not make", 1, true), t.en)
+		T.eq(t.ja:find("魚・肉・野菜・缶詰", 1, true), nil)
+		T.eq(t.en:find("fish, meat, vegetables and canned food", 1, true), nil)
+	end
+	T.truthy(f.description.ja:find("産業ウィンドウの「公害対策」「増産」「在庫の増強」のセクションから", 1, true))
+	T.truthy(f.description.en:find("\"Storage\" sections fit", 1, true))
+end)
+
+-- storage enlarges every stock of the industry (D-20261126-27, replacing
+-- D-20261116-70): the section's how and the AoM window's row say all of
+-- them, and no player's text keeps the old note that a raw industry's
+-- vanilla booster stock stays
+T.test("texts: storage's how and the AoM window's row say every stock (D-20261126-27), no booster stock left out", function()
+	local tabs = require "hummer_age_of_mobility::/features/aom_window/tabs.lua"
+	local how = view.STRINGS.storage_how
+	T.truthy(how.ja:find("^産業のすべての在庫を、レベルごとに ×1.5、×2、×2.5 にします。貨物も取引量も要りません。"), how.ja)
+	T.truthy(how.en:find("^All of the industry's stocks x1.5, x2 or x2.5 by level. Neither cargo nor trade volume is needed;"), how.en)
+	local rows
+	local function walk(t, seen)
+		if type(t) ~= "table" or seen[t] then return end
+		seen[t] = true
+		if type(t.title) == "table" and t.title.ja == "在庫の増強" and type(t.rows) == "table" then rows = t.rows end
+		for _, v in pairs(t) do walk(v, seen) end
+	end
+	walk(tabs, {})
+	T.truthy(rows, "the storage table")
+	T.eq(rows[1].res.ja, "産業のすべての在庫が +50%・+100%・+150%")
+	T.eq(rows[1].res.en, "All of the industry's stocks +50%, +100%, +150%")
+	local texts = { how.ja, how.en, rows[1].res.ja, rows[1].res.en }
+	for _, k in ipairs({ "boost_how_raw", "gated_how_boost_raw", "food_rule", "gated_how_storage" }) do
+		local s = view.STRINGS[k]
+		if s then texts[#texts + 1] = s.ja; texts[#texts + 1] = s.en end
+	end
+	for _, t in ipairs(texts) do
+		for _, old in ipairs({ "ブースターの貨物の在庫", "などの在庫はそのまま", "vanilla booster cargo", "booster stock" }) do
+			T.eq(t:find(old, 1, true), nil, old .. ": " .. t)
+		end
+	end
+end)
+
+-- the raw boost's tooltip says the vanilla boosters work as before, as the
+-- AoM window's row does: "stay as they are" read as their stock not
+-- growing, which storage now does (D-20261126-27)
+T.test("texts: the raw boost's tooltip says the vanilla boosters work as before", function()
+	local s = view.STRINGS.boost_how_raw
+	T.truthy(s.ja:find("原料産業がもともと持つバニラのブースター（炭鉱の道具など）も、そのまま効きます。", 1, true), s.ja)
+	T.truthy(s.en:find("(tools at a coal mine and the like) work as before.", 1, true), s.en)
+	T.eq(s.ja:find("はそのままです", 1, true), nil); T.eq(s.en:find("stay as they are", 1, true), nil)
+end)
+
+-- two foods or more (D-20261126-26 (4)): the section's food rule and the
+-- AoM window's food row both say each is consumed but the boost stays one
+-- food's
+T.test("texts: the food rule and the AoM window's food row say two foods are both consumed, the boost one food's", function()
+	local tabs = require "hummer_age_of_mobility::/features/aom_window/tabs.lua"
+	local food
+	local function walk(t, seen)
+		if type(t) ~= "table" or seen[t] then return end
+		seen[t] = true
+		if type(t.cond) == "table" and t.cond.ja == "原料産業の食料" then food = t.res end
+		for _, v in pairs(t) do walk(v, seen) end
+	end
+	walk(tabs, {})
+	T.truthy(food, "the food row")
+	for _, s in ipairs({ view.STRINGS.food_rule, food }) do
+		T.truthy(s.ja:find("2種類以上を届けると", 1, true), s.ja)
+		T.truthy(s.ja:find("それぞれの量ずつ消費", 1, true), s.ja)
+		T.truthy(s.ja:find("1種類分", 1, true), s.ja)
+		T.truthy(s.en:find("each is consumed", 1, true), s.en)
+		T.truthy(s.en:find("no bigger than with one", 1, true), s.en)
+	end
 end)

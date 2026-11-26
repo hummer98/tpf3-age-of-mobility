@@ -375,6 +375,8 @@ function data()
 	a("Window!aom-window !aom-ch-legend", { margin = { 4, 14, 2, 0 } })
 	a("Window!aom-window TextView!aom-ch-legend-text", { margin = { 0, 0, 0, 6 } })
 	a("Window!aom-window Button!aom-fold", { margin = { 6, 0, 4, 0 } })
+	-- its words right of the arrow, spaced as the "more" folds' (aom-more-text)
+	a("Window!aom-window TextView!aom-fold-text", { margin = { 0, 0, 0, 8 }, gravity = { 0, 0.5 } })
 	-- the rule hints' check on the welcome's last page (ui.lua kind
 	-- "check") and its line, body white a size smaller (not grey: the
 	-- player acts on it)

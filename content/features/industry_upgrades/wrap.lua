@@ -134,13 +134,51 @@ end
 -- run time: construction.script@updateFn
 ------------------------------------------------------------------------
 
--- per Lua state: resolved originals, warnings given (rebuildable)
-local cache = { fns = {}, warned = {} }
-function M.reset() cache = { fns = {}, warned = {} } end
+-- per Lua state: resolved originals, warnings given (rebuildable), each
+-- cargo type's visibility (set at load, the same for the whole game)
+local cache = { fns = {}, warned = {}, visible = {} }
+function M.reset() cache = { fns = {}, warned = {}, visible = {} } end
+
+-- Whether a cargo (resource name or CargoTypeId) is one of this map's
+-- economy: the base's postRun hides every cargo whose categoryList does not
+-- name it (base/mod.script.tl, cargoTypeRep.setVisible), and a stock of a
+-- hidden one in a rebuild proposal ends the game (create_proposal_data.cpp:
+-- 1047) [source, measured 2026-11-26]. find still gives a hidden cargo its
+-- id (the base's own hasCargoType asks isVisible after it), so the id alone
+-- does not tell. Read by isVisible, else by getAll() (visible ones only, by
+-- default: res.d.tl); false for a cargo without a type; nil when neither
+-- can be read here (no api: a test, or a script that has no resources).
+function M.cargoVisible(c)
+	local ok, v = pcall(function()
+		local rep = api.res.cargoTypeRep
+		local id = type(c) == "number" and c or rep.find(c)
+		if id == nil or id < 0 then return false end
+		local known = cache.visible[id]
+		if known ~= nil then return known end
+		local okV, vis = pcall(function() return rep.isVisible(id) end)
+		if not (okV and type(vis) == "boolean") then
+			vis = nil
+			local okA, found = pcall(function()
+				local all = rep.getAll()
+				if all == nil then return nil end
+				for k in pairs(all) do
+					if k == id then return true end
+				end
+				return false
+			end)
+			if okA then vis = found end
+		end
+		if vis ~= nil then cache.visible[id] = vis end
+		return vis
+	end)
+	if ok then return v end
+	return nil
+end
 
 -- tests inject these
 M.useFnImpl = nil
 M.sayImpl = nil
+M.visibleImpl = nil
 
 local function say(key, msg, prefix)
 	if cache.warned[key] then return end
@@ -207,12 +245,16 @@ function M.run(capture, params)
 	-- (groups.lua, D-20261120-26)
 	local sub = recipe.industrySub(result)
 	local ctx = recipe.context({ original = own.original, con = own.con }, sub)
+	-- no stock of a cargo the map hides (recipe.apply), where this script
+	-- can read it
+	ctx.visible = M.visibleImpl or M.cargoVisible
 	-- the group goes to the kinds in a copy of the params too (pollution
 	-- control's table: the raw or the processing one); not written back, so
 	-- no rebuild carries it
 	local applyParams = {}
 	for k, v in pairs(type(params) == "table" and params or {}) do applyParams[k] = v end
 	applyParams[pollution.GROUP_KEY] = groups.of(ctx.industry, sub and sub.stocks, sub and sub.rules, recipe.isInputStock)
+	local steps = {}
 	for _, kind in ipairs(kinds.APPLY) do
 		local step = kind.step(params)
 		if (inputOff and kind.NEEDS_INPUT) or (own.noPollution and kind.NEEDS_FACTORS) then step = 0 end
@@ -221,6 +263,15 @@ function M.run(capture, params)
 		-- year as M.capYear tells it)
 		local year = M.capYear(params)
 		if year and kind.unlocked then step = math.min(step, kind.unlocked(year)) end
+		steps[kind] = step
+		-- storage's step as built goes to the others: they size their
+		-- stocks by it (recipe.apply, D-20261126-27), so a storage step cut
+		-- here never enlarges them (the other kinds' params stay as sent:
+		-- their cargo choices read them)
+		if kind.applyTo then applyParams[kind.PARAM_KEY] = kind.paramValue(step) end
+	end
+	for _, kind in ipairs(kinds.APPLY) do
+		local step = steps[kind]
 		if step > 0 then
 			local ok, res, needs, why = pcall(recipe.apply, result, step, kind, applyParams, ctx)
 			if not ok then

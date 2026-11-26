@@ -2573,7 +2573,8 @@ T.test("texts: the inflation setting's meaning in AoM, everywhere the indices ar
 	for _, lang in ipairs({ "ja", "en" }) do
 		T.truthy(f.description[lang]:find(P.EXPLAIN[lang], 1, true), lang .. ": explanation")
 		T.truthy(f.description[lang]:find(P.levelsText(lang), 1, true), lang .. ": levels")
-		T.truthy(f.description[lang]:find(P.CHANGE_NOTE[lang], 1, true), lang .. ": a level changed mid-save")
+		-- a change mid-game is not supported, so not told (D-20261126-16)
+		T.eq(f.description[lang]:find(P.CHANGE_NOTE[lang], 1, true), nil, lang .. ": no word on a level changed mid-save")
 	end
 	local G = dofile(T.root .. "/tools/generate.lua")
 	T.truthy(G.META.features.price_index.ja:find("ゲームプレイ設定「インフレ」を、物価と賃金の上がる速さとして使う", 1, true))
@@ -2595,6 +2596,19 @@ T.test("texts: the inflation setting's meaning in AoM, everywhere the indices ar
 	T.eq(md:find("インフレ係数", 1, true), nil)
 	T.eq(md:find("詳細設定", 1, true), nil)
 	T.truthy(md:find("簡単＝低い", 1, true)); T.truthy(md:find("Easy Low", 1, true))
-	T.truthy(md:find(P.CHANGE_NOTE.ja, 1, true)); T.truthy(md:find(P.CHANGE_NOTE.en, 1, true))
+	-- a change mid-save is not supported, so not told (D-20261126-16)
+	T.eq(md:find(P.CHANGE_NOTE.ja, 1, true), nil); T.eq(md:find(P.CHANGE_NOTE.en, 1, true), nil)
 	T.eq(md:find("inflation factor setting is ignored", 1, true), nil)
+end)
+
+-- D-20261126-16: switching a region or a feature's setting mid-game is
+-- out of scope, so the setting's text says nothing about doing it
+T.test("texts: the setting's description says nothing about changing it mid-game", function()
+	local f = T.feature("price_index")
+	for _, w in ipairs({ "途中", "読み直して" }) do
+		T.eq(f.description.ja:find(w, 1, true), nil, "ja: " .. w)
+	end
+	for _, w in ipairs({ "running save", "reload the save" }) do
+		T.eq(f.description.en:find(w, 1, true), nil, "en: " .. w)
+	end
 end)

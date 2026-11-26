@@ -21,7 +21,6 @@ M.ORDER = {
 	"E-B2",
 	"E-B3",
 	"E-B4",
-	"E-B5",
 	"E-B6",
 	"E-B8",
 	"R-B1",
@@ -45,8 +44,7 @@ M.TAB = {
 	["E-B2"] = "economy",
 	["E-B3"] = "economy",
 	["E-B4"] = "economy",
-	["E-B5"] = "economy",
-	["E-B6"] = "economy",
+	["E-B6"] = "speed",
 	["E-B8"] = "economy",
 	["R-B1"] = "era",
 	["R-B2"] = "era",
@@ -66,8 +64,8 @@ M.TEXTS = {
 		en = "Even so, within a town speed makes little difference. Stops are close together, so a faster vehicle saves hardly any time, and in town a faster tram mostly just makes more noise. That is why only trips between towns are compared with the expected speed, and that expectation keeps rising until motorways and high-speed railways become commonplace.",
 	},
 	["P-B1"] = {
-		ja = "バニラでは、運び出すほど産業が自動的に大きくなり、そのぶん公害も増えていきます。この MOD には産業ごとの公害対策があるので、自動的な拡張はバニラと同じにしてあります。そのうえで、どの産業をさらに育てるかは、産業のアップグレード（増産と在庫の増強）でプレイヤーが選べます。",
-		en = "In vanilla, the more you ship from an industry, the more it grows by itself, and its pollution grows with it. As this mod gives each industry its own pollution control, the automatic extension is the same as in vanilla. On top of that, you choose which industries to grow further through their upgrades (output boost and storage).",
+		ja = "バニラでは、運び出すほど産業が自動的に大きくなり、そのぶん公害も増えていきます。拡張で増える公害は、産業ごとの公害対策で抑えられるので、自動的な拡張はバニラと同じにしました。そのうえで、どの産業をさらに育てるかは、産業のアップグレード（増産と在庫の増強）でプレイヤーが選べます。",
+		en = "In vanilla, the more you ship from an industry, the more it grows by itself, and its pollution grows with it. The pollution an extension adds can be held down by each industry's own pollution control, so the automatic extension is the same as in vanilla. On top of that, you choose which industries to grow further through their upgrades (output boost and storage).",
 	},
 	["P-B2"] = {
 		ja = "ゲームをやりこむほど、バニラの公害のバランスに理不尽な思いをした人は多いのではないでしょうか。その元凶は、町の中のすべての産業の公害を足し合わせて評価し、プレイヤーには「使わない」以外にほとんど手を出せない仕組みにある、と私は考えました。そこでこの MOD では、産業の公害対策を、貨物を供給し続けることで効くアップグレードとして作りました。町と同じく産業にも貨物を届け続ける必要があるので、産業を保つには、より高度な流通網を整えることになります。",
@@ -90,8 +88,8 @@ M.TEXTS = {
 		en = "Vanilla towns could mark you down for late cargo or for passengers kept waiting, but never rewarded you for carrying fast. This mod keeps those penalties as in vanilla, and makes towns grow faster the faster the public transport you give them.",
 	},
 	["G-B1"] = {
-		ja = "町の成長は、人の数ではなく、欲しい貨物がどれだけ安定して届くかで決まるものと考えました。人口が伸びなくても、ゲームが先へ進むようにしています。",
-		en = "This mod sees a town's growth not as a matter of headcount but of how steadily the cargo it wants arrives. The game moves on even when the population does not grow.",
+		ja = "町の成長は、人の数ではなく、欲しい貨物がどれだけ安定して届くかで決まるものと考えました。人口が伸びなくても、欲しい貨物が届き続ければ町は育ち続けます。",
+		en = "This mod sees a town's growth not as a matter of headcount but of how steadily the cargo it wants arrives. Even when the population does not grow, the town keeps growing as long as the cargo it wants keeps arriving.",
 	},
 	["E-B7"] = {
 		ja = "バニラの「インフレ」は、2つの効果を指していました。1つは、会社のランクが上がるたびに運賃収入が少しずつ下がること（初期設定では、ランク15で25%減）。もう1つは、20年ごとに建物の建設費と維持費が一気に上がること（2020年に6倍で頭打ち）で、線路・道路・車両の費用と運賃は1900年のままです。",
@@ -113,13 +111,9 @@ M.TEXTS = {
 		ja = "バニラでは、耐用年数を過ぎても車両にペナルティはありません。この MOD では、耐用年数を過ぎた車両の費用と公害が増えていく経年劣化を入れました。そのうえで、鉄道の車両は現実にはバスやトラックよりずっと長く使われるので、耐用年数を長く取りました。",
 		en = "In vanilla, a vehicle past its lifespan suffers no penalty. This mod brings in ageing: a vehicle past its lifespan grows dearer to run and dirtier. And since in reality railway vehicles stay in service far longer than buses or trucks, rail is given longer lifespans.",
 	},
-	["E-B5"] = {
-		ja = "公共交通への補助は、文化圏ごとの政策の違いを表します。欧州は運行費の大きな部分を公費で賄い、北米は連邦の補助が後から入り、日本は私鉄が運賃で採算を取ってきました。",
-		en = "The public transport subsidy reflects how policy differs between the cultural regions. Europe pays a large share of running costs from public money, North America's federal aid came later, and Japan's private railways have paid their way from fares.",
-	},
 	["E-B6"] = {
-		ja = "このゲームでは、トラムに比べて鉄道が不利になりがちなので、特急料金は鉄道を対象にしました。なお、バニラにおけるトラムとライトレールは非常に優遇されているので、この対象から外しています。自家用車が速くなるほど特急の基準は上がって届きにくくなるので、特急の率も時代とともに上げました。超特急は、広いマップで駅の間を長く取った鉄道の、最後の目標です。",
-		en = "In this game railways tend to lose out to trams, so the express fare applies to railways. Trams and light rail, already very well favoured in vanilla, are left out of it. As cars get faster the limited express threshold rises and is harder to reach, so the limited express's rate rises with the era too. The super express is the last goal, for railways with long distances between stations on a large map.",
+		ja = "バニラでは、トラムとライトレールが非常に優遇されていて、鉄道が不利になりがちです。そこで特急料金は鉄道を対象にし、トラムとライトレールは外しました。自家用車が速くなるほど特急の基準は上がって届きにくくなるので、特急の率も時代とともに上げました。超特急の基準は停車込みの平均で 150 km/h とし、駅の間を長く取れる広いマップで高速鉄道を走らせてやっと届く、鉄道の最後の目標に位置づけました。",
+		en = "In vanilla, trams and light rail are very well favoured and railways tend to lose out. So the express fare applies to railways, and trams and light rail are left out. As cars get faster the limited express threshold rises and is harder to reach, so the limited express's rate rises with the era too. The super express threshold, 150 km/h on average with stops, is set as railways' last goal, reached only by running high-speed trains on a large map with long distances between stations.",
 	},
 	["E-B8"] = {
 		ja = "バニラの船は、1隻で運べる量がとても小さく、時代が変わっても、何でも運べる似た船が出てくるだけで、コンテナが登場した後も、港の荷役の速さは変わりませんでした。そこでこの MOD では、貨物船とタンカーの積載量をその時代の実際の船に合わせて直し、大きい船ほど運ぶ量あたり安く、そのかわり港で長く止まるようにしました。1966年からは、港に建てるコンテナヤードで、大型船が運ぶ商品貨物（本・衣類・工具・食料など）ではその足かせが軽くなります。何でも積める船は港での積み下ろしを遅くし、漁船・タンカー・ばら積み船のように積むものの決まった船に、選ぶ理由が残るようにしました。",

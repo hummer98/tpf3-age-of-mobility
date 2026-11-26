@@ -165,13 +165,15 @@ end
 -- The params a rebuild carries for a resolve's result: every key, M.NONE
 -- for nothing kept (an upgrade not fitted, a slot not asked)
 -- (and, for a raw industry, res.rawMode under raw_boost.MODE_KEY: how
--- its boost is built, raw_boost.mode; nothing for any other industry)
+-- its boost is built, raw_boost.mode; nothing for any other industry;
+-- and res.foods under raw_boost.FOODS_KEY: the foods the map shows)
 function M.params(res)
 	res = type(res) == "table" and res or {}
 	local out = { [M.MATERIAL_KEY] = type(res.material) == "string" and res.material or M.NONE }
 	local slots = type(res.slots) == "table" and res.slots or {}
 	for k, key in ipairs(M.SLOT_KEYS) do out[key] = type(slots[k]) == "string" and slots[k] or M.NONE end
 	if type(res.rawMode) == "string" then out[rawBoost.MODE_KEY] = res.rawMode end
+	if type(res.foods) == "string" then out[rawBoost.FOODS_KEY] = res.foods end
 	return out
 end
 

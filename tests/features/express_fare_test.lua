@@ -910,7 +910,7 @@ T.test("era lines: the save's first introduction states the threshold even under
 	T.eq(#model.eraLines("europe", 1930, 0.8).ja, 0)
 	-- ... but the first introduction of a save started then says it, without an arrow
 	local l = model.eraLines("europe", 1930, 0.8, true).ja[1]
-	T.eq(l, "特急料金の基準 50km/h： 停車込みの平均速度がこれ以上の路線は特急、運賃 +30%。40km/h以上は急行で +15%。車がまだ遅いので、この値は下限です（自家用車の速さ 30km/h × 係数 0.8 がこれを超えると、そちらが基準になります）。")
+	T.eq(l, "特急料金の基準 50km/h： 停車込みの平均速度がこれ以上の路線は特急で運賃 +30%、40km/h以上なら急行で +15%。")
 	-- a decade it changes: the arrow as before
 	T.truthy(model.eraLines("europe", 1960, 0.8, true).ja[1]:find("50 → 58km/h", 1, true))
 	T.eq(#model.eraLines("europe", 1990, 0.8, true).ja, 2, "after the motorways too, and the super tier's (a game started after 1981)")
@@ -1330,7 +1330,7 @@ T.test("vehicle window: freight and not-measured lines as in the line window; th
 	local tr, fill = ja, fillJa
 	local th = model.thresholds(1980, "europe", 0.8)
 	local v = model.vehicleView({ kind = true, line = 7, lineName = "東海道線", view = model.lineView({ rec = { v = 90 }, th = th, est = { kmh = 95 } }, tr, fill) }, tr, fill)
-	T.eq(v.line.text, "路線 東海道線 の認定（路線の窓と同じ）")
+	T.eq(v.line.text, "路線 東海道線 の認定（路線ウィンドウと同じ）")
 	T.eq(v.estimate, nil)
 	T.eq(v.bar.est, nil)
 	T.eq(model.vehicleView({ kind = true }, tr, fill).notes[1], "路線に入っていないので、特急料金はありません。")
@@ -1424,7 +1424,7 @@ T.test("vehicle window: the plugin resource at order 12 and its script (the line
 	local rows = cc.extraChildrenPermanent[1].children
 	-- 1: the line's row, a button with the grey text
 	T.eq(rows[1].w, "Button")
-	T.eq(rows[1].content.children[1].text, "路線 本線 の認定（路線の窓と同じ）")
+	T.eq(rows[1].content.children[1].text, "路線 本線 の認定（路線ウィンドウと同じ）")
 	T.eq(rows[1].content.children[1].meta.class, "font-scale-annotation, aom-note")
 	T.eq(rows[1].meta.tooltip, "開く")
 	-- then the line window's rows: the speed row (the tier whole), the
@@ -1562,12 +1562,15 @@ end)
 
 T.test("era lines: in the decades the threshold changes, with the setting's factor", function()
 	local eu80 = model.eraLines("europe", 1980, 0.8)
-	T.eq(eu80.ja[1], "特急料金の基準 72 → 84km/h： 停車込みの平均速度がこれ以上の路線は特急、運賃 +50% → +60%。67km/h以上は急行で +15%。自家用車の速さ 105km/h × 係数 0.8。")
-	T.eq(eu80.en[1], "Express fare threshold 72 → 84km/h: lines at or above it in average speed with stops are limited expresses (fares +50% → +60%), from 67km/h expresses (+15%). The era's car speed 105km/h x factor 0.8.")
+	-- the values only (N15, N16): how the threshold is made is the AoM window's
+	T.eq(eu80.ja[1], "特急料金の基準 72 → 84km/h： 停車込みの平均速度がこれ以上の路線は特急で運賃 +50% → +60%、67km/h以上なら急行で +15%。")
+	T.eq(eu80.en[1], "Express fare threshold 72 → 84km/h: lines at or above it in average speed with stops are limited expresses (fares +50% → +60%), from 67km/h expresses (+15%).")
 	T.eq(#model.eraLines("europe", 1990, 0.8).ja, 0, "no change after the motorways")
 	T.eq(#model.eraLines("japan", 1990, 0.8).ja, 1, "Japan gets there later")
 	T.truthy(model.eraLines("europe", 1900, 0.8).ja[1]:find("^特急料金の基準 50km/h："), "the first decade: no arrow")
-	T.truthy(model.eraLines("europe", 1980, 1).ja[1]:find("係数 1。", 1, true))
+	-- the factor shows in the numbers only (factor 1: 105 km/h)
+	T.truthy(model.eraLines("europe", 1980, 1).ja[1]:find("→ 105km/h", 1, true), model.eraLines("europe", 1980, 1).ja[1])
+	T.eq(model.eraLines("europe", 1980, 1).ja[1]:find("係数", 1, true), nil)
 	T.eq(#model.eraLines("europe", nil, 0.8).ja, 0)
 	-- wrap-friendly like the expected speed lines: short runs, the unit on
 	-- its number, no space after 。 or 、 (the game's textAutoWrap wraps it;
@@ -1583,7 +1586,7 @@ T.test("era lines: in the decades the threshold changes, with the setting's fact
 				-- window wraps it (textAutoWrap); what must not happen is a
 				-- line starting with punctuation or a unit
 				for run in l:gmatch("%S+") do
-					T.truthy(chars(run) <= (run:find("この値は下限です", 1, true) and 40 or 24), run)
+					T.truthy(chars(run) <= 24, run)
 					for _, bad in ipairs({ "。", "、", "：", "km/h" }) do T.truthy(run:sub(1, #bad) ~= bad, run) end
 				end
 			end
@@ -1593,13 +1596,13 @@ end)
 
 T.test("era lines: the floor, and no change announced while it holds", function()
 	local eu00 = model.eraLines("europe", 1900, 0.8)
-	T.eq(eu00.ja[1], "特急料金の基準 50km/h： 停車込みの平均速度がこれ以上の路線は特急、運賃 +30%。40km/h以上は急行で +15%。車がまだ遅いので、この値は下限です（自家用車の速さ 17km/h × 係数 0.8 がこれを超えると、そちらが基準になります）。")
-	T.eq(eu00.en[1], "Express fare threshold 50km/h: lines at or above it in average speed with stops are limited expresses (fares +30%), from 40km/h expresses (+15%). Cars are still slow, so these are the floor (once the car speed 17km/h x factor 0.8 passes it, that becomes the threshold).")
+	T.eq(eu00.ja[1], "特急料金の基準 50km/h： 停車込みの平均速度がこれ以上の路線は特急で運賃 +30%、40km/h以上なら急行で +15%。")
+	T.eq(eu00.en[1], "Express fare threshold 50km/h: lines at or above it in average speed with stops are limited expresses (fares +30%), from 40km/h expresses (+15%).")
 	-- the car rises in 1910-1950, the threshold does not: no line
 	for d = 1910, 1950, 10 do T.eq(#model.eraLines("europe", d, 0.8).ja, 0, "europe " .. d) end
 	-- the decade the car x factor passes it: from the floor, as the car
 	local eu60 = model.eraLines("europe", 1960, 0.8).ja[1]
-	T.eq(eu60, "特急料金の基準 50 → 58km/h： 停車込みの平均速度がこれ以上の路線は特急、運賃 +30% → +40%。47km/h以上は急行で +15%。自家用車の速さ 73km/h × 係数 0.8。")
+	T.eq(eu60, "特急料金の基準 50 → 58km/h： 停車込みの平均速度がこれ以上の路線は特急で運賃 +30% → +40%、47km/h以上なら急行で +15%。")
 	T.truthy(model.eraLines("north_america", 1950, 0.8).ja[1]:find("50 → 55km/h", 1, true))
 	T.eq(#model.eraLines("north_america", 1940, 0.8).ja, 0)
 	T.truthy(model.eraLines("japan", 1970, 0.8).ja[1]:find("50 → 58km/h", 1, true))
@@ -1609,10 +1612,8 @@ T.test("era lines: the floor, and no change announced while it holds", function(
 	-- so the decade has its line, the fare's arrow without the threshold's
 	local eu60f = model.eraLines("europe", 1960, 0.6).ja[1]
 	T.truthy(eu60f:find("特急料金の基準 50km/h：", 1, true), eu60f)
-	T.truthy(eu60f:find("運賃 +30% → +40%。", 1, true), eu60f)
-	T.truthy(eu60f:find("この値は下限です", 1, true), eu60f)
+	T.truthy(eu60f:find("運賃 +30% → +40%、", 1, true), eu60f)
 	T.truthy(model.eraLines("europe", 1970, 0.6).ja[1]:find("50 → 54km/h", 1, true))
-	T.truthy(model.eraLines("europe", 1900, 0.6).ja[1]:find("17km/h × 係数 0.6 がこれを超えると、そちらが基準になります", 1, true))
 	-- factor 1.0: Europe 1940 reaches 50 exactly (the same threshold: no
 	-- line), 1950 55
 	T.eq(#model.eraLines("europe", 1940, 1.0).ja, 0)
@@ -1625,13 +1626,14 @@ T.test("era lines: the floor, and no change announced while it holds", function(
 				for _, l in ipairs(model.eraLines(r, d, c).ja) do
 					local a, b = l:match("基準 (%d+) → (%d+)km/h")
 					T.truthy(a == nil or a ~= b, l)
-					T.eq(model.thresholds(d, r, c).floor, l:find("この値は下限です", 1, true) ~= nil, l)
+					-- the floor and the car x factor are not told here (N15, N16)
+					T.eq(l:find("下限", 1, true), nil, l); T.eq(l:find("自家用車", 1, true), nil, l)
 				end
 			end
 		end
 	end
 	-- through era_and_region (the popup's text)
-	T.truthy(texts.expressLines("europe", 1900, 0.8).ja[1]:find("この値は下限です", 1, true))
+	T.truthy(texts.expressLines("europe", 1900, 0.8).ja[1]:find("^特急料金の基準 50km/h："))
 	T.eq(#texts.expressLines("europe", 1930, 0.8).ja, 0)
 end)
 
@@ -1733,12 +1735,26 @@ T.test("era notice: the game script marks whether express_fare is on", function(
 	T.eq(sent({ era_and_region__notices = NOTIFICATION, express_fare = 1 }).expressFirst, nil, "off: not marked")
 end)
 
-T.test("AoM window: the economy tab has the feature's line and why", function()
+-- the speed tab since D-20261126-18 (express fares reward speed too); the
+-- economy tab keeps neither rows nor a hint nor the feature
+T.test("AoM window: the speed tab has the feature's line and why", function()
 	local tabs = require "hummer_age_of_mobility::/features/aom_window/tabs.lua"
-	local eco
-	for _, t in ipairs(tabs.TABS) do if t.key == "economy" then eco = t end end
+	local eco, speed
+	for _, t in ipairs(tabs.TABS) do
+		if t.key == "economy" then eco = t end
+		if t.key == "speed" then speed = t end
+	end
 	local rows = tabs.rowsOf("express_fare")
-	T.eq(rows.tab, "economy")
+	T.eq(rows.tab, "speed")
+	for _, g in ipairs(eco.groups) do
+		for _, r in ipairs(g.rows) do T.truthy(r.needs[1] ~= "express_fare", "no express row in economy: " .. r.cond.ja) end
+	end
+	for _, h in ipairs(eco.hints) do for _, n in ipairs(h.needs) do T.truthy(n ~= "express_fare", "no express hint in economy") end end
+	for _, it in ipairs(eco.features) do T.truthy(it.id ~= "express_fare", "not listed in economy") end
+	for _, p in ipairs(eco.background) do T.truthy(not (p.needs and p.needs[1] == "express_fare"), "no express paragraph in economy") end
+	-- its rows under the fourth heading, after the speed bonus's three
+	T.eq(speed.groups[4].title.ja, "特急料金（路線の運賃）")
+	T.eq(speed.groups[4].rows[1].needs[1], "express_fare")
 	local line, modes
 	for _, r in ipairs(rows.rows) do
 		if r.option then line = r end
@@ -1750,7 +1766,7 @@ T.test("AoM window: the economy tab has the feature's line and why", function()
 	-- the lines rated: railways by default, the setting widens them (J-5)
 	T.truthy(modes and modes.res.ja:find("初期設定は鉄道", 1, true))
 	local why = false
-	for _, p in ipairs(eco.background) do
+	for _, p in ipairs(speed.background) do
 		if p.needs and p.needs[1] == "express_fare" and not p.bg then
 			why = true
 			T.truthy(p.ja:find("バニラ", 1, true))
@@ -1760,6 +1776,30 @@ T.test("AoM window: the economy tab has the feature's line and why", function()
 	T.truthy(why, "why paragraph")
 	for _, s in pairs(f.strings) do T.eq(s.ja:find("本体", 1, true), nil) end
 	T.eq(f.description.ja:find("本体", 1, true), nil)
+end)
+
+-- the background paragraph E-B6 (written in aom-text's draft, generated
+-- into backgrounds.lua) and the super express's row give the threshold as
+-- a number: it must be the model's
+T.test("AoM window: E-B6 and the super express row say the model's SUPER_KMH", function()
+	local tabs = require "hummer_age_of_mobility::/features/aom_window/tabs.lua"
+	local t = tabs.BACKGROUNDS.TEXTS["E-B6"]
+	local kmh = tostring(model.SUPER_KMH)
+	T.truthy(t.ja:find("停車込みの平均で " .. kmh .. " km/h", 1, true), t.ja)
+	T.truthy(t.en:find(kmh .. " km/h", 1, true), t.en)
+	-- no other speed in it
+	for _, s in ipairs({ t.ja, t.en }) do
+		for n in s:gmatch("(%d+) km/h") do T.eq(n, kmh, s) end
+	end
+	T.eq(tabs.BACKGROUNDS.TAB["E-B6"], "speed")
+	local super
+	for _, r in ipairs(tabs.rowsOf("express_fare").rows) do
+		if r.res and r.res.ja:find("超特急", 1, true) then super = r end
+	end
+	T.truthy(super, "the super express row")
+	for _, s in ipairs({ super.cond.ja, super.cond.en, super.res.ja, super.res.en }) do
+		for n in s:gmatch("(%d+) km/h") do T.eq(n, kmh, s) end
+	end
 end)
 
 ------------------------------------------------------------------------
@@ -2191,8 +2231,8 @@ T.test("era lines: the super tier's line in the 1980s in every region, and in a 
 		for _, c in ipairs({ 0.6, 0.8, 1.0 }) do
 			local l = model.eraLines(r, 1980, c)
 			local last = l.ja[#l.ja]
-			T.eq(last, "超特急 1981年から： 停車込みの平均速度が 150km/h以上の鉄道の路線は超特急、運賃 +100%（基準は時代・文化圏・係数で一定）。", r .. " " .. c)
-			T.eq(l.en[#l.en], "From 1981 there is a super express tier: railway lines at 150km/h or more in average speed with stops (fares +100%; a threshold that does not change with the era, the cultural region or the factor).")
+			T.eq(last, "超特急 1981年から： 停車込みの平均速度が 150km/h以上の鉄道の路線は超特急、運賃 +100%。", r .. " " .. c)
+			T.eq(l.en[#l.en], "From 1981 there is a super express tier: railway lines at 150km/h or more in average speed with stops (fares +100%).")
 			T.eq(#l.ja, #l.en)
 			-- the 1970s and the 1990s: not by itself
 			for _, d in ipairs({ 1970, 1990, 2000 }) do

@@ -21,7 +21,9 @@ local function names(list)
 	for i, c in ipairs(list or {}) do out[i] = pollution.short(type(c) == "table" and c.cargo or c) end
 	return table.concat(out, ",")
 end
-local W = { [rawBoost.MODE_KEY] = rawBoost.WORKERS }
+-- the params of a U6 rebuild as the game script sends them on a map that
+-- shows all four foods (temperate, tropical: raw_boost.FOODS_KEY)
+local W = { [rawBoost.MODE_KEY] = rawBoost.WORKERS, [rawBoost.FOODS_KEY] = "fish,meat,vegetables,tinned_food" }
 
 -- the base's raw industries as industryutil builds them (stocks, rules,
 -- personCapacity 20), reduced to what the upgrades touch
@@ -104,7 +106,8 @@ end)
 -- the construction script: what the rebuild builds
 ------------------------------------------------------------------------
 
-T.test("raw boost: a coal mine at level 1 - four food stocks, one booster of one input set a food (any one), the level's boost, capacity 30", function()
+T.test("raw boost: a coal mine at level 1 - four food stocks, one booster a food (FOOD_OR rules), one unit a cycle at the food's yearly amount, capacity 30", function()
+	T.eq(rawBoost.FOOD_OR, "rules", "D-20261126-26: a rule a food")
 	local r, sub, needs = apply("coal_mine", { "tools" }, { "coal" }, 1, W)
 	T.eq(names(needs), "fish,meat,vegetables,tinned_food")
 	for _, n in ipairs(needs) do T.eq(n.any, true) end
@@ -112,20 +115,24 @@ T.test("raw boost: a coal mine at level 1 - four food stocks, one booster of one
 	local st = {}
 	for i, s in ipairs(sub.stocks) do st[i] = pollution.short(s.cargoType) end
 	T.eq(table.concat(st, ","), "tools,fish,meat,vegetables,tinned_food,coal")
-	local ours
-	for _, rule in ipairs(sub.rules) do if boost.isOurs(rule) then T.eq(ours, nil, "one rule"); ours = rule end end
-	T.truthy(ours, "the boost's rule")
-	-- the food's booster only marks the food eaten: the boost is the workers script's
-	T.near(ours.boostFactor, rawBoost.FOOD_FACTOR, 1e-12)
-	T.near(rawBoost.FOOD_FACTOR, 0.01 + boost.MARK, 1e-12, "boost.lua's mark on a level of 0.01")
-	T.eq(boost.isOurs(ours), true)
-	T.eq(#ours.input, 4, "one set a food")
-	for j, set in ipairs(ours.input) do
-		T.eq(#set, 5, "every set padded to the five inputs")
+	local ours = {}
+	for _, rule in ipairs(sub.rules) do if boost.isOurs(rule) then ours[#ours + 1] = rule end end
+	T.eq(#ours, 4, "one rule a food")
+	local want = { 30, 15, 30, 8 }
+	for j, rule in ipairs(ours) do
+		-- the food's booster only marks the food eaten: the boost is the workers script's
+		T.near(rule.boostFactor, rawBoost.FOOD_FACTOR, 1e-12)
+		T.eq(rule.booster, true)
+		T.eq(#rule.input, 1, "one set")
+		T.eq(#rule.input[1], 5, "padded to the five inputs")
 		for k = 1, 5 do
-			if k == j + 1 then T.truthy(set[k] > 0, "food " .. j) else T.eq(set[k], 0, "set " .. j .. " input " .. k) end
+			T.eq(rule.input[1][k], k == j + 1 and 1 or 0, "rule " .. j .. " input " .. k .. ": one unit of its own food")
 		end
+		T.eq(rule.capacity, want[j], "cycles a year = the food's amount")
+		T.eq(needs[j].lot, 1); T.eq(needs[j].rate, want[j]); T.eq(needs[j].perYear, want[j])
+		T.eq(needs[j].capacity, 100, "the stock as before (Lv1-4: 100)")
 	end
+	T.near(rawBoost.FOOD_FACTOR, 0.01 + boost.MARK, 1e-12, "boost.lua's mark on a level of 0.01")
 	-- the vanilla tools booster untouched but padded
 	T.eq(sub.rules[2].booster, true); T.eq(#sub.rules[2].input[1], 5); T.eq(sub.rules[2].input[1][1], 13)
 	T.eq(sub.personCapacity.capacity, 30)
@@ -133,17 +140,122 @@ T.test("raw boost: a coal mine at level 1 - four food stocks, one booster of one
 	T.eq(r.metadata, nil, "no worker factor written while WORKERS_BOOST_FACTOR is nil")
 end)
 
-T.test("raw boost: level 7 - capacity 150; the food's amount by its tier (fish and vegetables twice meat, tinned food half)", function()
+T.test("raw boost: level 7 - capacity 150; the food's amount by its tier (fish and vegetables twice meat, tinned food half), stock 200", function()
 	local _, sub, needs = apply("coal_mine", { "tools" }, { "coal" }, 7, W)
 	T.eq(sub.personCapacity.capacity, 150)
 	local per = {}
-	for _, n in ipairs(needs) do per[pollution.short(n.cargo)] = n.perYear end
-	-- coal 16 x 20 = 320 a year, share 0.72: meat 0.72 x 320 = 230.4 (lot 58 x 4)
-	T.eq(per.meat, 232)
-	T.eq(per.fish, 460); T.eq(per.vegetables, 460); T.eq(per.tinned_food, 116)
-	-- level 1: share 0.04 -> meat 12.8 a year, lot 3 (x4 = 12)
-	local _, _, n1 = apply("coal_mine", { "tools" }, { "coal" }, 1, W)
-	T.eq(n1[2].perYear, 12)
+	for _, n in ipairs(needs) do per[pollution.short(n.cargo)] = n.perYear; T.eq(n.capacity, 200) end
+	-- 75 workers wanted, 65 over vanilla's 10, 3 meat each
+	T.eq(per.meat, 195)
+	T.eq(per.fish, 390); T.eq(per.vegetables, 390); T.eq(per.tinned_food, 98)
+end)
+
+-- the table of D-20261126-26 (meat 15 .. 195; fish and vegetables twice,
+-- tinned food half, rounded half up), by the constants
+local TABLE = {
+	meat = { 15, 30, 45, 60, 90, 120, 195 },
+	fish = { 30, 60, 90, 120, 180, 240, 390 },
+	vegetables = { 30, 60, 90, 120, 180, 240, 390 },
+	tinned_food = { 8, 15, 23, 30, 45, 60, 98 },
+}
+T.test("raw boost: the food a year by level and food (D-20261126-26) - the workers wanted over 10, 3 meat each; the same for any production", function()
+	T.eq(rawBoost.FOOD_PER_WORKER, 3); T.eq(rawBoost.FOOD_FREE_WORKERS, 10)
+	T.eq(rawBoost.FOOD_FREE_WORKERS, rawBoost.workersNeeded(rawBoost.VANILLA_CAPACITY), "vanilla's bonus' 10")
+	local workers = {}
+	for lv = 1, 7 do workers[lv] = rawBoost.workersNeeded(rawBoost.capacity(lv)) end
+	T.eq(table.concat(workers, ","), "15,20,25,30,40,50,75")
+	for k, row in pairs(TABLE) do
+		for lv = 1, 7 do
+			T.eq(rawBoost.foodPerYear(lv, k), row[lv], k .. " Lv" .. lv)
+			T.eq(rawBoost.foodPerYear(lv, C(k)), row[lv], "by resource name")
+		end
+	end
+	-- what the rebuild builds, for a small and a large industry alike
+	for _, P in ipairs({ 1, 137.5, 320, 5000 }) do
+		for lv = 1, 7 do
+			local rules = { { input = { { 0 } }, output = { [C("coal")] = 1 }, capacity = P } }
+			local plan = recipe.plan({ { type = "INPUT_STOCK", cargoType = C("tools"), capacity = 100 }, { type = "OUTPUT_STOCK", cargoType = C("coal"), capacity = 400 } },
+				rules, { [boost.ID] = lv }, W, "::/industries/coal_mine/coal_mine.script@updateFn")
+			for _, n in ipairs(plan[boost.ID].needs) do
+				local k = pollution.short(n.cargo)
+				T.eq(n.lot, 1, k .. " one a cycle"); T.eq(n.perYear, TABLE[k][lv], k .. " P " .. P .. " Lv" .. lv)
+			end
+		end
+	end
+	-- odd levels: none
+	T.eq(rawBoost.foodPerYear(0, "meat"), nil); T.eq(rawBoost.foodPerYear(8, "meat"), nil); T.eq(rawBoost.foodPerYear(nil, "meat"), nil)
+	-- another mod's cargo weighs as meat
+	T.eq(rawBoost.foodPerYear(1, "othermod_food"), 15)
+end)
+
+-- the AoM window's industry table (tabs.lua): the raw industries' rows
+-- after the draft of 2026-11-26 (aom-text), the food row's meat a year the
+-- very numbers the section is handed and shows (recipe.plan's needs, as
+-- view.lua counts them), not ones written by hand
+T.test("raw boost: the AoM window's food row shows the section's meat a year by level; the raw rows in the draft's order", function()
+	local tabs = require "hummer_age_of_mobility::/features/aom_window/tabs.lua"
+	local boostRows
+	local function walk(t, seen)
+		if type(t) ~= "table" or seen[t] then return end
+		seen[t] = true
+		if t.steps == "boost" and type(t.rows) == "table" then boostRows = t.rows end
+		for _, v in pairs(t) do walk(v, seen) end
+	end
+	walk(tabs, {})
+	T.truthy(boostRows, "the boost's table")
+	local conds, at = {}, {}
+	for i, r in ipairs(boostRows) do conds[i] = r.cond.ja; at[r.cond.ja] = i end
+	local all = table.concat(conds, "\n")
+	local a, b, c, cap = at["原料産業"], at["原料産業で、増産が効く条件"], at["原料産業の食料"], at["原料産業の定員"]
+	T.truthy(a and b and c and cap, all)
+	T.eq(b, a + 1, all); T.eq(c, a + 2, all); T.eq(cap, a + 3, all)
+	for _, i in ipairs({ a, b, c }) do
+		T.eq(table.concat(boostRows[i].needs, ","), "industry_upgrades")
+		T.truthy(boostRows[i].res.en and boostRows[i].res.ja)
+	end
+	T.eq(boostRows[c].cond.en, "Raw industries' food")
+	-- the meat a year the section shows at each level (a coal mine, any size)
+	local shown = {}
+	for lv = 1, #rawBoost.CAPACITY do
+		local rules = { { input = { { 0 } }, output = { [C("coal")] = 1 }, capacity = 320 } }
+		local plan = recipe.plan({ { type = "INPUT_STOCK", cargoType = C("tools"), capacity = 100 }, { type = "OUTPUT_STOCK", cargoType = C("coal"), capacity = 400 } },
+			rules, { [boost.ID] = lv }, W, "::/industries/coal_mine/coal_mine.script@updateFn")
+		for _, n in ipairs(plan[boost.ID].needs) do
+			if pollution.short(n.cargo) == "meat" then shown[lv] = (view.money(n.perYear):gsub("^%$", "")) end
+		end
+	end
+	T.eq(#shown, 7)
+	T.eq(table.concat(shown, ","), "15,30,45,60,90,120,195", "D-20261126-26's table")
+	local res = boostRows[c].res
+	T.truthy(res.ja:find("レベル1〜7で年 " .. table.concat(shown, "・") .. "。", 1, true), res.ja)
+	T.truthy(res.en:find("Meat: " .. table.concat(shown, ", ") .. " a year at levels 1 to 7;", 1, true), res.en)
+	T.eq(res.ja:find("{", 1, true), nil); T.eq(res.en:find("{", 1, true), nil)
+	T.eq(#rawBoost.CAPACITY, 7, "the rows say levels 1 to 7")
+	-- the shares the row names (twice for fish and vegetables, half for tinned food)
+	for lv = 1, 7 do
+		local m = rawBoost.foodPerYear(lv, "meat")
+		T.eq(rawBoost.foodPerYear(lv, "fish"), 2 * m); T.eq(rawBoost.foodPerYear(lv, "vegetables"), 2 * m)
+		T.eq(rawBoost.foodPerYear(lv, "tinned_food"), math.floor(m / 2 + 0.5))
+	end
+	-- the 2a row says the vanilla boosters work as before (not that their stock stays)
+	T.truthy(boostRows[a].res.ja:find("もともと持つバニラのブースター（炭鉱の道具など）も、そのまま効きます", 1, true), boostRows[a].res.ja)
+	T.truthy(boostRows[a].res.en:find("work as before", 1, true), boostRows[a].res.en)
+end)
+
+T.test("raw boost: the constants move the table - 4 a worker, 20 free (an edge: a level wanting no more than the free ones still asks 1 a year)", function()
+	local saved = { rawBoost.FOOD_PER_WORKER, rawBoost.FOOD_FREE_WORKERS }
+	local ok, err = pcall(function()
+		rawBoost.FOOD_PER_WORKER = 4
+		T.eq(rawBoost.foodPerYear(7, "meat"), 260); T.eq(rawBoost.foodPerYear(1, "fish"), 40)
+		rawBoost.FOOD_FREE_WORKERS = 20
+		T.eq(rawBoost.foodPerYear(1, "meat"), 1, "15 wanted, none over 20: still one a year")
+		T.eq(rawBoost.foodPerYear(2, "meat"), 1, "20 wanted")
+		T.eq(rawBoost.foodPerYear(3, "meat"), 20)
+		local _, _, needs = apply("coal_mine", { "tools" }, { "coal" }, 3, W)
+		T.eq(needs[2].perYear, 20)
+	end)
+	rawBoost.FOOD_PER_WORKER, rawBoost.FOOD_FREE_WORKERS = saved[1], saved[2]
+	assert(ok, err)
 end)
 
 -- a small raw industry (P a year) and a small works, as recipe.plan reads them for the card
@@ -162,34 +274,7 @@ local function lots(needs)
 	return table.concat(out, ",")
 end
 
-T.test("raw boost: a small industry's food lot is at least its level's share against Lv1's (tinned food 1, 2, 2, 4, 3, 6, 18); fish, meat and vegetables as rounded", function()
-	-- the floor: share(level) / share(1), rounded
-	local floors = {}
-	for lv = 1, 7 do floors[lv] = math.floor(boost.share(lv) / boost.share(1) + 0.5) end
-	T.eq(table.concat(floors, ","), "1,2,2,4,3,6,18")
-	-- fish, meat and vegetables as they rounded before (at least 1 a cycle)
-	local before = {
-		[137.5] = { "3,1,3", "6,3,6", "6,3,6", "11,6,11", "8,4,8", "17,8,17", "50,25,50" },
-		[150] = { "3,2,3", "6,3,6", "6,3,6", "12,6,12", "9,5,9", "18,9,18", "54,27,54" },
-	}
-	for _, P in ipairs({ 137.5, 150 }) do
-		for lv = 1, 7 do
-			local n = smallPlan(P, { [boost.ID] = lv }, true)[boost.ID].needs
-			local f = before[P][lv]
-			local a, b, c = f:match("(%d+),(%d+),(%d+)")
-			T.eq(lots(n), "fish=" .. a .. ",meat=" .. b .. ",vegetables=" .. c .. ",tinned_food=" .. floors[lv], "P " .. P .. " Lv" .. lv)
-		end
-	end
-	-- Lv5 asks less than Lv4 (share 0.12): a small industry's meat stays 4, not lifted to the level's 5
-	T.eq(smallPlan(137.5, { [boost.ID] = 5 }, true)[boost.ID].needs[2].lot, 4)
-	-- a smaller one (P 60): the floor lifts meat too, never above the share's
-	T.eq(lots(smallPlan(60, { [boost.ID] = 5 }, true)[boost.ID].needs), "fish=4,meat=3,vegetables=4,tinned_food=3")
-	-- the year's amount follows the lot (x RATE), as the card shows it
-	local n = smallPlan(137.5, { [boost.ID] = 2 }, true)[boost.ID].needs
-	T.eq(n[4].perYear, 8); T.eq(n[2].perYear, 12)
-end)
-
-T.test("raw boost: the share's floor only for a raw industry's food - a works' boost and pollution control keep max(1, ...)", function()
+T.test("raw boost: a works' boost and pollution control keep their lots by the production (max(1, ...), M.RATE cycles); a kind's perYear only where it hands one", function()
 	for _, P in ipairs({ 137.5, 150 }) do
 		for lv = 1, 3 do
 			local plan = smallPlan(P, { [boost.ID] = lv, [pollution.ID] = lv }, false)
@@ -199,24 +284,29 @@ T.test("raw boost: the share's floor only for a raw industry's food - a works' b
 			T.eq(lots(plan[boost.ID].needs), wantB, "boost P " .. P .. " Lv" .. lv)
 		end
 	end
-	-- edge: a kind handing workers with no usable step (nil, a string, 0, a fraction): lot 1
+	-- a works' need: M.RATE cycles
+	T.eq(smallPlan(150, { [boost.ID] = 1 }, false)[boost.ID].needs[1].rate, recipe.RATE)
+	-- edge: a kind handing workers without perYear: by the production, at least 1 (no floor by the level any more)
 	local kind = { cargoFor = function() return { C("meat") }, nil, { workers = true } end }
 	local rules = { { input = { { 0 } }, output = { [C("coal")] = 1 }, capacity = 1 } }
 	for _, st in ipairs({ "x", 0, 0.5, -2 }) do
 		T.eq(recipe.needs(st, {}, rules, kind, {}, nil)[1].lot, 1, tostring(st))
 	end
 	T.eq(recipe.needs(nil, {}, rules, kind, {}, nil)[1].lot, 1, "nil")
+	T.eq(recipe.needs(4, {}, {}, { cargoFor = kind.cargoFor, share = boost.share }, {}, nil)[1].lot, 1, "no production: 1, the share's floor gone")
 	-- an empty list and no rules at all
 	T.eq(#recipe.needs(2, {}, {}, { cargoFor = function() return {}, nil, { workers = true } end }, {}, nil), 0)
-	-- no production: a kind without shares floors at 1; the boost's level 4 at its share's 4
-	T.eq(recipe.needs(4, {}, {}, kind, {}, nil)[1].lot, 1, "no production, no shares")
-	local shared = { cargoFor = kind.cargoFor, share = boost.share }
-	T.eq(recipe.needs(4, {}, {}, shared, {}, nil)[1].lot, 4, "no production: share 0.16 / 0.04")
-	T.eq(recipe.needs(9, {}, {}, shared, {}, nil)[1].lot, 1, "a level with no share")
-	T.eq(recipe.needs(4, {}, {}, { cargoFor = kind.cargoFor, share = function(st) return st == 1 and 0 or 0.16 end }, {}, nil)[1].lot, 1, "Lv1's share 0")
+	-- perYear odd values (nil, a string, 0, negative, a fraction): at least 1, rounded
+	for v, want in pairs({ x = 1, [0] = 1, [-5] = 1, [2.4] = 2, [2.5] = 3 }) do
+		local pk = { cargoFor = function() return { C("meat") }, nil, { any = true, perYear = function() return v end } end }
+		local n = recipe.needs(1, {}, rules, pk, {}, nil)[1]
+		T.eq(n.rate, want, tostring(v)); T.eq(n.lot, 1)
+	end
+	local pnil = { cargoFor = function() return { C("meat") }, nil, { any = true, perYear = function() return nil end } end }
+	T.eq(recipe.needs(1, {}, rules, pnil, {}, nil)[1].perYear, 1, "nil")
 end)
 
-T.test("raw boost card: a small industry's Lv2 option shows the tinned food's 8 a year (lot 2), Lv1's 4", function()
+T.test("raw boost card: a small industry's Lv1 and Lv2 options show the tinned food's 8 and 15 a year (the rule's cycles)", function()
 	local function opt(step)
 		local out = {}
 		for i, n in ipairs(smallPlan(137.5, { [boost.ID] = step }, true)[boost.ID].needs) do
@@ -228,8 +318,9 @@ T.test("raw boost card: a small industry's Lv2 option shows the tinned food's 8 
 		{ kind = "boost", status = "ok", step = 0, any = true, upkeep = 0, options = { opt(1), opt(2) } } } }
 	local function tr(k) return view.STRINGS[k] and view.STRINGS[k].en or k end
 	local all = view.texts(view.model(d, tr))
-	T.truthy(all:find("tinned_food 4", 1, true), all)
 	T.truthy(all:find("tinned_food 8", 1, true), all)
+	T.truthy(all:find("tinned_food 15", 1, true), all)
+	T.truthy(all:find("meat 30", 1, true), all)
 end)
 
 T.test("raw boost: a fishing ground takes no fish, a farm no vegetables (its own); the capacity never lowered; none without a personCapacity", function()
@@ -270,20 +361,22 @@ T.test("raw boost: without the key (an older save, a menu placement) the bridge 
 	T.eq(names(boost.cargoFor(1, works, W, { industry = "industry/saw_mill.con", stocks = works })), "chemicals")
 end)
 
-T.test("raw boost: the switches - FOOD_OR rules (one rule a food), SET_CAPACITY off, WORKERS_BOOST_FACTOR into the result's metadata", function()
+T.test("raw boost: the switches - FOOD_OR sets (one rule, a set a food, M.RATE cycles), SET_CAPACITY off, WORKERS_BOOST_FACTOR into the result's metadata", function()
 	local saved = { rawBoost.FOOD_OR, rawBoost.SET_CAPACITY, rawBoost.WORKERS_BOOST_FACTOR }
 	local ok, err = pcall(function()
-		rawBoost.FOOD_OR = "rules"
-		local _, sub = apply("coal_mine", { "tools" }, { "coal" }, 2, W)
-		local n = 0
-		for _, rule in ipairs(sub.rules) do
-			if boost.isOurs(rule) then
-				n = n + 1
-				T.eq(#rule.input, 1, "one set")
-			end
-		end
-		T.eq(n, 4, "one rule a food")
 		rawBoost.FOOD_OR = "sets"
+		local _, sub, needs = apply("coal_mine", { "tools" }, { "coal" }, 2, W)
+		local n, ours = 0, nil
+		for _, rule in ipairs(sub.rules) do
+			if boost.isOurs(rule) then n = n + 1; ours = rule end
+		end
+		T.eq(n, 1, "one rule")
+		T.eq(#ours.input, 4, "a set a food")
+		T.eq(ours.capacity, recipe.RATE)
+		-- the year's amount over M.RATE cycles: meat 30 -> 8 a cycle (32), tinned 15 -> 4 (16)
+		local lots = {}
+		for i, nd in ipairs(needs) do lots[i] = nd.lot .. "x" .. nd.rate; T.eq(ours.input[i][i + 1], nd.lot) end
+		T.eq(table.concat(lots, ","), "15x4,8x4,15x4,4x4")
 		rawBoost.SET_CAPACITY = false
 		local _, sub2 = apply("coal_mine", { "tools" }, { "coal" }, 2, W)
 		T.eq(sub2.personCapacity.capacity, 20)
@@ -296,30 +389,50 @@ T.test("raw boost: the switches - FOOD_OR rules (one rule a food), SET_CAPACITY 
 	assert(ok, err)
 end)
 
-T.test("raw boost: the running industry - our 'or' rule read as the boost, every food stock its stocks; running on any one; the rules form too", function()
+T.test("raw boost: the running industry - our rules a food read as one boost, every food stock its stocks, each its rule's rate; running on any one; the sets form too", function()
 	local _, sub = apply("coal_mine", { "tools" }, { "coal" }, 1, W)
-	local idx
-	for i, rule in ipairs(sub.rules) do if boost.isOurs(rule) then idx = i end end
+	local ours = {}
+	for i, rule in ipairs(sub.rules) do if boost.isOurs(rule) then ours[#ours + 1] = i end end
 	local now = 1000
-	local live = recipe.live(sub.rules, { [idx] = { { time = 900, interval = 200 } } }, now)
-	T.eq(live.boost, idx); T.eq(live.boostRunning, true)
+	-- the second food's rule alone running (one food delivered) is the boost running
+	local live = recipe.live(sub.rules, { [ours[2]] = { { time = 900, interval = 200 } } }, now)
+	T.eq(live.boost, ours[1]); T.eq(live.boostRunning, true); T.eq(live.boostFood, true)
 	local pos = {}
-	for j in pairs(live.boostInputs) do pos[#pos + 1] = j end
+	for j, lot in pairs(live.boostInputs) do pos[#pos + 1] = j .. "=" .. lot .. "x" .. tostring(live.boostRates[j]) end
 	table.sort(pos)
-	T.eq(table.concat(pos, ","), "2,3,4,5", "every food's input position")
+	T.eq(table.concat(pos, ","), "2=1x30,3=1x15,4=1x30,5=1x8", "every food's input position, one a cycle at its rate")
 	T.eq(live.vanilla, nil, "the tools booster not running")
-	-- the rules form: the second food's rule running is the boost running
+	-- none running: not running
+	T.eq(recipe.live(sub.rules, {}, now).boostRunning, false)
+	-- the sets form: one rule, every set a food, M.RATE cycles
 	local saved = rawBoost.FOOD_OR
-	rawBoost.FOOD_OR = "rules"
+	rawBoost.FOOD_OR = "sets"
 	local _, sub2 = apply("coal_mine", { "tools" }, { "coal" }, 1, W)
 	rawBoost.FOOD_OR = saved
-	local ours = {}
-	for i, rule in ipairs(sub2.rules) do if boost.isOurs(rule) then ours[#ours + 1] = i end end
-	local l2 = recipe.live(sub2.rules, { [ours[2]] = { { time = 900, interval = 200 } } }, now)
-	T.eq(l2.boost, ours[1]); T.eq(l2.boostRunning, true)
+	local idx
+	for i, rule in ipairs(sub2.rules) do if boost.isOurs(rule) then T.eq(idx, nil, "one rule"); idx = i end end
+	local l2 = recipe.live(sub2.rules, { [idx] = { { time = 900, interval = 200 } } }, now)
+	T.eq(l2.boost, idx); T.eq(l2.boostRunning, true)
 	local n = 0
-	for _ in pairs(l2.boostInputs) do n = n + 1 end
+	for j in pairs(l2.boostInputs) do n = n + 1; T.eq(l2.boostRates[j], recipe.RATE) end
 	T.eq(n, 4)
+end)
+
+T.test("raw boost: two foods in stock and running - the boost once (the workers script's productivity is not doubled), each food at its own rate", function()
+	-- the workers script asks only whether any food rule runs (rawBoostOf: food = true)
+	T.near(rawBoost.productivity(true, 2, true, boost.STEPS[3].boost), 2 * 1.75, 1e-12)
+	local _, sub = apply("coal_mine", { "tools" }, { "coal" }, 3, W)
+	local ours = {}
+	for i, rule in ipairs(sub.rules) do if boost.isOurs(rule) then ours[#ours + 1] = i end end
+	local both = recipe.live(sub.rules, { [ours[1]] = { { time = 900, interval = 200 } }, [ours[2]] = { { time = 950, interval = 200 } } }, 1000)
+	local one = recipe.live(sub.rules, { [ours[2]] = { { time = 950, interval = 200 } } }, 1000)
+	T.eq(both.boostRunning, true); T.eq(one.boostRunning, true)
+	-- the pollution factor of the level the same, one food or two
+	local lv = { 10, 250, 500, 750 }
+	both.workersOn, one.workersOn = true, true
+	T.near(recipe.factor(0, lv, both, 3), recipe.factor(0, lv, one, 3), 1e-12)
+	-- the rates differ by food: fish 90 and meat 45 cycles a year at Lv3
+	T.eq(sub.rules[ours[1]].capacity, 90); T.eq(sub.rules[ours[2]].capacity, 45)
 end)
 
 T.test("raw boost: pollution control passes over the foods, not the bridge's planks, when the boost is U6's", function()
@@ -636,7 +749,7 @@ end)
 T.test("raw boost: the running food read as the boost's (before pollution control's range), its pollution only with the workers", function()
 	local _, sub = apply("coal_mine", { "tools" }, { "coal" }, 2, W)
 	local idx
-	for i, rule in ipairs(sub.rules) do if boost.isOurs(rule) then idx = i end end
+	for i, rule in ipairs(sub.rules) do if boost.isOurs(rule) and not idx then idx = i end end
 	local live = recipe.live(sub.rules, { [idx] = { { time = 900, interval = 200 } } }, 1000)
 	T.eq(live.boost, idx); T.eq(live.boostFood, true); T.eq(live.ours, nil, "not pollution control's")
 	local lv = { 10, 250, 500, 750 }
@@ -1172,17 +1285,16 @@ local function runForest(params)
 	if not ok then error(res, 0) end
 	return res
 end
+-- the food rules' cycles a year (one unit each), in the food stocks' order
 local function foodLots(sub)
+	local out = {}
 	for _, rule in ipairs(sub.rules) do
-		if boost.isOurs(rule) then
-			local out = {}
-			for j, set in ipairs(rule.input) do out[j] = set[j + 1] end
-			return table.concat(out, ",")
-		end
+		if boost.isOurs(rule) then out[#out + 1] = rule.capacity end
 	end
+	return table.concat(out, ",")
 end
 local function lv(step, extra)
-	local p = { [boost.PARAM_KEY] = boost.paramValue(step), [rawBoost.MODE_KEY] = rawBoost.WORKERS, seed = 5 }
+	local p = { [boost.PARAM_KEY] = boost.paramValue(step), [rawBoost.MODE_KEY] = rawBoost.WORKERS, [rawBoost.FOODS_KEY] = W[rawBoost.FOODS_KEY], seed = 5 }
 	for k, v in pairs(extra or {}) do p[k] = v end
 	return p
 end
@@ -1191,9 +1303,9 @@ T.test("construction script: a forest first built in 1900 (params.year 1900, upg
 	local _, _, want2 = apply("forest", { "machines" }, { "logs" }, 2, W)
 	local _, _, want1 = apply("forest", { "machines" }, { "logs" }, 1, W)
 	local l2 = {}
-	for i, n in ipairs(want2) do l2[i] = n.lot end
+	for i, n in ipairs(want2) do l2[i] = n.rate end
 	local l1 = {}
-	for i, n in ipairs(want1) do l1[i] = n.lot end
+	for i, n in ipairs(want1) do l1[i] = n.rate end
 	T.truthy(table.concat(l1, ",") ~= table.concat(l2, ","), "Lv2's food differs from Lv1's")
 	-- the shape of the e2e's forest: a replace (upgrade) of a construction of 1900
 	local sub = runForest(lv(2, { year = 1900, upgrade = true }))
@@ -1246,4 +1358,136 @@ T.test("game script: the rebuild writes its year (params.year, the year first bu
 	end)
 	api.engine.util.getYear = getYear
 	assert(ok, err)
+end)
+
+T.test("raw boost: world.live reads each food stock's year as its lot x its rule's cycles (the card's amount), a works' as x recipe.RATE", function()
+	local world = require "hummer_age_of_mobility::/features/industry_upgrades/world.lua"
+	local function liveOf(sub)
+		local saved = api
+		local ok, res = pcall(function()
+			api = {
+				type = { ComponentType = { STOCK_LIST = "STOCK_LIST" }, enum = { StockListType = { InputStock = "INPUT_STOCK", OutputStock = "OUTPUT_STOCK" } } },
+				engine = {
+					getComponent = function(e, k) if e == 7 and k == "STOCK_LIST" then return { rules = sub.rules, ruleDatas = {}, stocks = sub.stocks, modifiers = { productivity = 1 } } end end,
+					util = { industry = { getIndustryProductivityInfo = function() return { producing = true } end } },
+					system = { simEntityAtStockSystem = { getStockCount = function() return 10 end } },
+				},
+			}
+			return world.live(7, 1000)
+		end)
+		api = saved
+		assert(ok, res)
+		return res
+	end
+	local _, sub = apply("coal_mine", { "tools" }, { "coal" }, 7, W)
+	local live = liveOf(sub)
+	local per = {}
+	for _, st in ipairs(live.boostStocks) do per[#per + 1] = st.lot .. "/" .. st.perYear end
+	T.eq(table.concat(per, ","), "1/390,1/195,1/390,1/98")
+	-- a works' boost: its lot x 4
+	local works = { industry = {}, stocks = { { type = "INPUT_STOCK", cargoType = C("grain"), capacity = 100 }, { type = "OUTPUT_STOCK", cargoType = C("food"), capacity = 400 } },
+		rules = { { input = { { 1 } }, output = { [C("food")] = 1 }, capacity = 150 } } }
+	local r = { subconstructions = { works } }
+	recipe.apply(r, 2, boost, {}, recipe.context("::/industries/food_processing_plant/food_processing_plant.script@updateFn", works))
+	local wl = liveOf(works)
+	T.eq(#wl.boostStocks, 1)
+	T.eq(wl.boostStocks[1].perYear, wl.boostStocks[1].lot * recipe.RATE)
+end)
+
+T.test("raw boost game script: the built farm's card shows each food's year as its rule builds it (Lv2: fish 60, meat 30, tinned food 15)", function()
+	local w = H.world2()
+	w.makerOut[C("tinned_food")] = 1
+	w.industry(600, 500, 0, { fileName = FARM })
+	applyKind(w, 500, "boost", 1)
+	send(w)
+	w.build()
+	send(w)
+	applyKind(w, 500, "boost", 2)
+	send(w)
+	T.eq(#w.rebuilds, 2, table.concat(w.logs or {}, " | "))
+	w.build()
+	send(w)
+	local all = view.texts({ cards = { sectionOf(w, 600, "boost") } })
+	-- the fitted level's rows (name, count/capacity, a year): read from the
+	-- built rules (world.live), not lot x recipe.RATE
+	T.truthy(all:find("N:meat\n0/100\n30\n", 1, true), all)
+	T.truthy(all:find("N:tinned_food\n0/100\n15\n", 1, true), all)
+	T.truthy(all:find("N:fish\n0/100\n60\n", 1, true), all)
+	-- the next level's option: the plan's amounts
+	T.truthy(all:find("N:meat 45", 1, true), all); T.truthy(all:find("N:tinned_food 23", 1, true), all)
+end)
+
+T.test("storage on a raw industry (D-20261126-27): food, the vanilla booster's tools, pollution control's cargo and the output all x the level, either order; none without storage", function()
+	local kinds = require "hummer_age_of_mobility::/features/industry_upgrades/kinds.lua"
+	local storage = require "hummer_age_of_mobility::/features/industry_upgrades/storage.lua"
+	local function build(order, sStep, bStep, pStep)
+		local r, ind = rawResult("coal_mine", { "tools" }, { "coal" })
+		local ctx = recipe.context(ind.industry, recipe.industrySub(r))
+		local p = { [storage.PARAM_KEY] = storage.paramValue(sStep), [boost.PARAM_KEY] = boost.paramValue(bStep),
+			[pollution.PARAM_KEY] = pollution.paramValue(pStep), [pollution.GROUP_KEY] = groups.RAW }
+		for k, v in pairs(W) do p[k] = v end
+		local steps = { storage = sStep, boost = bStep, pollution = pStep }
+		for _, kind in ipairs(order) do
+			if steps[kind.ID] > 0 then recipe.apply(r, steps[kind.ID], kind, p, ctx) end
+		end
+		local out = {}
+		for _, st in ipairs(recipe.industrySub(r).stocks) do out[pollution.short(st.cargoType)] = st.capacity end
+		return out
+	end
+	local reverse = {}
+	for i = #kinds.APPLY, 1, -1 do reverse[#reverse + 1] = kinds.APPLY[i] end
+	for _, bStep in ipairs({ 1, 5 }) do
+		local food = bStep >= 5 and 200 or 100
+		for sStep = 0, 3 do
+			local m = storage.multiplier(sStep)
+			local a = build(kinds.APPLY, sStep, bStep, 1)
+			local b = build(reverse, sStep, bStep, 1)
+			local function line(t)
+				local keys = {}
+				for k, v in pairs(t) do keys[#keys + 1] = k .. "=" .. v end
+				table.sort(keys)
+				return table.concat(keys, ",")
+			end
+			T.eq(line(b), line(a), "order: boost " .. bStep .. " storage " .. sStep)
+			T.eq(a.tools, math.floor(100 * m + 0.5), "the vanilla booster's tools")
+			T.eq(a.coal, math.floor(400 * m + 0.5), "the output")
+			for _, f in ipairs({ "fish", "meat", "vegetables", "tinned_food" }) do T.eq(a[f], math.floor(food * m + 0.5), f) end
+			-- pollution control's cargo (level 1: 100)
+			local extra = 0
+			for k, v in pairs(a) do
+				if k ~= "tools" and k ~= "coal" and not rawBoost.isFood(k) then extra = extra + 1; T.eq(v, math.floor(100 * m + 0.5), "pollution control's " .. k) end
+			end
+			T.truthy(extra >= 1, "pollution control's stock found")
+		end
+	end
+end)
+
+T.test("workers script: two food rules running at once (FOOD_OR rules) give the same productivity as one - the boost once, not twice", function()
+	local function run(histories)
+		local x = workersWorld({ [10] = 30 })
+		local api = x.deps.api
+		api.type.ComponentType.CONSTRUCTION = "CONSTRUCTION"
+		local params = { [boost.PARAM_KEY] = boost.paramValue(1), [rawBoost.MODE_KEY] = rawBoost.WORKERS }
+		x.comps[90] = { CONSTRUCTION = { params = params } }
+		api.engine.system = { streetConnectorSystem = { getConstructionEntityForSubconstruction = function(e) return e == 10 and 90 or -1 end } }
+		-- the production rule, then a food rule each (fish, meat), as recipe.addInputs builds them
+		x.comps[10].STOCK_LIST.rules = { { booster = false }, { booster = true, boostFactor = rawBoost.FOOD_FACTOR, capacity = 30 },
+			{ booster = true, boostFactor = rawBoost.FOOD_FACTOR, capacity = 15 } }
+		x.comps[10].STOCK_LIST.ruleDatas = { { applyHistory = {} }, { applyHistory = histories[1] }, { applyHistory = histories[2] } }
+		api.cmd.sendCommand = function(c) x.sent[#x.sent + 1] = c; x.comps[c.e].STOCK_LIST.modifiers.productivity = c.p end
+		local d = x.data()
+		d.industriesState[10] = { lastVisitors = {}, pendingVisitors = visitors(0, 15, 99000) }
+		workers.reset()
+		workers.update(nil, x.state, 1, x.deps)
+		local rb = workers.rawBoostOf(x.deps, 10, 100000)
+		return x.comps[10].STOCK_LIST.modifiers.productivity, rb
+	end
+	local now = { { time = 99900, interval = 500 } }
+	local both, rbBoth = run({ now, { { time = 99950, interval = 500 } } })
+	local one, rbOne = run({ {}, now })
+	local none = run({ {}, {} })
+	T.near(both, 2 * 1.25, 1e-9, "two foods: bonus x (1 + Lv1's boost) once")
+	T.near(one, both, 1e-12, "the second food alone: the same")
+	T.near(none, 2, 1e-9, "no food: the bonus alone")
+	T.eq(rbBoth.food, true); T.eq(rbOne.food, true)
 end)

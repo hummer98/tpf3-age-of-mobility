@@ -81,13 +81,44 @@ function T.fresh()
 	T.State = require "hummer_age_of_mobility::/core/state.lua"
 	T.engine = require "hummer_age_of_mobility::/core/engine.lua"
 	T.core = require "hummer_age_of_mobility::/core/core.lua"
+	T.unhidden = {}
 end
 
 -- a feature file, checked like the game loads it; errors raise
 function T.feature(name)
 	local r = T.registry.load({ name })
 	if #r.errors > 0 then error(table.concat(r.errors, "\n"), 2) end
+	if T.unhidden[name] then r.byId[name].hidden = nil end
 	return r.byId[name]
+end
+
+-- A hidden feature is off whatever the game hands over (registry.options),
+-- so a test that runs one as if switched on takes its mark off:
+-- T.unhide(id) for the rest of the file (T.fresh puts it back), also on
+-- the copies T.worker reads again; T.unhiding(id, fn) only while fn runs
+-- (put back on an error too). Only the copies T.feature hands out (and so
+-- T.worker's) lose the mark: one required some other way (loadIndex,
+-- T.loadScript, T.modScript) keeps it, so check the feature really ran.
+function T.unhide(id)
+	T.unhidden[id] = true
+	local f = package.loaded[T.registry.modulePath(id)]
+	if type(f) == "table" then f.hidden = nil end
+end
+
+function T.unhiding(id, fn)
+	return function(...)
+		local path = T.registry.modulePath(id)
+		local f = package.loaded[path]
+		local old, oldMark = type(f) == "table" and f.hidden, T.unhidden[id]
+		T.unhide(id)
+		local ok, err = xpcall(fn, debug.traceback, ...)
+		T.unhidden[id] = oldMark
+		-- the copy loaded before, as it was; a copy read again meanwhile
+		-- goes on the next read
+		if type(f) == "table" then f.hidden = old or nil end
+		if package.loaded[path] ~= f then package.loaded[path] = nil end
+		if not ok then error(err, 0) end
+	end
 end
 
 -- options as the game would hand them: raw = {param key = 1-based index}

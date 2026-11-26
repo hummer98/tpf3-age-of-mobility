@@ -69,13 +69,14 @@ T.test("run-time lines: every key they read is in the catalogue of translatable 
 		-- the keys made outside the builders: the AoM window's setting names
 		-- and values (aom_window.lua optionLabel, view.lua features list),
 		-- the level tables (view.lua stepTable, rules.inflation), the events
-		for _, f in ipairs(r.list) do
+		-- (a hidden feature has no settings to name: tools/generate.lua)
+		for _, f in ipairs(r.list) do if not f.hidden then
 			asked[text.paramNameKey(f.id)] = true
 			for _, p in ipairs(f.params or {}) do
 				asked[text.paramNameKey(f.id, p.key)] = true
 				for j in ipairs(p.values) do asked[text.paramValueKey(f.id, p.key, j)] = true end
 			end
-		end
+		end end
 		for _, kind in ipairs({ "pollution", "boost" }) do
 			local m = require("hummer_age_of_mobility::/features/industry_upgrades/" .. kind .. ".lua")
 			for i in ipairs(m.STEPS) do asked[texts.stepNameKey(kind, i)] = true end
@@ -304,4 +305,27 @@ T.test("registry: other languages may be in a text table; empty or not a string 
 	T.eq(#errs(base({ runtimeStrings = { line = { ja = "行" } } })), 1, "runtime texts need ja and en")
 	T.eq(#errs(base({ runtimeStrings = { Bad = { ja = "行", en = "Line" } } })), 1)
 	T.eq(T.registry.runtimeKey("x", "line"), PREFIX .. "x__r__line")
+end)
+
+-- a hidden feature is never on (registry.options, D-20261126-21), so its
+-- run-time texts are not asked of the translators; one not hidden is
+T.test("checkLocales: a hidden feature's run-time texts are left out of the catalogue (--stale, --json)", function()
+	local function fs(hidden)
+		return { { id = "notes", name = { ja = "メモ", en = "Notes" }, description = { ja = "説明", en = "About" },
+			defaultEnabled = false, hidden = hidden, runtimeStrings = { line = { ja = "行", en = "Line" } } } }
+	end
+	local key = T.registry.runtimeKey("notes", "line")
+	local byKey, order = G.checkLocales(fs(true), {})
+	T.eq(byKey[key], nil, "hidden: not in the catalogue")
+	for _, k in ipairs(order) do T.truthy(k ~= key, "hidden: not in the order") end
+	byKey = G.checkLocales(fs(nil), {})
+	T.eq(byKey[key] and byKey[key].kind, "runtime", "shown: a run-time text")
+	-- the real index: transit_subsidy is hidden, so none of its keys
+	local r = T.registry.loadIndex()
+	local _, realOrder = G.checkLocales(r.list, {})
+	local ts = T.registry.runtimeKey("transit_subsidy", "")
+	T.truthy(next(r.byId.transit_subsidy.runtimeStrings), "transit_subsidy has run-time texts to leave out")
+	for _, k in ipairs(realOrder) do
+		T.eq(k:find(ts, 1, true), nil, "transit_subsidy's run-time text asked: " .. k)
+	end
 end)
