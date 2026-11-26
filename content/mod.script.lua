@@ -11,7 +11,7 @@ end
 -- way, and so can every feature file and the index. This file is read
 -- fresh, so it holds the build id of the files it was generated with
 -- (tools/generate.lua; a hash, never edited by hand).
-local BUILD = "8d7cf73e"
+local BUILD = "d96cb53f"
 
 -- everything this file calls in the core
 local NEEDED = { "loadFeatures", "options", "modParamsFrom", "loadConfigDict", "installModifiers", "runPreRun", "runPostRun", "describe" }

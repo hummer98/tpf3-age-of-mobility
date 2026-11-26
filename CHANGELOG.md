@@ -11,6 +11,8 @@ copies of the same version taken between releases.
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-11-27
+
 ### Changed
 - Industry upgrades, a raw industry's boost: the food it eats follows the
   workers the level wants, 3 meat a year for each one over vanilla's 10
