@@ -70,6 +70,8 @@ Transport Fever 3 のエンジンは、運輸ゲームの土台としてとて�
 
 どの機能も MOD の設定で1つずつオン／オフできます。全部の一覧は [docs/modio_description.md](docs/modio_description.md) に、ルールがなぜそうなっているかは [docs/design.md](docs/design.md) にあります。
 
+1900年から2030年まで、いつ何が起きて、何をすればよいかは、[プレイガイド](docs/play_guide.ja.md)にあります。
+
 ## 入れ方
 
 - **mod.io:** [Age of Mobility Rework](https://mod.io/g/transportfever3/m/age-of-mobility-rework) を、リンク先のページかゲームの MOD ブラウザで購読します。

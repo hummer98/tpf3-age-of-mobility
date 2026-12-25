@@ -70,6 +70,8 @@ This mod isn't meant to make the game easier. It's my own proposal: wouldn't the
 
 Every feature can be switched on or off in the mod settings. The full list is in [docs/modio_description.md](docs/modio_description.md), and why each rule is as it is in [docs/design.md](docs/design.md).
 
+The [Player's Guide](docs/play_guide.md) covers what happens when, from 1900 to 2030, and what to do about it.
+
 ## Installation
 
 - **mod.io:** subscribe to [Age of Mobility Rework](https://mod.io/g/transportfever3/m/age-of-mobility-rework), here or in the game's mod browser.
