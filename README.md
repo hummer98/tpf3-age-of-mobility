@@ -72,7 +72,7 @@ Every feature can be switched on or off in the mod settings. The full list is in
 
 ## Installation
 
-- **mod.io:** subscribe to Age of Mobility Rework in the game's mod browser (link to follow).
+- **mod.io:** subscribe to [Age of Mobility Rework](https://mod.io/g/transportfever3/m/age-of-mobility-rework), here or in the game's mod browser.
 - **By hand:** put this repository in your Transport Fever 3 local mods folder as `hummer_age_of_mobility_1` (the folder name is the mod id; on Steam the folder is `userdata/<your Steam ID>/3493540/local/mods/` under the Steam folder), then enable it in the game's mod list.
 - Start a **new game** with this mod. Adding it to a game in progress is not recommended. It is not meant to be used together with other mods that greatly change the economy or industries. See the notes in [docs/modio_description.md](docs/modio_description.md) before removing it.
 - **Recommended with:** Public Roads (mod.io 6460963), Speed Limit Tool (mod.io 6432974) and Industry Pollution Display (mod.io 6536959), which shows the pollution and noise of industries, depots and maintenance buildings as numbers. See [docs/modio_description.md](docs/modio_description.md) for why each.

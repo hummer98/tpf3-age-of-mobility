@@ -72,7 +72,7 @@ Transport Fever 3 のエンジンは、運輸ゲームの土台としてとて�
 
 ## 入れ方
 
-- **mod.io:** ゲームの MOD ブラウザで Age of Mobility Rework を購読します（リンクは公開時に載せます）。
+- **mod.io:** [Age of Mobility Rework](https://mod.io/g/transportfever3/m/age-of-mobility-rework) を、リンク先のページかゲームの MOD ブラウザで購読します。
 - **手で入れる:** このリポジトリを、Transport Fever 3 のローカルの MOD フォルダに `hummer_age_of_mobility_1` という名前で置き（フォルダ名が MOD の ID です。Steam 版は Steam のフォルダの下の `userdata/<あなたの Steam ID>/3493540/local/mods/`）、ゲームの MOD の一覧で有効にします。
 - **新しいゲーム**で始めてください。途中での導入はおすすめしません。経済や産業を大きく変えるほかの MOD との併用は、想定していません。外すときの注意は [docs/modio_description.md](docs/modio_description.md) にあります。
 - **併用をおすすめする MOD:** Public Roads（mod.io 6460963）、Speed Limit Tool（mod.io 6432974）、Industry Pollution Display（mod.io 6536959。産業と車庫・メンテナンス設備の公害と騒音が数字で見えます）。それぞれの理由は [docs/modio_description.md](docs/modio_description.md) にあります。
