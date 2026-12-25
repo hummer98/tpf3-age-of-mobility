@@ -11,6 +11,8 @@ copies of the same version taken between releases.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-25
+
 ### Added
 - Cargo base charge (on by default): cargo fares get a base charge per
   item, 1,900 in 1900 money by default (about vanilla's fare for 0.5 km;
