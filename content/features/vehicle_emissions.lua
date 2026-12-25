@@ -11,15 +11,26 @@
 --   - road combustion vehicles' exhaust falls in steps at 1990, 2000 and
 --     2010 in Europe, ten years earlier in North America and Japan
 --     (D-20261116-64), diesel trains' later and less (2000, 2010),
---     electric vehicles' noise in steps at 1970, 1990, 2010;
+--     electric vehicles' noise in steps at 1970, 1990, 2010, combustion
+--     engines' noise a little at the same years;
 --     era_and_region announces each step decade of the save's region
 --     (texts.lua M.emission) while this feature is on;
+--   - within an era and a drive, electric trams and combustion buses keep
+--     vanilla's order of loud and quiet models: their noise is times their
+--     vanilla noise score over the median of their kind and drive at their
+--     year (model.lua MODEL_NOISE, D-20261129-09; at most x1 past the
+--     medians' last decade), other mods' models by their own score, or for
+--     -1 the score read back from base's values (1 without either);
 --   - locomotives' power term follows their rated power (the engine
 --     multiplies it by the share of power in use, not by kW);
 --   - old freight wagons are as loud as a locomotive or a little louder;
 --   - open bulk wagons and dump trucks raise dust, standing or running,
 --     less from the 1990s and almost none from 2010 (model.lua M.DUST,
 --     D-20261116-78; provisional, with its own multiplier "dust").
+-- The shop (D-20261130-14): the score is written from the values too
+-- (apply.lua scoreOf), so the shop's ratings and bars follow them, and its
+-- detail table gives the value after the rating (vehicle_emissions/
+-- shop.lua, shop.res.lua, shop.css.lua).
 -- Overall size: the table's scale makes the road vehicles' mean at the
 -- city point equal vanilla's; the setting multiplies on top (x1.0 = that).
 --
@@ -48,6 +59,7 @@
 -- load-time region, the decade introductions the record.
 local apply = require "hummer_age_of_mobility::/features/vehicle_emissions/apply.lua"
 local check = require "hummer_age_of_mobility::/features/vehicle_emissions/region_check.lua"
+local event = require "hummer_age_of_mobility::/features/vehicle_emissions/event.lua"
 local region = require "hummer_age_of_mobility::/features/era_and_region/region.lua"
 
 local F = {}
@@ -55,8 +67,8 @@ local F = {}
 F.id = "vehicle_emissions"
 F.name = { ja = "車両の公害と騒音", en = "Vehicle pollution and noise" }
 F.description = {
-	ja = "車両の公害・騒音を駆動方式と年式で決め直す。電気はほぼ公害なし、内燃機関（ガソリン・ディーゼル）、蒸気の順に汚い。同じ方式なら新しい車両ほど同じ人数あたりきれいで静か。道路の内燃機関の車両は1990・2000・2010年代（北米・日本は10年早い。文化圏は「時代と文化圏」の設定）に排ガスが段階的に減り、ディーゼル列車は遅れて少しだけ減る。電気の車両は1970・1990・2010年代に静かになる。バラ積みの貨車（鉄道・トラム）とダンプは、止まっていても粉じん（公害）を出す。1990年代から減り、2010年代以降はほぼ出ない（穀物・セメント専用の貨車（ほかの MOD など）は軽め、汎用・有蓋・液体・長物の貨車は出さない）。全体の大きさは、道路の車両の平均がバニラと同じになるよう合わせてある（欧州の段階で）。",
-	en = "Vehicles' pollution and noise follow their drive and year. Electric is nearly clean, then combustion (petrol and diesel), then steam. Within a drive, newer vehicles are cleaner and quieter per passenger. Road combustion vehicles' exhaust falls in steps in the 1990s, 2000s and 2010s (ten years earlier in North America and Japan; the cultural region is \"Era and cultural region\"'s cultural region); diesel trains' later and less. Electric vehicles get quieter in the 1970s, 1990s and 2010s. Open bulk wagons (rail and tram) and dump trucks raise dust even when standing; less from the 1990s, almost none from the 2010s (wagons made for grain or cement only, as in other mods, less; universal, box, tank and flatbed wagons none). Overall, road vehicles average the same as vanilla (with Europe's steps).",
+	ja = "車両の公害・騒音を駆動方式と年式で決め直す。電気はほぼ公害なし、内燃機関（ガソリン・ディーゼル）、蒸気の順に汚い。同じ方式なら新しい車両ほど同じ人数あたりきれいで静か。道路の内燃機関の車両は1990・2000・2010年代（北米・日本は10年早い。文化圏は「時代と文化圏」の設定）に排ガスが段階的に減り、ディーゼル列車は遅れて少しだけ減る。道路・トラム・鉄道の電気と内燃機関の車両は、1970・1990・2010年代に静かになる。電気のトラムと内燃機関のバスは、同じ時代の型の中でも、バニラで騒音の大きい型ほどうるさく、小さい型ほど静かになる（0.67〜1.5倍）。バラ積みの貨車（鉄道・トラム）とダンプは、止まっていても粉じん（公害）を出す。1990年代から減り、2010年代以降はほぼ出ない（穀物・セメント専用の貨車（ほかの MOD など）は軽め、汎用・有蓋・液体・長物の貨車は出さない）。全体の大きさは、道路の車両の平均がバニラと同じになるよう合わせてある（欧州の段階で）。",
+	en = "Vehicles' pollution and noise follow their drive and year. Electric is nearly clean, then combustion (petrol and diesel), then steam. Within a drive, newer vehicles are cleaner and quieter per passenger. Road combustion vehicles' exhaust falls in steps in the 1990s, 2000s and 2010s (ten years earlier in North America and Japan; the cultural region is \"Era and cultural region\"'s cultural region); diesel trains' later and less. Electric and combustion vehicles on road, tram and rail get quieter in the 1970s, 1990s and 2010s. Electric trams and combustion buses also differ by model within an era: models vanilla rates louder than others of their time are louder, quieter ones are quieter (x0.67 to x1.5). Open bulk wagons (rail and tram) and dump trucks raise dust even when standing; less from the 1990s, almost none from the 2010s (wagons made for grain or cement only, as in other mods, less; universal, box, tank and flatbed wagons none). Overall, road vehicles average the same as vanilla (with Europe's steps).",
 }
 F.defaultEnabled = true
 
@@ -80,8 +92,8 @@ F.params = {
 		key = "other_mods",
 		name = { ja = "ほかの MOD の車両", en = "Other mods' vehicles" },
 		tooltip = {
-			ja = "この MOD の表に無い車両（ほかの MOD の車両）。「同じ規則で計算」は駆動方式・年式・出力・定員から同じ規則で値を決める（方式が2つある車両と年式の無い車両はそのまま）。「そのまま」はその MOD の値を使う。",
-			en = "Vehicles not in this mod's table (other mods' vehicles). \"Same rules\" sets their values from drive, year, power and capacity by the same rules (vehicles with two drives or no year are left as they are). \"As they are\" keeps that mod's values.",
+			ja = "この MOD の表に無い車両（ほかの MOD の車両）。「同じ規則で計算」は駆動方式・年式・出力・定員（騒音は、その車両の騒音の点数も）から同じ規則で値を決める（方式が2つある車両と年式の無い車両はそのまま）。「そのまま」はその MOD の値を使う。",
+			en = "Vehicles not in this mod's table (other mods' vehicles). \"Same rules\" sets their values from drive, year, power and capacity (for noise, also the vehicle's own noise score) by the same rules (vehicles with two drives or no year are left as they are). \"As they are\" keeps that mod's values.",
 		},
 		values = {
 			{ value = true, ja = "同じ規則で計算", en = "Same rules" },
@@ -215,9 +227,11 @@ local sinceCheck
 
 F.gameScript = {
 	stateVersion = 1,
-	-- warned: the "setting>recorded" pair last warned about
+	-- warned: the "setting>recorded" pair last warned about; year: the game
+	-- year last seen, for the PCC window of 1945 (event.lua)
 	init = function(_ctx) return {} end,
 	update = function(ctx, _dt)
+		event.look(ctx)
 		sinceCheck = (sinceCheck or check.EVERY) + 1
 		if sinceCheck < check.EVERY then return end
 		sinceCheck = 0

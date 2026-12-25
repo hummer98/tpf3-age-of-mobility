@@ -3,27 +3,45 @@
 Name and description for the mod.io page, English first, then Japanese.
 The in-game mod list text (_metadata/modinfo.json, and mod_name / mod_desc
 in strings.json) is generated from tools/generate.lua (M.META); this page is
-the longer, formatted version for the web. A test keeps it in step with the
-index: every feature with a line in M.META.features has a table row in both
-sections, with the recommended mods and the licence line.
+the same text formatted for the web, with the motivation and the picture
+licences added. Tests keep the introduction, what changes, the feature lines, the
+recommended mods and the notes the same word for word, with a table row in
+both sections for every feature but the hidden ones and the development
+settings.
 Feature names are the ones the settings screen shows (strings.json).
 
 ## en
 
 **Age of Mobility Rework**
 
-A large rework of transport, towns and pollution from 1900 to the 2030s.
+A large rework that makes speed matter again in Transport Fever 3. It redoes the rules for transport, towns and pollution from 1900 to the 2030s.
 The numbers are tuned through test play and may change between versions.
+
+### Motivation
+
+Getting there fast has long mattered in the history of transport, as when the tea clippers raced to be first to London with the new season's tea. I think it matters just as much in a transport game.
+
+Transport Fever 3 is an outstanding transport game, where towns grow out of the trips of every single resident and the movement of vehicles. Being fast, though, brings little reward. Carrying passengers faster, or delivering cargo well before its deadline, brings the same fare and the same town experience. A faster new model raises costs by as much as it raises earnings, and pollutes more as well. The more cargo you haul, the dirtier the town gets. Residents mind pollution just as much in 1900 as in 2000. The more I played, the more it felt to me that the most efficient strategy was to ignore industry, keep running old trains and carry only passengers.
+
+This mod therefore reworks the rules for transport, towns, pollution and the economy around three themes.
+
+- **Fast trips.** The more you beat the speed people of the era expect when bringing passengers in from other towns, the more the town they arrive in grows. Fast railway lines earn express fares, and fresh cargo brings higher fares and more town experience the sooner it arrives.
+- **Dealing with pollution.** You can cut a town's pollution with the pollution control you fit to each industry and with the vehicles and buildings you choose.
+- **Strategy that changes with the era.** The speed people expect, how much they mind pollution, and wages all rise with the times. What worked in 1900 works less and less well later on.
+
+Beyond these three, hauling cargo to develop your industries now also leads to town growth and higher income.
 
 ### What changes
 
-- **Expectations rise with the era.** Residents arriving by public transport from another town are timed from home to destination (walking and waiting included, 5 minutes added per change) against the era's expected speed. The expected speed is a table by cultural region (Europe, North America, Japan) and decade and levels off once motorways are commonplace (first in North America, then Europe, then Japan; by the 1990s every cultural region expects the same). Towns served faster than that earn more passenger experience, up to x1.5 (added monthly; it does not show as passenger experience in the town window's breakdown). Vanilla's resident happiness rating still applies to passenger delays and waits at stops.
-- **Pollution is the price of prosperity.** A town's pollution is rated as in vanilla, by the total over the town's area (the area it is divided by is clamped to 5-10 km²). Residents' pollution sensitivity rises with the era: 25% of the modern level in 1900, rising on each cultural region's own timing to the modern level (vanilla's) in the 2010s in Europe and the 2000s in North America and Japan. The one-permit "industry greenify" reward is gone. Towns keep asking for new goods past level 11.
-- **Europe, North America and Japan (cultural region).** One of the three is picked from the map's town name list or in the settings and recorded in the save. The expected speed rises at different times in each cultural region (North America, then Europe, then Japan) and is the same everywhere by the 1990s. The express fare threshold (the era's car speed) rises on the same timing, and road vehicles' exhaust rules start ten years earlier in North America and Japan than in Europe.
-- **Big ships are cheap to run but slow in port.** Cargo ships and tankers carry what the real ships of their era did: the bigger the ship, the less it costs per unit carried, and the longer it spends loading and unloading in port. Most general cargo ships, which take almost anything, are slow to load and unload; ships built for one cargo, such as fishing boats, tankers and bulk carriers, are quicker. Faster ships cost more to run. From 1966 a container yard added to a port lets large ships load and unload goods cargo (books, clothes, tools, food and the like) faster.
-- **Era introductions.** At each new decade (1900s to 2030s) a pop-up of its own tells the transport and pollution history of the time. Europe, North America and Japan each have their own texts. In a decade where the expected speed, the vehicle emission rules, residents' pollution sensitivity or the express fare threshold change, or a new industry pollution control comes out, each of those features that is on adds its line.
-- **The AoM window.** The AoM button at the top left opens a window with a getting-started page, the rules (each feature's on/off state and values of the running game) and the era introductions so far. In a new game, it opens once on the getting-started page. When you build your first rail depot, and your first ship depot, a small "rule hint" sums up, in a few lines, a rule that differs from vanilla (while the feature behind that rule is on). To stop them, untick the check in "Getting started" or press "Don't show again" in a hint.
-- **Era music.** The music switches to tracks in the style of each decade as the years go by. A playlist you pick by hand in the jukebox is kept.
+- **Trip speed and express fares.** The travel speed of residents arriving by public transport from another town is compared with the expected speed of the era. The more they beat it, the more experience their destination town gains. Fast railway lines are rated "express" or "limited express" and earn a surcharge on their fares. Fresh cargo such as meat and fish also earns higher fares and more town experience the sooner it is delivered.
+- **Pollution control for industries.** Pollution control can be fitted to each industry. It works only while you keep delivering the cargo it needs. In 1900 residents' pollution sensitivity is a quarter of the modern level, and it rises with the era. Vanilla's "industry greenify" and cleaning plant are no longer available.
+- **Vehicle pollution and ageing.** A vehicle's pollution and noise depend on its type of drive and the year it was introduced. Steam pollutes the most, and electric vehicles hardly at all. Once a vehicle is past its lifespan, its running cost keeps rising every year.
+- **Cultural regions and era introductions.** Each map belongs to one of three cultural regions: Europe, North America or Japan. The region decides when the expected speed and the pollution sensitivity rise. Every ten years a pop-up introduces an event from that region's history of transport and pollution. In every region, the music changes to styles popular in that era.
+- **Prices and wages.** Fares and costs both rise with prices, and wages rise faster than prices. Every vehicle also pays a fixed crew cost each month. As in history, wages become a heavier burden as the years go by, and small, little-used lines become harder to keep running.
+- **Boosting and attracting industries.** Deliver cargo to a processing industry, or workers and food to a raw industry such as a mine or a farm, to boost its output. You can also close industries you don't need and attract new ones to the edge of a town.
+- **Ships and container yards.** Cargo ships and tankers have the capacity of real ships of their era. The bigger the ship, the less it costs to run per unit carried, and the longer it takes to load and unload in port. From 1966, large ships load and unload goods cargo such as books and tools faster at a container yard built in a port.
+- **Unlocking new industries.** As more towns reach higher levels, new cargo is unlocked one type at a time, and its industries appear on the map. Towns' demands keep growing past level 11.
+- The rules and this game's current values are in the window behind the AoM button at the top left.
 
 ### Features
 
@@ -31,52 +49,53 @@ Each can be switched on or off in the mod settings; on by default, except the de
 
 | Feature | What it does |
 |---|---|
-| Industry auto-extension speed | How fast industries extend on their own: same as vanilla (every 0.5 years, the default), slow (every year), very slow (every 2 years) or stop. Closures happen with every setting. |
-| No industry greenify | Removes the company reward that cuts an industry's pollution by 80% for good with one permit. While "Pollution factors" is on, the tool is hidden even with this off. |
-| No rank fare correction | Fares no longer change with the company rank. Vanilla sets the strength of this cut with the gameplay setting "Inflation"; with the price and wage indices on, that setting means the speed at which prices and wages rise in AoM instead. With this feature off, the setting drives both vanilla's rank cut and AoM's growth. |
-| Demands past level 11 | Towns gain one more demanded good every 2 levels (default) from level 12, until the climate's goods run out. |
-| Era and cultural region | Picks and records the cultural region (Europe, North America or Japan) and introduces each new decade. |
-| Pollution sensitivity by era and cultural region | A town's pollution rating stays vanilla's (the total over the town's area); residents' pollution sensitivity rises with era and cultural region: 25% of the modern level in 1900, up decade by decade to the modern level (vanilla's) in the 2010s in Europe and the 2000s in North America and Japan (the cultural region is the one "Era and cultural region" records; a change moves over 5 years). |
-| Passenger XP by trip speed | Towns reached by public transport from other towns faster than the era's expectation (a table by cultural region and decade) earn more passenger experience (up to x1.5). |
-| AoM window | The AoM button at the top left opens a window with a getting-started page, the rules (each feature's on/off state and values of the running game) and the era introductions so far. It opens once on the getting-started page in a new game; each new decade's introduction comes as a pop-up of its own. At your first rail depot, and your first ship depot, a short "rule hint" sums up a rule that differs from vanilla (switched by the check in "Getting started"; the mod setting "Rule hints" only sets a new game's first state, on by default). |
-| Minimum-distance fare | A short ride up to the minimum distance (500 m by default) pays one flat amount; a longer ride pays vanilla's distance price (no boarding charge). Paid again on every change. The amount follows the price index. |
-| Price and wage indices | The price index (1.5% a year at "Normal" inflation, 1 in 1900, about 6 in 2020) applies to fares and freight income, building cost and upkeep, track, road and signal upkeep and vehicle running and maintenance costs. Vehicle purchase prices and running costs rise with the price index too (the running cost shown when buying and in the vehicle window is what is charged; the crew cost below and, past the lifespan, the ageing surcharge come on top). Building tracks and roads (bridges, tunnels, level crossings and terrain work included) is billed the difference to vanilla's construction cost right after the build (the preview before building shows vanilla's cost; a build with buildings in it, such as a station, or one that pulls buildings down rises on the building side and gets nothing billed). Each vehicle pays a crew cost every month that rises with the wage index (2.5% a year). AoM uses vanilla's gameplay setting "Inflation" as the speed at which prices and wages rise (AoM stops vanilla's rank-based fare cut): None 0% / 0%, Low 0.75% / 1.25%, Normal 1.5% / 2.5%, High 1.8% / 3%, Very High 2.1% / 3.5% (prices / wages a year). At "None" neither prices nor wages rise. Choosing a difficulty sets the level too (Easy Low, Medium Normal, Hard High, Very Hard Very High). The level in use is shown in the AoM window's economy tab and in the first era introduction. |
-| Pollution factors (no greenify effect) | Industries' pollution and noise are the vanilla values times the mod's factors (set by the industry upgrades' pollution control; 1 for an industry without a measure). The vanilla greenify effect is not used, and the greenify tool is hidden. |
-| Clean maintenance buildings | From 1970, next to each road, rail and water maintenance building, the build menu gets a clean one, its icon marked with a green leaf: the same model with less pollution and noise (x0.3 by default) and a higher upkeep (x3 by default). Buildings already built and the standard ones stay as they are. |
-| Clean depots | From 1970, next to each road (bus and truck), tram, rail and water depot, the build menu gets a clean one, its icon marked with a green leaf: the same model with less pollution and noise (x0.3 by default) and a higher upkeep (x3 by default). Depots already built and the standard ones stay as they are. Aircraft are left out (their hangar is an airport module). |
-| Industry trade record | Every month each industry's shipping (vanilla's "production rating x shipped / output") is read and the months above a threshold in a recent window are recorded. It only records and changes nothing in the game; the industry upgrades' boost does not use it (it uses the trade volume instead). |
-| Closing and attracting industries | "Close" in the industry window, and the "Prospecting" (raw industries: mines, farms and the like) and "Industry attraction" (processing works) tabs of the build menu's perks (the trophy), close or attract an industry at once, for money alone; to attract, pick the industry and click a town on the map twice. A closure buys and pulls down the works, so it costs much more than an attraction (the base amount x the industry's level), but stays affordable in the early game; both follow the price index. Vanilla picks the attracted industry's spot near the town, and nothing is billed when it cannot be placed. Only the types the map has a demand or a use for can be attracted: a town demands their cargo, an industry on the map takes it in, or one of the type is on the map already (the rest stay in the list, greyed, with the reason). Once an attraction is built, the next one anywhere on the map, from either tab, waits the same cooldown as vanilla's marketing campaign (5 years by default; none, x0.5 or x2 in the settings). Closures do not wait. |
-| Industry upgrades (pollution control, boost, storage) | The industry window's "Pollution control", "Output boost" and "Storage" sections fit upgrades to the industry (a rebuild). Pollution control: seven levels from settling tanks and filters in 1900 to a zero-emission plant in 2030 (at raw industries from settling ponds to full spill containment), stronger and needing more cargo types the later the era (the cargo is chosen when it is fitted, from the kind of industry and the industries on the map, and stays as the levels go up; a level whose cargo no industry on the map makes cannot be fitted); it lowers pollution and noise only while it consumes its cargo. Output boost: a vanilla booster in seven levels (1900, 1910, 1920, 1935, 1955, 1980, 2030) taking the cargo of its kind of industry (levels 1-4 one of bricks, cement, planks, sand or chemicals, with coal too at levels 3-4; from level 5 fuel, tools, machines and the like, at level 7 vehicles and the like too); production +25% to +150%, +300% at level 7, and pollution while producing x1.75 to x12, all only while it consumes its cargo. An industry is never asked for a cargo it already uses or makes. At a raw industry the boost raises the number of workers it takes instead (30 at level 1 up to 150 at level 7; vanilla 20; the levels are named from Workers' huts to a Live-work district) and raises production by the same share only while it consumes food (any one of the foods the map's climate has that it does not make) and the workers arriving by line in the last two years reach half the capacity (pollution rises the same way). Any one food is enough; deliver two or more and each is consumed at its own rate, but the boost is no bigger than with one; food is consumed even while workers are short. When only the food runs out, vanilla's worker bonus is all that stays; when workers are short, neither works. No trade volume is needed. Storage: all of the industry's stocks +50% to +150%, neither cargo nor trade volume, a fitting of two years of the level's upkeep. A processing industry's boost is taken one level at a time from the trade volume (the cargo shipped from the industry, in years of its vanilla production capacity) (0.5 years for level 1, rising to 6 years for level 7; spent on a level up; the boost's cargo and extra output do not count). Without cargo the industry is back to vanilla. Money pays the fitting and a monthly upkeep. The vanilla boosters of raw industries work as before. The boost's and storage's money follows the industry's capacity, pollution control's upkeep its pollution. Pollution control can only be fitted with the era's newest technology, and a fitted measure stays as the years pass. The boost and storage go up one level at a time; the boost's trade volume builds up only to the required trade volume (what the next level needs) and only once the next level is out; a level up spends it, and the trade after it saves for the next. |
-| Vehicle pollution and noise | Vehicles' pollution and noise follow their drive and year: electric is nearly clean, then combustion (petrol and diesel), then steam, and within a drive newer vehicles are cleaner and quieter per passenger. Road combustion vehicles' exhaust falls in steps in the 1990s, 2000s and 2010s (ten years earlier in North America and Japan); diesel trains' later and less. Electric vehicles get quieter in the 1970s, 1990s and 2010s. Open bulk wagons (rail and tram) and dump trucks raise dust even when standing; less from the 1990s, almost none from the 2010s (wagons made for grain or cement only, as in other mods, less; universal, box, tank and flatbed wagons none; a setting from x0 to x2). Overall, road vehicles average the same as vanilla (with Europe's steps). |
-| Express fares | Every month each line's average speed with stops (the straight-line length between its stops over a lap with stops; what railways call the scheduled speed) is compared with the era's car speed x a factor (while cars are still slow, a floor of limited express 50 km/h, express 40 km/h). At 0.8 of that threshold a line is an express (fares +15%), at the threshold a limited express (+30% to +60%, the faster the era's cars the higher), and from 1981 a railway line at 150 km/h or more a super express (+100%), for every passenger, on top of the minimum-distance fare and the price index. Railways only by default, lines with light rail left out (trams, buses, ships and planes can be added in the settings). The line window shows the speed, the thresholds, how far off the next tier is and the estimate as the line runs now, and the vehicle window its line's rating; the era introductions announce the thresholds and rates. |
-| Vehicle ageing | Vehicles past their lifespan get dearer to run and noisier and dirtier: over about 10 years (a setting) their running cost rises to at most x2 (billed monthly) and their noise and pollution to at most x1.5. Nothing changes before the lifespan, and speed never changes. Replacing the vehicle resets it. |
-| Vehicle lifespans (rail lasts longer) | Vehicle lifespans follow a realistic guide per kind: buses and trucks 15 years, rail 35 (a setting), ships 30, planes 25. Trams keep their vanilla lifespans, and no vehicle's lifespan is shortened. It sets the lifespan vanilla shows and when vehicle ageing starts. |
-| Late-game XP by prosperity | In towns of level 12 and up, transit arrivals give more experience the more of the town's demanded cargo types arrive steadily (every month for 3 months, on average at least half the demand): up to x1.5, added to the trip speed bonus (x2.0 with both at their best). Works with "Passenger XP by trip speed" off too. The town window shows which types arrive and which do not yet. |
-| Modest station emissions | Station, stop and terminal modules (rail, bus, tram, harbour, airport; passenger and cargo) make about 1/4 of their vanilla pollution and 1/2 of their noise (tracks inside a station included; warehouses are not stations and stay vanilla), so the vehicles carry the emissions. The values are fixed when a station is built. |
-| Fresh cargo bonus | Perishable cargo (deadline 1286 s or less: meat, beverages, fish, vegetables and grain in vanilla; other mods' cargo by the same rule; vanilla towns never demand grain, so grain earns nothing) delivered to a town building earns more the more of its deadline is left since it was loaded onto a vehicle: a freight surcharge and extra town experience, up to x1.3 with half the time or more left, x1.0 with none left, in a straight line between (set in the settings). Late items get x1.0 (no surcharge) and, as in vanilla, lower the town's delivery rating. Only up to the month's demand per town and cargo type: one kind pushed in beyond what the town takes earns nothing more. Distance and speed play no part, and vanilla's supply rating is unchanged. Deliveries to industries get nothing. The deadline is counted from loading, not from when the item was made, so time spent waiting at the station does not count. The extra experience goes to the town once a month (it does not show as cargo experience in the town window's breakdown). |
-| Strawberries | Adds a new fresh cargo, strawberries (450 s deadline, half of meat's). Each item earns eight times the town experience of vanilla's vegetables. In 1910, when vanilla's first freight vehicle of 80 km/h or more comes out (at once in a game started later), the biggest town starts asking for strawberries, and at the same time a single strawberry farm opens near another town: at the nearest spot outside the area of any town that wants strawberries and at least a set distance (4 km by default) from its centre, or, on a small map with no spot that far, at the farthest spot there is. A closed farm opens again elsewhere. The cargo and the farm stay when this feature is off (see the notes). |
-| Era music | Music in the style popular in each decade, three tracks per decade from the 1900s to the 2020s (the same in every cultural region). The game switches to the decade's playlist when a new decade starts and when a game is started or loaded; a playlist picked by hand in the jukebox is kept (or taken over at every new decade, a setting). |
-| No vanilla prospecting | Takes vanilla's prospecting (a company rank reward: once per resource, and the industry may or may not be found within 6 months) out of the build menu and the company rank rewards. Raw industries could be had both by prospecting and by attracting, and an attraction brings one at once and for sure, so prospecting had no reason left. With "Closing and attracting industries" on, raw industries are attracted from the "Prospecting" tab of the build menu's perks (the trophy) instead, like any other attraction: at once and for sure, for money and with a cooldown (with it off, only the raw industries vanilla places by itself appear). A prospection already under way goes on. Off: as in vanilla (vanilla's items are listed in the Prospecting tab as well). |
-| Industries placed with a reason | Changes where new industries prefer to appear (vanilla's weights): processing works that need workers prefer to be near towns (heavy industry with much pollution still keeps a little off them, though not as far as before); raw industries (farms, ranches, forests, mines and the like) no longer keep so far from towns (still off their doorsteps) and tend to gather near industries of their own kind. The spot is still chosen by vanilla; only its preferences are tilted. This also applies to the first industries of a new game. |
-| No cleaning plant | Takes vanilla's cleaning plant out of the build menu and the company rank rewards. A plant removes all pollution within 700 m whatever made it, so it would get round each industry's own pollution control. Plants already built stay and keep working on delivered machines as in vanilla; one pulled down cannot be built again. |
-| Ship rework | Cargo ships and tankers carry what their era's ships did, and every ship's running costs follow its speed and size (bigger ships cost less per unit carried). Some ships change what they carry, and only small ships can use fishing grounds. Schaffhausen (official mod) carries passengers only, Wilhelm I (official mod) and Dunara Castle cargo only, the fishing boats Canadian Trawler, Borealis and Baltica fish only, carrying more and loading faster, and the Votrans Towboat Cargo bulk cargo only; the Sternwheeler and PS Trillium run at 20 km/h, Sydfart at 22 km/h and Terra Nova at 30 km/h. From 1966 a container yard can be added to a port: a landing for large ships only, where goods cargo loads 8 times as fast, unloading too, and bulk cargo more slowly, with no passengers. The Tora Coaster Ship (from 1966), Virgo Towboat and Yara Birkeland become container ships that carry goods cargo only. Of the ships that take many kinds of cargo, Wilhelm I, Dunara Castle, Sydfart, Terra Nova and Wopper load and unload more slowly. Some ships stay on sale longer. Two small passenger boats are added: the Small Ferry (until 1960, 12 passengers, 38 km/h) and the Motor Launch (from 1930, 16 passengers, 50 km/h). Ships from other mods get the running cost formula only. |
+| Industry auto-extension speed | Choose how fast industries extend on their own: same as vanilla, slow, very slow or stop. |
+| No industry greenify | Removes the company rank reward that cuts an industry's pollution by 90% for good with a single permit. |
+| No rank fare correction | Fares no longer fall as your company rank rises. |
+| Demands past level 11 | Past level 11, towns ask for one more type of cargo every 2 levels. |
+| Industries unlocked by the town pyramid | The "town pyramid" ranks towns by level. As it rises, new cargo is unlocked one type at a time, starting with the least processed, and its industries appear on the map. Demands from level 5 up take unlocked cargo only. |
+| Era and cultural region | Sets the cultural region to Europe, North America or Japan, and introduces the era every ten years. |
+| Pollution sensitivity by era and cultural region | Residents' pollution sensitivity rises with the era from a low level in 1900. It reaches vanilla's level in the 2010s in Europe and in the 2000s in North America and Japan. |
+| Town XP by trip speed | The more public transport from other towns beats the era's expected speed, the more town experience a town gains, up to 1.5 times. |
+| AoM window | The AoM button at the top left opens a window with the rules, the era introductions so far and statistics of the last 12 months. |
+| Minimum-distance fare | Rides up to the minimum distance pay a flat fare; longer rides pay by distance as in vanilla. |
+| Cargo base charge | Adds a base charge per item to cargo fares. Each item earns more, so short hauls pay off more easily. |
+| Price and wage indices | Prices and wages rise over the years and affect fares, freight income, construction costs, upkeep, vehicle prices and running costs. Every vehicle also pays a fixed crew cost each month. The bank's loan offers rise with prices too, and further for a company with a large income. The gameplay setting "Inflation" sets how fast prices and wages rise. |
+| Pollution factors (no greenify effect) | Industries' pollution and noise are lowered by the pollution control fitted to each industry, not by greenify. |
+| Clean maintenance buildings | From 1970, road, rail and water maintenance buildings also come in a clean version with less pollution and noise and higher upkeep. |
+| Clean depots | From 1970, bus, truck, tram, rail and water depots also come in a clean version with less pollution and noise and higher upkeep. |
+| Industry trade record | Records each industry's shipping rating every month. It only keeps the record and changes nothing in the game. |
+| Closing and attracting industries | Close an industry from its window, or attract one from "Perks" in the build menu by choosing a town. Both cost money. An attracted industry is built at the edge of the town in about 30 to 45 days. You can attract the next one after 5 years, or sooner by shipping enough from the last one. |
+| Upgrades (pollution control, boost, storage) | Fit pollution control, an output boost or bigger storage from the industry window. Pollution control and the boost work only while you keep delivering the cargo they need. A raw industry's boost needs food and workers brought by your lines. Higher levels of pollution control and the boost become available as the years go by. |
+| Vehicle pollution and noise | Vehicles' pollution and noise follow their type of drive and the year they were introduced. Steam is the dirtiest and electric the cleanest, and among vehicles with the same drive, newer ones are cleaner and quieter per passenger. Electric trams and combustion buses also differ in noise by model, and PCC-type trams are quiet. Older bulk wagons and dump trucks give off dust even when standing still. |
+| Express fares | Railway lines whose average running speed reaches the era's thresholds are rated "express" or "limited express", and all their passengers pay a surcharge. From 1981, lines at 150 km/h or more are rated "super express" and earn double fares. |
+| Vehicle ageing | Past their lifespan, vehicles' running costs keep rising every year, and their pollution and noise rise to a fixed limit. Replacing the vehicle resets this. |
+| Vehicle lifespans (rail lasts longer) | Sets lifespans close to real ones for each kind of vehicle: 15 years for buses and trucks, 35 for rail, 30 for ships and 25 for aircraft. |
+| Late-game town XP by prosperity | In towns of level 12 and up, passengers arriving by public transport bring more town experience the more of the requested cargo types arrive steadily, up to 1.5 times. |
+| Modest station emissions | Cuts the pollution of stations, stops and terminals to about a quarter and their noise to about half. |
+| Fresh cargo bonus | The sooner fresh cargo such as meat, beverages, fish and vegetables reaches a town, the more it earns in fares and town experience, up to 1.3 times. |
+| Strawberries | Adds strawberries, a new fresh cargo that spoils quickly, and the strawberry farm that grows them. In 1910 the largest town starts to ask for strawberries, and one farm opens some distance away. Each item brings 8 times the town experience of vegetables. |
+| Era music | Plays music in the styles popular at the time, three tracks for each decade. A playlist you picked by hand in the jukebox keeps playing. |
+| No vanilla prospecting | Removes vanilla's prospecting, which may or may not find a resource. Raw industries can be attracted with "Closing and attracting industries" instead. |
+| Industries placed with a reason | Processing plants that need many workers tend to appear near towns, and raw industries such as farms and mines near others of their kind. |
+| No cleaning plant | Removes vanilla's cleaning plant from the build menu. The plant clears all pollution in range, whatever the source. Cleaning plants already built keep working. |
+| Ship rework | Reworks the capacity of cargo ships and tankers and the running costs of all ships. The bigger the ship, the less it costs per unit carried. From 1966 you can build container yards in ports. Three cargo ships become container ships that carry goods cargo only, and two small passenger ships are added. |
 
 ### Recommended with
 
-- Public Roads (mod.io 6460963): car-only roads are free to build and maintain, bus and tram roads and tracks are paid. Public roads belong to everyone, transit infrastructure to the operator — which fits this mod. This mod's price index applies to road construction and upkeep too, but a road that costs nothing stays free (only terrain work on it, if any, is billed its difference).
-- Speed Limit Tool (mod.io 6432974): set speed limits per road or track section. In this mod a vehicle's noise grows with its speed (and a combustion vehicle's pollution a little too), so slowing traffic down through towns keeps them quieter.
-- Industry Pollution Display (mod.io 6536959): shows pollution and noise as numbers in the industry window and in depot and maintenance building windows. Vanilla's windows show no numbers for this mod's pollution changes (the factors of the pollution control and output boost industry upgrades, and clean maintenance buildings); with it, you see the values after those changes.
+- Public Roads (mod.io 6460963): Car-only roads are free, while bus and tram roads and tracks cost money. Public roads belong to everyone and transit infrastructure to the operator, which fits this mod.
+- Speed Limit Tool (mod.io 6432974): Sets speed limits per road or track section.
+- Industry Pollution Display (mod.io 6536959): Shows pollution and noise as numbers in the windows of industries, depots and maintenance buildings, so you can see how much pollution control and clean buildings have cut them.
 
 ### Notes
 
-- Start a **new game** with this mod. It is not designed to be added to a game already in progress, and doing so is not recommended.
-- **Before removing the mod**, switch its features off in the mod settings, play on a little and save. "Pollution sensitivity by era and cultural region" writes town rating values into the save and restores them only when switched off.
-- After switching "Clean maintenance buildings" off (or removing the mod), clean maintenance buildings already built may stay clean or go back to the standard (vanilla) values; rebuilding one gives it the standard values (switched on again, it turns clean again the next time it is changed).
-- After switching "Clean depots" off (or removing the mod), clean depots already built stay where they are; their pollution, noise and upkeep may stay clean or go back to the standard (vanilla) values (rebuilding one gives it the standard values; switched on again, it turns clean again the next time it is rebuilt).
-- The mod adds a cargo, **strawberries**, and its source, the **strawberry farm**. A save that holds them is not expected to load once the mod is removed, so removing the mod raises a **critical** warning (switching the feature off keeps the cargo and the farm). Strawberries count among a town's commercial cargo types, so a town that asks for them has one fewer vanilla commercial cargo.
-- Writes `[AgeOfMobility]` lines to the game log (stdout.txt); include them when reporting a problem.
-- Texts are in Japanese and English: the author writes in Japanese, and the English is an AI translation from it. When TF3 is set to another language, the mod's texts appear in English for now.
-- Development settings, off by default (leave them off for normal play): "Development test tools", "Processing time meter".
+- Start a **new game** with this mod. Adding it to a game in progress is not recommended.
+- It is not meant to be used together with other mods that greatly change the economy or industries.
+- A save that has passed 1910 with **Strawberries** switched on is not expected to load once the mod is removed. Switching the feature off later leaves the strawberries and the farm in place.
+- **Before removing the mod** from any other save, switch its features off in the mod settings, play on a little and save. Maintenance buildings and depots of the clean type stay, and their pollution, noise and upkeep may go back to the standard values.
+- When reporting a problem, include the lines starting with `[AgeOfMobility]` from the game log, stdout.txt.
+- Texts are in all 13 languages of the game: the author writes in Japanese, and the other languages are AI translations from it.
+- The settings "Development test tools" and "Processing time meter" are for development. Leave them off for normal play.
 
 License: MIT © 2026 hummer
 
@@ -86,18 +105,34 @@ The pictures of the era introductions and the events are not under MIT: each kee
 
 **Age of Mobility Rework（モビリティの時代）**
 
-1900年から2030年代まで、交通・町・公害の関係を作り直す大型改修 MOD です。
+Transport Fever 3 に、「早く運ぶこと」の意味を取り戻す大型改修 MOD です。1900年から2030年代までの、交通・町・公害のルールを作り直しています。
 数値はテストプレイで調整を続けており、版によって変わることがあります。
+
+### Motivation
+
+新茶をいち早くロンドンへ届けようと競ったティークリッパーのように、運輸の歴史では、早く運ぶことが大事にされてきました。運輸ゲームにとっても大事な視点だと、私は思っています。
+
+Transport Fever 3 は、住民一人ひとりの移動と車両の動きから町が育っていく、とても水準の高い運輸ゲームです。ただ、早く運んでも見返りはほとんどありません。旅客を速く運んでも、貨物を期限よりずっと早く届けても、1回の運賃や町の経験値は同じです。速い新型の車両に替えると、稼ぎが増えた分だけ費用が増え、公害も増えます。貨物を運ぶほど町は汚れます。住民が公害を気にする度合いは、1900年でも2000年でも変わりません。遊び込むうちに、いちばん効率のよい戦略は「産業を使わず、古い列車を使い続けて、旅客だけを運ぶこと」だと感じるようになりました。
+
+そこでこの MOD では、次の 3 つを柱に、交通・町・公害・経済のルールを作り直しました。
+
+- **速達性。** ほかの町から来る旅客を、その時代の人々が期待するより速く運ぶほど、着いた町がよく育ちます。速い鉄道の路線には特急料金が付き、生鮮貨物も早く届けるほど運賃と町の経験値が増えます。
+- **公害への対策。** 産業ごとに付ける公害対策と、車両や設備の選び方で、町の公害を減らせます。
+- **時代で変わる戦略。** 人々が期待する速さも、公害を気にする度合いも、人件費も、時代とともに上がります。1900年にうまくいったやり方は、後の時代には通用しにくくなります。
+
+このほか、貨物を運んで産業を育てることも、町の成長や収入につながるようにしました。
 
 ### 何が変わるか
 
-- **時代とともに上がる期待。** ほかの町から公共交通で着いた住民の、家から目的地までの速さ（歩く・待つを含み、乗り換え1回につき5分を加算）を、その時代の期待速度と比べます。期待速度は文化圏（欧州・北米・日本）ごと・10年ごとの表で決まり、高速道路が当たり前になった年代で頭打ちになります（北米・欧州・日本の順。1990年代までにどの文化圏も同じ値）。上回る町ほど旅客の経験値が増えます（最大1.5倍。月1回まとめて加算し、町ウィンドウの内訳には旅客として出ません）。乗客の遅れと駅での待ちには、バニラの住民の満足の評価がそのまま効きます。
-- **公害は豊かさの代償。** 町の公害の評価はバニラと同じく、町の範囲の公害の総量で決まります（割る広さは 5〜10 km² に収められる）。住民の公害の感度は時代とともに上がります。1900年は現代の水準の25%で、文化圏ごとの時期で上がり、欧州は2010年代、北米・日本は2000年代にバニラと同じ現代の水準に届きます。許可1つで済む「産業の緑化」はなくしました。町は Lv12 以降も新しい貨物を欲しがります。
-- **欧州・北米・日本（文化圏）。** マップの文化圏を3つから決め（自動は町の名前リストから、設定でも選べます）、セーブに記録します。期待速度は文化圏ごとに上がる時期が違い（北米・欧州・日本の順）、1990年代までにどの文化圏も同じ値になります。特急料金の基準（その時代の自家用車の速さ）も同じ時期に上がり、道路の車両の排ガス規制は北米・日本が欧州より10年早く始まります。
-- **大きい船は割安、ただし港で長く止まる。** 貨物船とタンカーの積載量はその時代の実際の船に合わせて直してあり、大きい船ほど運ぶ量あたりの運行費が安く、そのかわり港での積み下ろしに時間がかかります。何でも積める貨物船の多くは港での積み下ろしが遅く、漁船・タンカー・ばら積み船のように積むものが決まった船のほうが早く済みます。速い船ほど運行費は高くつきます。1966年からは、港に建てるコンテナヤードで、大型船の商品貨物（本・衣類・工具・食料など）の積み下ろしが速くなります。
-- **時代紹介。** 10年ごと（1900年代〜2030年代）に、その時代の交通と公害の出来事を専用のポップアップで紹介します。欧州・北米・日本のそれぞれに、その文化圏の文があります。期待速度・車両の排出規制・住民の公害の感度・特急料金の基準が変わる年代と、産業の公害対策が出る年代には、オンの機能の分だけその行も出ます。
-- **AoM ウィンドウ。** 左上の AoM ボタンで、「はじめに」のページ、ルールの説明（機能ごとのオン／オフと、今のゲームでの値）、これまでの時代紹介を読めるウィンドウを開きます。新しいゲームでは、最初に1回だけ「はじめに」のページで開きます。鉄道の車庫と船舶格納庫を、それぞれ最初に建てたときには、バニラと違う決まりを数行で伝える「ルールのヒント」が出ます（それぞれの決まりの機能がオンのとき）。止めるには、「はじめに」のページのチェックを外すか、ヒントのウィンドウの「今後は出さない」を押します。
-- **時代の BGM。** 年代が進むと、BGM がその時代に流行った様式の曲に切り替わります。ジュークボックスで手で選んだプレイリストは残します。
+- **速達性と特急料金。** ほかの町から公共交通で来た住民の移動の速さを、時代ごとの期待速度と比べます。期待速度より速いほど、着いた町の経験値が増えます。速い鉄道の路線は「急行」「特急」に認定され、運賃に割増が付きます。肉や魚などの生鮮貨物も、早く届けるほど運賃と町の経験値が増えます。
+- **産業の公害対策。** 産業ごとに公害対策を付けられます。対策は、決まった貨物を届け続けている間だけ効きます。住民の公害の感度は、1900年には現代の4分の1で、時代とともに上がります。バニラの「産業の緑化」と清掃工場は使えなくなります。
+- **車両の公害と経年劣化。** 車両の公害と騒音は、駆動方式と年式で決まります。公害は蒸気がいちばん多く、電気ではほとんど出ません。耐用年数を過ぎた車両は、運行費が年ごとに増え続けます。
+- **文化圏と時代紹介。** マップは欧州・北米・日本のどれかの文化圏になり、期待速度や公害の感度が上がる時期が変わります。10年ごとに、その文化圏の交通と公害の出来事をポップアップで紹介します。BGM は、どの文化圏でも、その時代に流行った様式の曲に切り替わります。
+- **物価と人件費。** 運賃も費用も物価に合わせて上がり、人件費は物価より速く上がります。車両1台ごとに、乗務員の固定費が毎月かかります。史実と同じように、時代が進むほど人件費の負担が重くなり、利用の少ない小さな路線は維持が難しくなっていきます。
+- **産業の増産と誘致。** 加工の産業は貨物を、鉱山や農場などの原料の産業は労働者と食料を届けると、増産できます。要らない産業を閉鎖したり、新しい産業を町の外れに誘致したりもできます。
+- **船とコンテナヤード。** 貨物船とタンカーの積載量を、その時代の実際の船に合わせました。大きい船ほど、運ぶ量あたりの運行費は安く、港での積み下ろしには時間がかかります。1966年からは、港にコンテナヤードを建てると、本や工具などの商品貨物を大型船に速く積み下ろしできます。
+- **新しい産業の解禁。** レベルの高い町が増えると、新しい貨物が1つずつ解禁され、その産業が地図に現れます。町の需要は、Lv12 以降も増え続けます。
+- ルールの説明と今のゲームでの値は、左上の AoM ボタンのウィンドウで見られます。
 
 ### 機能
 
@@ -105,52 +140,53 @@ The pictures of the era introductions and the events are not under MIT: each kee
 
 | 機能 | 内容 |
 |---|---|
-| 産業の自動拡張の速さ | 産業が自動で拡張する速さを、バニラと同じ（0.5年ごと、初期設定）・ゆっくり（1年ごと）・とてもゆっくり（2年ごと）・止める から選べます。閉鎖はどの設定でも起きます。 |
-| 産業の緑化を無効化 | 許可1つで産業の公害を永続で8割減らす会社報酬を外します。「公害の係数」がオンなら、この設定がオフでもツールは隠れます。 |
-| ランクによる運賃補正をなくす | 会社ランクで運賃が変わらなくなります。バニラはこの減額の強さをゲームプレイ設定「インフレ」で決めますが、「物価指数と人件費指数」がオンなら、AoM ではこの設定の意味が変わり、物価と賃金の上がる速さになります。この機能をオフにすると、設定はバニラのランクによる減額と AoM の伸びの両方に効きます。 |
-| Lv12 以降も需要を増やす | Lv12 以降も2レベルごと（初期設定）に、町の欲しがる貨物が1種ずつ増えます。気候の貨物が尽きたら止まります。 |
-| 時代と文化圏 | 文化圏（欧州・北米・日本）を決めて記録し、10年ごとに時代を紹介します。 |
-| 公害の感度を時代と文化圏で | 町の公害の評価はバニラと同じく町の範囲の公害の総量で決まり、住民の公害の感度が時代と文化圏で上がります。1900年は現代の水準の25%で、10年ごとに上がり、欧州は2010年代、北米・日本は2000年代にバニラと同じ現代の水準に届きます（文化圏は「時代と文化圏」が記録したもの。変えると5年かけて移ります）。 |
-| 速達性で旅客の経験値を増やす | ほかの町からの公共交通での速さが時代の期待（文化圏ごと・10年ごとの表）を上回る町ほど、旅客の経験値が増えます（最大1.5倍）。 |
-| AoM ウィンドウ | 左上の AoM ボタンで、「はじめに」のページ、ルールの説明（機能ごとのオン／オフと、今のゲームでの値）、これまでの時代紹介を読めるウィンドウを開きます。新しいゲームでは最初に1回「はじめに」で開き、新しい年代の時代紹介は専用のポップアップで出します。鉄道の車庫と船舶格納庫を、それぞれ最初に建てたときに、バニラと違う決まりを短く伝える「ルールのヒント」が出ます（「はじめに」のチェックで切り替え。MOD の設定「ルールのヒント」は新しいゲームの初めの状態だけを決め、初期設定はオン）。 |
-| 最低距離運賃（短い乗車は一律） | 最低距離（初期設定 500 m）までの短い乗車は一律の額、それより長い乗車はバニラと同じ距離比例の運賃です（初乗りなし）。乗り換えるたびに払います。額は物価指数に連動します。 |
-| 物価指数と人件費指数 | 物価指数（インフレ「普通」で年1.5%、1900年=1、2020年に約6倍）を運賃・貨物の収入、建物の建設費・維持費、線路・道路・信号の維持費、車両の運行費・整備費にかけます。車両の購入価格と運行費も物価指数に合わせて上がります（運行費は購入画面と車両ウィンドウに出る額のとおりに払います。このほか、下の乗務員の固定費がかかり、耐用年数を過ぎた車両には経年劣化の上乗せもかかります）。線路・道路（橋・トンネル・踏切・地形工事を含む）を建設すると、バニラの建設費との差額を建設の直後に請求します（建設前のプレビューの費用はバニラの額のまま。駅など建物を含む建設や建物を取り壊す建設は建物の側で上がるので請求しません）。車両1台ごとに、人件費指数（年2.5%）で上がる乗務員の固定費を毎月払います。AoM ではバニラのゲームプレイ設定「インフレ」を、物価と賃金の上がる速さとして使います（バニラのランクによる運賃の減額は AoM が止めています）。段ごとの年の伸び（物価・賃金）は「なし」0%・0%、「低い」0.75%・1.25%、「普通」1.5%・2.5%、「高い」1.8%・3%、「とても高い」2.1%・3.5% で、「なし」では物価も賃金も上がりません。難易度を選ぶと段も決まります（簡単＝低い、普通＝普通、難しい＝高い、とても難しい＝とても高い）。いまの段は AoM ウィンドウの経済タブと、最初の時代紹介に出ます。 |
-| 公害の係数（緑化の効果を無効化） | 産業の公害・騒音をバニラの計算に MOD の係数を掛けて決めます（係数は産業のアップグレードの公害対策が決め、対策のない産業は1）。バニラの緑化の効果は使わず、緑化のツールも隠します。 |
-| 低公害型のメンテナンス設備 | 1970年から、道路・鉄道・船のメンテナンス設備に、建設メニューで標準型の隣に並ぶ低公害型が加わります（アイコンに緑の葉のバッジ）。見た目は同じで、公害と騒音が少なく（初期設定 ×0.3）維持費が高い（初期設定 ×3）。すでに建っている設備と標準型はそのままです。 |
-| 低公害型の車庫 | 1970年から、道路（バス・トラック）・トラム・鉄道・船の車庫に、建設メニューで標準型の隣に並ぶ低公害型が加わります（アイコンに緑の葉のバッジ）。見た目は同じで、公害と騒音が少なく（初期設定 ×0.3）維持費が高い（初期設定 ×3）。すでに建っている車庫と標準型はそのままです。飛行機は格納庫が空港のモジュールなので対象外です。 |
-| 産業の取引実績 | 毎月、産業ごとの出荷の評価（バニラの「生産の評価 × 出荷量 ÷ 生産量」）を読み、閾値を超えた月の数を直近の期間で記録します。記録するだけで、ゲームの動きは変えません。産業のアップグレードの増産の条件には使いません（そちらは取引量です）。 |
-| 産業の閉鎖と誘致 | 産業ウィンドウの「閉鎖する」と、建設メニューのパーク（トロフィー）の「資源調査」（鉱山・農場などの原料の産業）・「産業の誘致」（加工の産業）のタブで、お金だけですぐに産業を閉鎖・誘致できます。誘致は産業を選び、地図で町を2回クリックします。閉鎖は工場の買い取りと取り壊しなので誘致よりかなり高く（基準額 × 産業のレベル）、それでも序盤から払える額にしてあります。費用はどちらも物価指数に連動します。誘致の置き場所はバニラが町の近くに決め、置けなかったときは請求しません。誘致できるのは、今のマップに需要か使い道がある種類だけです（その産物を町が求めている、マップの産業が原料として使っている、またはその種類がもうマップにある。ほかは一覧に灰色で残り、押せない理由が出ます）。誘致が建つと、次の誘致までマップ全体で（2つのタブで共通）バニラのマーケティングキャンペーンと同じクールダウン（初期設定 5年。設定でなし・×0.5・×2）があります。閉鎖には待ち時間はありません。 |
-| 産業のアップグレード（公害対策・増産・在庫） | 産業ウィンドウの「公害対策」「増産」「在庫の増強」のセクションで、産業にアップグレードを付けられます（建て替え）。公害対策は1900年の沈殿・ろ過設備から2030年のゼロエミッション設備まで7レベルで、時代が進むほど効き目が強く、必要な貨物の種類も増えます（原料産業の名前は沈殿池から流出防止の完備まで。どの貨物かは、産業の種類と、マップにある産業で、導入するときに決まり、レベルを上げても変わりません。候補の貨物を作る産業がマップに無いレベルは、導入できません）。貨物を消費している間だけ公害と騒音が下がります。増産はバニラのブースターで7レベル（1900・1910・1920・1935・1955・1980・2030年）、産業の種類ごとの貨物（レベル1〜4 はレンガ・セメント・板・砂・化学物質のどれかで、レベル3・4 は石炭も、レベル5 からは燃料・道具・機械など、レベル7 は車両なども）を消費している間だけ生産が +25%〜+150%（レベル7は +300%）になり、生産中の公害は ×1.75〜×12 になります。その産業が自分で扱う貨物は求めません。原料産業の増産は、代わりに労働者の定員を増やし（レベル1の30人からレベル7の150人。バニラは20人。レベルの名前は作業員小屋から職住一体の街まで）、食料（そのマップの気候で手に入り、その産業が作らないもののどれか1つ）を消費していて、直近2年のうちに路線で着いた労働者が定員の半分に届いている間だけ、加工産業と同じ割合で生産が上がります（公害も同じく増えます）。食料はどれか1種類で足ります。2種類以上を届けると、どれもそれぞれの量ずつ消費されますが、増産の効果は1種類分のままです。労働者が足りない間も、食料は消費されます。食料だけが途切れればバニラの労働者のボーナスだけが残り、労働者が足りなければどちらも効きません。取引量は要りません。在庫の増強は産業のすべての在庫を +50%〜+150% にし、貨物も取引量も要らず、設置費はそのレベルの維持費の2年分です。加工産業の増産は、その産業から取引量（運び出した量が「バニラの生産能力の何年分か」）をためて1レベルずつ受け付けます（レベル1は0.5年分、レベル7は6年分と、上がるほど多くなります。レベルを上げると使います。増産の貨物と増産で増えた分は数えません）。貨物が途切れればバニラに戻ります。お金は設置と毎月の維持費です。原料産業がもともと持つバニラのブースターも、そのまま効きます。増産と在庫の増強のお金は産業の生産能力に、公害対策の維持費は産業の公害の大きさに比例します。 公害対策は、その時代の最新の技術だけを入れられます。入れた対策は時代が進んでも残ります。増産と在庫の増強は1回に1レベルずつです。増産の取引量は必要取引量（次のレベルに要る量）までしかたまらず、次のレベルが出る年まではたまりません。レベルを上げると使い、上げた後の取引で次の分をためます。 |
-| 車両の公害と騒音 | 車両の公害・騒音を駆動方式と年式で決め直します。電気はほぼ公害なし、内燃機関（ガソリン・ディーゼル）、蒸気の順に汚く、同じ方式なら新しい車両ほど同じ人数あたりきれいで静かです。道路の内燃機関の車両は1990・2000・2010年代（北米・日本は10年早い）に排ガスが段階的に減り、ディーゼル列車は遅れて少しだけ減ります。電気の車両は1970・1990・2010年代に静かになります。バラ積みの貨車（鉄道・トラム）とダンプは、止まっていても粉じん（公害）を出します。1990年代から減り、2010年代以降はほぼ出ません（穀物・セメント専用の貨車（ほかの MOD など）は軽め、汎用・有蓋・液体・長物の貨車は出さない。設定で×0〜×2）。全体の大きさは、道路の車両の平均がバニラと同じになるよう合わせてあります（欧州の段階で）。 |
-| 特急料金（速い路線の割増） | 路線ごとに毎月、停車込みの平均速度（停留所間の直線距離の合計 ÷ 停車を含む1周の時間。鉄道でいう表定速度）を測り、基準（その時代の自家用車の速さ × 係数。自家用車がまだ遅い時代は下限の特急 50 km/h・急行 40 km/h）と比べます。基準の0.8倍以上で「急行」（運賃 +15%）、基準以上で「特急」（+30%〜+60%、自家用車が速い時代ほど高い）、1981年からは 150 km/h 以上の鉄道の路線が「超特急」（+100%）。割増は乗客全員の運賃に、最低距離運賃と物価指数の上から掛かります。初期設定は鉄道の路線だけで、ライトレールが含まれる路線は除きます（設定でトラム・バス・船・飛行機も）。路線ウィンドウに停車込みの平均速度・基準・あと何 km/h と今の運行での見込みが、車両ウィンドウにその車両の路線の認定が出て、基準と特急の率は時代紹介でも知らせます。 |
-| 車両の経年劣化 | 耐用年数を過ぎた車両は、そこから約10年（設定）かけて運行費が最大2倍（毎月の上乗せ請求）に、騒音と公害が最大1.5倍になります。耐用年数までは何も変わらず、速さも変わりません。車両を買い替えれば元に戻ります。 |
-| 車両の耐用年数（鉄道は長持ち） | 車両の耐用年数を種類ごとの現実の目安にそろえます。バス・トラック15年、鉄道35年（設定）、船30年、飛行機25年。トラムはバニラの値を使い、バニラの値の方が長い車両も短くしません。バニラの表示する耐用年数と、車両の経年劣化が始まる時期に効きます。 |
-| 豊かさで終盤の経験値を増やす | Lv12 以上の町で、需要している貨物のうち安定して届いている種類（3か月続けて毎月、平均で需要の半分以上）が多いほど、公共交通の到着の経験値を増やします（最大1.5倍。速達性のボーナスと足し合わせて、両方最大なら×2.0）。「速達性で旅客の経験値を増やす」がオフでも有効です。町ウィンドウに、届いている種類とまだ届いていない貨物が出ます。 |
-| 駅の公害・騒音を控えめに | 駅・停留所・ターミナル（鉄道・バス・トラム・港・空港。旅客も貨物も）の建物やホーム（駅の中の線路の分も）が出す公害を約1/4、騒音を約1/2にします（倉庫は駅ではないので対象外）。公害の主役は車両です。値は駅を建てた時点で決まります。 |
-| 生鮮貨物の鮮度のご褒美 | 期限が1286秒以下の生鮮貨物（バニラでは肉・飲料・魚・野菜・穀物。ほかの MOD の貨物も同じ基準。穀物はバニラでは町の需要にならないので、ご褒美は付きません）が町の建物に届いたとき、車両に積まれてからの期限の残りが多いほど、その1個の割増運賃と町の経験値を増やします。残り50%以上で最大×1.3、残り0%で×1.0、その間は直線です（設定で変えられます）。期限切れは×1.0（割増なし）で、バニラと同じく町の「配達」の評価は下がります。ご褒美は町・品目ごとに、その月の需要の量までの個数だけです（1種類だけ大量に送っても、町が受け止める量を超えた分は増えません）。距離と速さは使わず、バニラの供給の評価は変えません。産業への配送には何も付きません。期限は作られた時刻ではなく車両に積まれた時刻から数えるので、駅で積み込みを待った時間は数えません。増えた経験値は月1回まとめて町に足します（町ウィンドウの内訳では貨物の経験値として出ません）。 |
-| いちご | 新しい生鮮の品目「いちご」（期限450秒、肉の半分）を足します。1個あたりの町の経験値はバニラの野菜の8倍です。バニラで最高速度80km/h以上の貨物車両が初めて出る1910年（それより後に始めたゲームではすぐ）に、その時点で一番大きい町がいちごを求めるようになり、同時に産地の「いちご農園」が1つだけ拓かれます。農園は、いちごを求める町の範囲の外で、その中心から一定の距離（初期設定4km）以上離れた所のうち一番近い、ほかの町のそばに置きます。その距離の場所が無い小さいマップでは、置ける中で一番遠い場所に置きます。農園が閉鎖されたら別の場所に拓き直します。品目と産地はこの機能をオフにしても残ります（注意を見てください）。 |
-| 時代の BGM | その時代に流行った様式の BGM を、1900年代から2020年代まで各年代3曲流します（どの文化圏も同じ）。新しい年代になったとき、ゲームを始めたとき、セーブを読み込んだときに、その年代のプレイリストへ切り替えます。ジュークボックスで手で選んだプレイリストは残します（新しい年代のたびに戻す設定もあります）。 |
-| バニラの資源調査を無効化 | バニラの資源調査（会社のランクの報酬。資源ごとに1回きりで、6か月のうちに見つかるかどうかは運次第）を、建設メニューと会社のランクの報酬の一覧から外します。原料の産業は資源調査でも誘致でも手に入り、誘致ならすぐ・必ず建つので、資源調査を選ぶ理由がないためです。原料の産業は、「産業の閉鎖と誘致」がオンなら、建設メニューのパーク（トロフィー）の「資源調査」タブで誘致します（ほかの誘致と同じく、すぐ・必ず、費用とクールダウンあり。オフのときは、バニラが自然に出す原料の産業だけになります）。進行中の資源調査はそのまま続きます。オフならバニラと同じです（資源調査のタブにバニラの項目も並びます）。 |
-| 産業の出る場所に理由を持たせる | 新しい産業が出る場所の好み（バニラの重み）を変えます。人手の要る加工の工場は町の近くを好み（公害の大きい重工業は、町から少し離れますが、これまでほどではありません）、農場・牧場・伐採場・鉱山などの原料の産業は、町からこれまでほど遠くには離れず（町のすぐそばは避けたまま）、同じ種類の産業の近くに集まりやすくなります。場所を選ぶのはこれまでどおりバニラで、その好みを傾けるだけです。新しいゲームを始めたときの最初の産業の配置にも効きます。 |
-| 清掃工場を無効化 | バニラの清掃工場を、建設メニューと会社のランクの報酬の一覧から外します。700 m 以内の公害を出どころによらず消す清掃工場は、産業ごとの公害対策の抜け道になるためです。建てた清掃工場はそのまま残り、機械を届ければバニラと同じく動きます（取り壊すと建て直せません）。 |
-| 船の見直し | 貨物船とタンカーの積載量を時代に合わせ、すべての船の運行費を速さと大きさで決め直します（大きい船ほど運ぶ量あたり安い）。積めるものが変わる船があり、漁場には小型船だけが着けます。旅客だけになるのは Schaffhausen（公式 MOD）、貨物だけは Wilhelm I（公式 MOD）とドゥナラ・キャッスル、魚だけは漁船のカナディアン・トローラー、ボレアリス、バルティカで、積める量が増え、港での積み下ろしも速くなります。ばら積み貨物だけはヴォトランス・トウボート・カーゴです。スターンウィーラーと PS トリリウムは 20 km/h、シドファートは 22 km/h、テラノヴァは 30 km/h になります。1966年から、港にコンテナヤード（大型船だけが着ける船着場）を建てられます。そこでは商品貨物の積込速度が8倍になり（荷下ろしも同じ）、ばら積み貨物は積込速度が下がります。旅客は扱いません。トラ・コースター・シップ（1966年から）、ヴァーゴ曳航船、ヤラ・ビルケランドは、商品貨物だけを運ぶコンテナ船になります。いろいろな貨物を積める貨物船のうち、Wilhelm I、ドゥナラ・キャッスル、シドファート、テラノヴァ、ヴォッパーは、港での積み下ろしが遅くなります。いくつかの船は、店に並ぶ期間が延びます。旅客の小型船を2隻足します。小型連絡船は1960年まで、12人、38 km/h、快速艇は1930年から、16人、50 km/h です。ほかの MOD の船には、運行費の式だけが掛かります。 |
+| 産業の自動拡張の速さ | 産業が自動で拡張する速さを、バニラと同じ・ゆっくり・とてもゆっくり・止める から選べます。 |
+| 産業の緑化を無効化 | 許可1つで産業の公害をずっと9割減らせる、会社ランクの報酬を外します。 |
+| ランクによる運賃補正をなくす | 会社ランクが上がっても、運賃が下がらなくなります。 |
+| Lv12 以降も需要を増やす | Lv12 以降も、町の欲しがる貨物が2レベルごとに1種ずつ増えます。 |
+| 町のピラミッドで産業を解禁 | 町をレベルの高い順に並べた「町のピラミッド」が高くなると、加工の回数の少ない貨物から1つずつ解禁され、その産業が地図に現れます。Lv5 から上の需要には、解禁された貨物だけが入ります。 |
+| 時代と文化圏 | 欧州・北米・日本から文化圏を決め、10年ごとに時代を紹介します。 |
+| 公害の感度を時代と文化圏で | 住民の公害の感度が、1900年の低い水準から時代とともに上がります。欧州は2010年代、北米・日本は2000年代に、バニラと同じ水準に届きます。 |
+| 速達性で町の経験値を増やす | ほかの町からの公共交通での速さが時代の期待を上回る町ほど、町の経験値が増えます。最大で1.5倍です。 |
+| AoM ウィンドウ | 左上の AoM ボタンで、ルールの説明、これまでの時代紹介、直近12か月の統計を見られるウィンドウを開きます。 |
+| 最低距離運賃（短い乗車は一律） | 最低距離までの短い乗車は一律の運賃、それより長い乗車はバニラと同じ距離比例の運賃です。 |
+| 貨物の基本料金 | 貨物の運賃に、1個ごとの基本料金を追加します。1個あたりの収入が増えるので、短い距離の輸送でも割に合いやすくなります。 |
+| 物価指数と人件費指数 | 物価と人件費が年とともに上がり、運賃と貨物の収入、建設費、維持費、車両の価格と運行費に効きます。車両1台ごとに、乗務員の固定費も毎月かかります。銀行の融資の額も物価とともに上がり、収入の多い会社ではさらに増えます。上がる速さは、ゲームプレイ設定の「インフレ」で選べます。 |
+| 公害の係数（緑化の効果を無効化） | 産業の公害と騒音が、緑化ではなく、産業ごとに付けた公害対策で下がるようになります。 |
+| 低公害型のメンテナンス設備 | 1970年から、道路・鉄道・船のメンテナンス設備に、公害と騒音が少なく維持費が高い低公害型が加わります。 |
+| 低公害型の車庫 | 1970年から、バス・トラック・トラム・鉄道・船の車庫に、公害と騒音が少なく維持費が高い低公害型が加わります。 |
+| 産業の取引実績 | 産業ごとの出荷の評価を、毎月記録します。記録するだけで、ゲームの動きは変えません。 |
+| 産業の閉鎖と誘致 | 産業ウィンドウから産業を閉鎖でき、建設メニューのパークから、町を選んで産業を誘致できます。どちらも費用がかかります。誘致した産業は、30〜45 日ほどで町の外れに建ちます。次の誘致は、5年待つか、誘致した産業から十分な量を運び出すとできるようになります。 |
+| 産業のアップグレード（公害対策・増産・在庫） | 産業ウィンドウから、公害対策・増産・在庫の増強を付けられます。公害対策と増産は、決まった貨物を届け続けている間だけ効きます。原料の産業の増産には、路線で運んだ労働者と食料が要ります。公害対策と増産は、時代が進むほど上のレベルを付けられます。 |
+| 車両の公害と騒音 | 車両の公害と騒音を、駆動方式と年式で決め直します。蒸気がいちばん汚く、電気がいちばんきれいで、同じ方式なら、新しい車両ほど、運ぶ人数あたりではきれいで静かです。電気のトラムと内燃機関のバスは型ごとにも騒音が違い、PCC 型のトラムは静かです。古い年代のばら積みの貨車とダンプは、止まっていても粉じんを出します。 |
+| 特急料金（速い路線の割増） | 走行時の平均速度が時代ごとの基準に届いた鉄道の路線は、「急行」「特急」に認定され、乗客全員の運賃に割増が付きます。1981年からは、150 km/h 以上の路線が「超特急」になり、運賃が2倍になります。 |
+| 車両の経年劣化 | 耐用年数を過ぎた車両は、運行費が年ごとに増え続け、公害と騒音も一定のところまで増えます。買い替えれば元に戻ります。 |
+| 車両の耐用年数（鉄道は長持ち） | 車両の耐用年数を、種類ごとの現実の目安に合わせます。バス・トラックは15年、鉄道は35年、船は30年、飛行機は25年です。 |
+| 豊かさで終盤の町の経験値を増やす | Lv12 以上の町で、町が求める貨物のうち、安定して届く種類が多いほど、公共交通で旅客が着いたときの町の経験値が増えます。最大で1.5倍です。 |
+| 駅の公害・騒音を控えめに | 駅・停留所・ターミナルが出す公害を約4分の1、騒音を約半分にします。 |
+| 生鮮貨物の鮮度のご褒美 | 肉・飲料・魚・野菜などの生鮮貨物を町に早く届けるほど、運賃と町の経験値が増えます。最大で1.3倍です。 |
+| いちご | 傷みやすい新しい生鮮貨物「いちご」と、産地の「いちご農園」を追加します。1910年に一番大きい町がいちごを求めるようになり、離れた場所に農園が1つ拓かれます。1個あたりの町の経験値は、野菜の8倍です。 |
+| 時代の BGM | その時代に流行った様式の BGM を、年代ごとに3曲流します。ジュークボックスで手で選んだプレイリストは残します。 |
+| バニラの資源調査を無効化 | 見つかるかどうかが運次第の、バニラの資源調査を外します。原料の産業は「産業の閉鎖と誘致」で誘致できます。 |
+| 産業の出る場所に理由を持たせる | 人手の要る加工の工場は町の近くに、農場や鉱山などの原料の産業は同じ種類の産業の近くに出やすくなります。 |
+| 清掃工場を無効化 | 範囲内の公害を出どころによらず消すバニラの清掃工場を、建設メニューから外します。すでに建てたものは、そのまま動きます。 |
+| 船の見直し | 貨物船とタンカーの積載量と、すべての船の運行費を決め直します。大きい船ほど運ぶ量あたり安くなります。1966年から、港にコンテナヤードを建てられます。貨物船のうち3種類は、商品貨物だけを運ぶコンテナ船になります。旅客の小型船を2種類追加します。 |
 
 ### 併用をおすすめする MOD
 
-- Public Roads（mod.io 6460963）：車だけの道路は建設・維持費が無料、バス・トラムの道路と線路は有料。一般道は公共のもの、公共交通の設備は事業者の負担、という考え方がこの MOD と合います。この MOD の物価指数は道路の建設費・維持費にも掛かりますが、費用が 0 の道路は 0 のままです（地形工事の費用があると、その差額だけは請求されます）。
-- Speed Limit Tool（mod.io 6432974）：道路や線路の区間ごとに制限速度を変えられます。この MOD では車両の騒音が速さに比例して大きくなる（燃やす車両は公害もわずかに増える）ので、町の中だけ速度を落とせば、町を静かに保てます。
-- Industry Pollution Display（mod.io 6536959）：産業ウィンドウと、車庫・メンテナンス設備のウィンドウに、公害と騒音を数字で出します。この MOD は産業のアップグレード（公害対策・増産）の係数や低公害型のメンテナンス設備で公害を変えますが、バニラの画面ではその値が数字で見えません。併用すると、この MOD が変えた後の値が見えます。
+- Public Roads（mod.io 6460963）：車だけの道路は無料、バス・トラムの道路と線路は有料になります。一般道は公共のもの、公共交通の設備は事業者の負担、という考え方がこの MOD と合います。
+- Speed Limit Tool（mod.io 6432974）：道路や線路の区間ごとに制限速度を変えられます。
+- Industry Pollution Display（mod.io 6536959）：産業・車庫・メンテナンス設備のウィンドウに、公害と騒音を数字で出します。公害対策や低公害型の設備で、どれだけ減ったかが分かります。
 
 ### 注意
 
-- **新しいゲーム**で始めてください。ゲームの途中での導入は想定しておらず、おすすめしません。
-- **MOD を外すとき**は、先に MOD の設定で機能をオフにし、少し進めてセーブしてから外してください。「公害の感度を時代と文化圏で」は町の評価の値をセーブに書き込み、オフにしたときだけ元に戻します。
-- 「低公害型のメンテナンス設備」をオフにしたり MOD を外したりすると、建てた低公害型の設備の公害・騒音・維持費は、低公害型の値のまま残ることも、標準型（バニラ）の値に戻ることもあります。設備を建て直すと標準型の値になります（もう一度オンにすれば、次に設備を変えたときに低公害型に戻ります）。
-- 「低公害型の車庫」をオフにしたり MOD を外したりしても、建てた低公害型の車庫はそのまま残ります。公害・騒音・維持費は、低公害型の値のまま残ることも、標準型（バニラ）の値に戻ることもあります（車庫を作り直すと標準型の値。もう一度オンにすれば、次に作り直したときに低公害型に戻ります）。
-- この MOD は新しい品目「**いちご**」と産地「**いちご農園**」を足します。これらの入ったセーブは、MOD を外すと読み込めなくなる見込みです。そのため MOD を外すときの警告は「**重大**」です（機能をオフにしても、品目と産地は残ります）。いちごは町の商業の品目の数に入るので、いちごを求める町ではバニラの商業の品目が1つ少なくなります。
-- ゲームのログ（stdout.txt）に `[AgeOfMobility]` の行を書き出します。不具合の報告にはこの行を添えてください。
-- 文は日本語と英語です。作者は日本語で書き、英語は日本語から AI で訳しています。ほかの言語でゲームを遊ぶと、この MOD の文は今は英語で出ます。
-- 設定の「開発用の試験の機能」「処理時間の計測」は開発用です（初期値はオフ）。ふだんのプレイではオフのままにしてください。
+- **新しいゲーム**で始めてください。途中での導入はおすすめしません。
+- 経済や産業を大きく変えるほかの MOD との併用は、想定していません。
+- 「**いちご**」がオンのまま1910年を過ぎたセーブは、MOD を外すと読み込めなくなる見込みです。後から機能をオフにしても、いちごと農園は残ります。
+- それ以外のセーブで **MOD を外すとき**は、先に MOD の設定で機能をオフにし、少し進めてセーブしてから外してください。低公害型の設備と車庫は残り、公害・騒音・維持費は標準型の値に戻ることがあります。
+- 不具合の報告には、ゲームのログ stdout.txt の `[AgeOfMobility]` で始まる行を添えてください。
+- 文はゲームの 13 言語すべてにあります。作者は日本語で書き、ほかの言語は日本語から AI で訳しています。
+- 設定の「開発用の試験の機能」「処理時間の計測」は開発用です。ふだんのプレイではオフのままにしてください。
 
 ライセンス：MIT © 2026 hummer
 

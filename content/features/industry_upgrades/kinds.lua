@@ -13,7 +13,7 @@
 -- NEEDS_FACTORS (works through emission_factors), GATED (a step up spends
 -- the industry's shipping bank, D-20261116-69: bank.lua, one bank for all
 -- gated kinds; the boost only since D-20261118-15), ONE_STEP (by level:
--- one level up at a time, any level down; the boost and storage).
+-- one level up at a time, any level down; every kind since D-20261201-11).
 --   pollution  pollution control (D-20261116-51), no gate (D-20261115-28)
 --   boost      output boost, a vanilla booster (D-20261115-55)
 --   storage    bigger stocks, no cargo and no gate, a fitting of two

@@ -1,6 +1,6 @@
 # Age of Mobility Rework に機能を足す
 
-Age of Mobility Rework（モビリティの時代、modId `hummer_age_of_mobility`）は「1ファイル1機能」の土台です。機能を足すときに触るのは**自分のファイルと `content/features/index.lua` の1行だけ**です。
+Age of Mobility Rework（モビリティの時代、modId `hummer_age_of_mobility`）は「1ファイル1機能」の土台です。機能を足すときに触るのは**自分のファイルと `content/features/index.lua` の1行、公開の説明の行（`tools/generate.lua` の `M.META.features` と `docs/modio_description.md`）だけ**です。
 設定画面（`mod.json` の `params`）と翻訳（`strings.json`）は機能ファイルから自動生成するので、手で編集しません。
 
 ## ファイル構成
@@ -12,14 +12,15 @@ Age of Mobility Rework（モビリティの時代、modId `hummer_age_of_mobilit
 | `tests/features/<name>_test.lua` | その機能のテスト（必須、自動で拾われる） | コントリビューター |
 | `content/features/index.lua` | 機能の一覧。1行1機能 | コントリビューターは**1行だけ**（`tools/commit_feature.sh` が足す） |
 | `mod.json` / `strings.json` / `content/core/build.lua` / `content/mod.script.lua` の `BUILD` 行 / `_metadata/modinfo.json` | `luajit tools/generate.lua` で生成（MOD 全体の名前・説明は generate.lua の `M.META`、`mod.json` の revision は `content/core/version.lua` の版から） | 手で編集しない |
+| `content/core/number.lua` | プレイヤーに見せる数字（小数点・桁区切り・%・倍率）の、言語ごとの書き方。画面の文に数字を入れるときは、ここを言語つきで呼ぶ。ログ・セーブ・キーは言語なし | 言語を足す人（`docs/terms_i18n.md` の 3 節とそろえる） |
 | `content/translations/<言語>.lua`, `docs/translating.md` | ja・en 以外の11言語の訳（キーは strings.json と実行時の文のキー、訳したときの英語の hash を持つ）。足し方は英語の手引き `docs/translating.md`、足りない訳の一覧は `luajit tools/generate.lua --stale` | 翻訳者（機能のファイルの文は ja・en のまま） |
 | `content/core/*.lua` | 土台（登録・設定・state・ログ・ディスパッチ・エンジン補助） | メンテナーのみ |
 | `content/mod.script.lua` | preRunFn / runFn / postRunFn、古いコアの検出 | メンテナーのみ |
 | `content/age_of_mobility.gs.lua`, `content/age_of_mobility.script.lua` | ゲームスクリプト・GUI スクリプトの入口 | メンテナーのみ |
 | `tests/run.lua`, `tests/lua52.lua`, `tests/mock_api.lua`, `tests/core/` | テストハーネス・ゲームの Lua に無い関数の削除・api モック・土台のテスト | メンテナーのみ |
 | `tools/feature_template.lua`, `tools/feature_test_template.lua` | 機能とテストのひな形 | 写して使う |
-| `M.META.features` in `tools/generate.lua` | MOD 一覧・mod.io の説明に出る、機能ごとの一言（無ければ機能名だけ載る） | メンテナー（機能を足したら1行） |
-| `docs/modio_description.md` | mod.io のページの文（en / ja）。`M.META.features` に一言のある機能は、表に行が要る（テストが確かめる） | メンテナー（コントリビューターが機能名を変えたら、commit_feature.sh の追加のパスにこのファイルを足すか、メンテナーに伝える） |
+| `M.META.features` in `tools/generate.lua` | MOD 一覧・mod.io の説明に出る、機能ごとの一言（無ければ機能名だけ載り、テストが落ちる。例外は meta_test.lua の `NO_LINE` と隠した機能） | 機能を足す人（1行。commit_feature.sh の追加のパスにこのファイルを足す） |
+| `docs/modio_description.md` | mod.io のページの文（en / ja）。どの機能も、en・ja の表に行が要る（例外は上の行と同じ。テストが確かめる） | メンテナー（コントリビューターが機能を足すか機能名を変えたら行を直し、commit_feature.sh の追加のパスにこのファイルを足す） |
 | `_metadata/0.png`, `tools/package.py`, `tools/stage.py`, `tests/test_*.py` | 表紙画像（1920x1080）、配布 zip とゲーム内アップロード用のコピー、その道具のテスト（`python3 -m unittest discover -s tests`） | メンテナー |
 | `content/core/version.lua`, `CHANGELOG.md`, `tools/release.py` | 版の番号（`mod.json` の revision はここから生成）、変更の記録（英語。変更は `## [Unreleased]` に書きためる）、release の道具（版を上げ、タグと GitHub の release を作る。`docs/release.md`） | メンテナー。版は `tools/release.py` だけが上げる。CHANGELOG の Unreleased は、変更を取り込む（マージする）ときにメンテナーが書く（`tools/commit_feature.sh` のコミットには入れない。コントリビューターは変更の一言をプルリクエストの説明に書く） |
 
@@ -36,7 +37,7 @@ Age of Mobility Rework（モビリティの時代、modId `hummer_age_of_mobilit
    cp tools/feature_test_template.lua tests/features/<name>_test.lua
    ```
    両方の `"template"` を `<name>` に置き換え、使わないフックは消す。
-2. 機能を書く（下の「機能ファイルの形」と「守ること」）。
+2. 機能を書く（下の「機能ファイルの形」と「守ること」）。公開の説明も書く: `tools/generate.lua` の `M.META.features` に1行（ja / en）、`docs/modio_description.md` の表に en・ja の行を1つずつ。無いとテストが落ち、手順4でコミットできない。
 3. 作業ツリーで試すときは、`content/features/index.lua` の `}` の前に1行足す:
    ```lua
    	"<name>",
@@ -45,11 +46,11 @@ Age of Mobility Rework（モビリティの時代、modId `hummer_age_of_mobilit
    **作業ツリーにある、ほかの機能の作業中のファイルで落ちることがある**ので、合否は次の手順4の結果を正とする。
 4. コミットメッセージ（英語、「なぜ」を書く）をファイルに書き、コミットする:
    ```sh
-   tools/commit_feature.sh --dry-run <name> /path/to/msg.txt   # テストだけ（任意）
-   tools/commit_feature.sh <name> /path/to/msg.txt [追加のパス...]
+   tools/commit_feature.sh --dry-run <name> /path/to/msg.txt tools/generate.lua docs/modio_description.md   # テストだけ（任意）
+   tools/commit_feature.sh <name> /path/to/msg.txt tools/generate.lua docs/modio_description.md [追加のパス...]
    ```
    このスクリプトは、HEAD に「自分のファイル＋index.lua の自分の1行＋その状態から生成したファイル（mod.json / strings.json / ビルド id）」だけを載せた木を作り、その木のきれいな複製で `luajit tests/run.lua` を走らせ、通ったときだけコミットします。作業ツリーにあるほかの機能の行やファイルは入りません。共有の git index（`git add` で積んだもの）も使わないので、同時に何人がコミットしても混ざりません（ロックで1人ずつ）。
-   - 対象: `content/features/<name>.lua`、`content/features/<name>/`、`tests/features/<name>_test.lua`、`tests/features/<name>/`、および引数で足したパス。
+   - 対象: `content/features/<name>.lua`、`content/features/<name>/`、`tests/features/<name>_test.lua`、`tests/features/<name>/`、および引数で足したパス。引数で足したファイルは丸ごと入るので、他人の未コミットの行が無いことを `git diff` で見てから渡す。
    - 手で `git add` / `git commit` はしない（index.lua と生成ファイルに他人の行が混ざる）。
    - HEAD と同じ内容なら「nothing to commit」で終わる（空コミットは作らない）。最後に `warning: committed, but the shared git index could not be refreshed` と出た場合もコミットは済んでいる。再実行しない。
    - コミットの作者は git の設定（`user.name` / `user.email`）か環境変数（`GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL` と `GIT_COMMITTER_NAME` / `GIT_COMMITTER_EMAIL`）のもの。どちらも無いときは、テストの前に止まる（`--dry-run` はコミットしないので確かめない）。メッセージはファイルのまま使われ、何も足されない。
@@ -99,6 +100,7 @@ return F
 - `ctx.state`（ゲームスクリプトのみ）: `get()` はこの機能の保存データの写し（nil にならない。1回の呼び出しの中では同じ表）、`set(t)` で保存。**`set` を呼ばない変更は保存されない**（エンジンと同じ。他の機能が保存しても混ざらない）。保存できるのは表・文字列・数値・真偽値だけ。エンティティ id をキーにするなら `tostring` する。
 - `ctx.state:broken()`（ゲームスクリプトのみ）: このワーカーでエンジンの state が読めなかったとき true。そのときの `get` は init の値で、`set` しても保存されない。「一度だけ送って、送ったことを state に記録する」もの（通知など）は先に確かめる（でないと、読めないワーカーで毎回送り直す）。読めないワーカーではコアが1回だけ `game state unreadable ...` と出す。
 - `ctx.peek(id)`（ゲームスクリプトと GUI）: 別の機能の保存データの**写し**（変えても保存されない）。その機能が index に無い・まだ何も保存していない・stateVersion が古い形のまま・state が読めないときは nil。相手の init / migrate は呼ばない。相手がオフでも、保存済みのデータは読める。例: `ctx.peek("era_and_region")` を `era_and_region/region.lua` の `current` / `mix` / `blend` に渡す。
+- `ctx.ring`（ゲームスクリプトと GUI）: AoM が財務に送った記帳の額を、財務の表の月の列 × 輸送手段 × 種類で覚える輪（`core/bill_ring.lua`、セーブの `core.ring`）。記帳を送ったら、送れたときだけ `require "hummer_age_of_mobility::/core/bill_ring.lua"` の `note(ctx, carrier, kind, amount)` を呼ぶ（額は記帳の符号のまま。`ctx.ring.add` を直に呼ばない）。`ctx.ring.read()` は輪の写しで、呼ぶたびに写すので GUI では間隔を空けて読む。中身と読み方は `docs/aom_stats_ingame.md`。
 - `ctx.optionsOf(id)`（すべてのフック）: 別の機能の設定の写し（オフでも選ばれた値。index に無い id なら nil）。読み込み時に別の機能の設定に従うとき（vehicle_emissions が era_and_region の地域を読む）に使う。
 - `ctx.configDict`（modifiers と postRunFn だけ。ほかは nil）: ゲームの config dict（climate・nameList など）を `{ キー = 文字列 }` にしたもの。ゲームが渡すのはペアの並び（`{{"nameList", ...}, ...}`）なので、core の `registry.configDictFrom` が直してから渡す。
 - `ctx.isOn(id)`（すべてのフック）: 別の機能がオンなら true、オフなら false、index に無い id なら nil。`ctx.options` は自分の分だけなので、他の機能の状態を見せるとき（aom_window）に使う。
@@ -122,6 +124,7 @@ return F
 - 保存データは小さく保つ。全機能の保存データは1つの表で、どれかの機能が `get` するたびにその機能の分が、`set` するたびに全体が写される。町ごと・車両ごとの大きな表は間引くか上限を決める。
 - 時計: `os.clock` はプロセスの CPU 時間なので経過時間に使わない。ゲームスクリプトは `os.time`、GUI は `core/clock.lua`（`clock.now()` が `api.util.getApplicationTime` を読む。`api.gui.util` に時計は無い。周期は `clock.ticker`。gui.update・handleEvent など主スレッドから呼び、レシピの描画の中では呼ばない）、ゲーム内の時間は `engine.gameTime()`。
 - GUI から自作のイベントを送るなら、名前に機能 id を前置きする（例 `"price_index.apply"`）。
+- GUI スクリプトに聞くイベント（`api.gui.fireGuiScriptEvent`）の名前も、その機能の `gameScript.events` に入れる。ゲームスクリプトが購読した名前しか guiHandleEvent に届かず、答えが返らない（2026-11-28 E-20261128-10、誘致の町ウィンドウの帯が出なかった）。tests/core/project_test.lua が、送っている名前の全部が入っていることを確かめる。
 - **GUI の画面（react）からゲームの API を呼ばない**。recipe の描画・`react.onStepTimer` は Main Pool のワーカーや react の後回しの段で走り、API は制限される（2026-11-15 外部の開発用の道具で落ちた、Dashboard Export では `fireGuiScriptEvent` が "API is currently restricted"）。画面が要る値は、react のイベント・クリックの中から `api.gui.fireGuiScriptEvent("hummer_age_of_mobility", "<id>.<名前>", param)` で聞き、機能の `F.gui.handleEvent` がメインスレッドで作って返す（戻り値がそのまま返る）。この名前は**ゲームスクリプト側で購読していないと guiHandleEvent に届かない**ので `F.gameScript.events` に載せる（handleEvent は自分の名前以外は nil を返す）。逆向きは `F.gui.update` から `api.gui.fireReactEvent(名前, param)` → recipe の `react.onEvent`。ゲームスクリプトへ記録を返すのは `api.cmd.sendCommand(api.cmd.makeScriptingSendEventCmd("", "hummer_age_of_mobility", "<id>.<名前>", param))`（`react.enqueueJoin` の中で）。見本は `features/aom_window/`（ボタンは `react-plugin ::MainModButtonAreaExtension` の res、画面の組み立ては builtin を引数に取る純粋な関数にしてテストする）。
 - GUI の言語は `text.language()`（core/text.lua、"ja" / "en"）。
 - Lua の書き方は既存に合わせる: タブのインデント、コメントは「なぜ」を英語で。
@@ -180,4 +183,4 @@ return F
 2. `python3 tools/package.py` で `dist/hummer_age_of_mobility_1.zip`（mod.json・strings.json・content/・_metadata/ と、LICENSE を LICENSE.txt として。ゲームの検証が拡張子なしのファイルを拒むので、名前に .txt を付ける）。
 3. `python3 tools/stage.py` で `local/staging_area/hummer_age_of_mobility_1` を作り直す（初回だけ `--first-upload`。2回目以降はゲームが書いた `_metadata/mod.io_fileid.txt` を残す）。ゲーム内で MODハブ > マイMOD > 再検証 > 更新。
 4. mod.io のページの文は `docs/modio_description.md`。
-5. 地域ごとの数値の今: 期待速度には地域差が入っている（`passenger_speed_xp/expected_speed.lua` の表。違うのは上がる時期だけで、北米・欧州・日本の順に上がり、1990年代までにどの地域も同じ値）。運賃と産業の公害の数値の地域差はまだ無く、どの地域も同じ値。例外は3つ。車両の公害（vehicle_emissions）: 道路の内燃機関の排ガスの段階が北米・日本は欧州より10年早い。住民の公害の感度（exposure_pollution_rating の表）: 1900年は現代の水準の25%で、欧州は2010年代、北米・日本は2000年代に現代の水準（バニラ）に届く。公共交通への補助（transit_subsidy）: 欧州は1960年代から1980年代に40%、北米は1970年代から20%、日本は同5%。値は読み込み時に決まるので、地域は era_and_region と同じ規則（`region.atLoad`: その設定、自動なら runFn の config dict の nameList）で読み込み時に決める（セーブの記録とずれるとログに警告）。特急料金（express_fare）の基準は期待速度の市外の値から作る（`express_fare/model.lua` carKmh）ので、期待速度と同じ時期のずれがある。時代紹介の実行時の行（車両の排出規制・公害の感度・公害対策・期待速度・特急料金の基準・公共交通への補助・インフレの設定（セーブの最初の時代紹介だけ）、この順）は `texts.runtimeLines(region, decade, show)` で、どれを出すかは名前つきの表 `show = { speeds, emissions, sensitivity, controls, express, subsidy, inflation }` で渡す（位置引数にしない。各ブランチが第4引数を別の意味で足して食い違ったため）。時代紹介の文は欧州・北米・日本のそれぞれにある（`era_and_region/texts.lua`。北米・日本の車両の行は欧州と同じバニラの一覧で、地域の話の注記だけが違う。ある地域に無い回は欧州の文を借りて注記を出す。今は3地域とも1900〜2030年代の14回（ゲームの終わりを2035年と想定）がそろっているので、借りるのは知らない地域のときだけ）。物価指数・公害の係数・低公害型のメンテナンス設備にも地域差は無い。地域差を足したら、`M.META` と `docs/modio_description.md`（ja / en）の文化圏の説明（「欧州・北米・日本（文化圏）」の段落、時代紹介の段落）をその状態に合わせて直す。
+5. 地域ごとの数値の今: 期待速度には地域差が入っている（`passenger_speed_xp/expected_speed.lua` の表。違うのは上がる時期だけで、北米・欧州・日本の順に上がり、1990年代までにどの地域も同じ値）。運賃と産業の公害の数値の地域差はまだ無く、どの地域も同じ値。例外は3つ。車両の公害（vehicle_emissions）: 道路の内燃機関の排ガスの段階が北米・日本は欧州より10年早い。住民の公害の感度（exposure_pollution_rating の表）: 1900年は現代の水準の25%で、欧州は2010年代、北米・日本は2000年代に現代の水準（バニラ）に届く。公共交通への補助（transit_subsidy）: 欧州は1960年代から1980年代に40%、北米は1970年代から20%、日本は同5%。値は読み込み時に決まるので、地域は era_and_region と同じ規則（`region.atLoad`: その設定、自動なら runFn の config dict の nameList）で読み込み時に決める（セーブの記録とずれるとログに警告）。特急料金（express_fare）の基準は期待速度と別の年代の表（`express_fare/model.lua` DECADES、D-20261201-12）で、どの地域も同じ値。時代紹介の実行時の行（車両の排出規制・公害の感度・公害対策・期待速度・特急料金の基準・公共交通への補助・インフレの設定（セーブの最初の時代紹介だけ）、この順）は `texts.runtimeLines(region, decade, show)` で、どれを出すかは名前つきの表 `show = { speeds, emissions, sensitivity, controls, express, subsidy, inflation }` で渡す（位置引数にしない。各ブランチが第4引数を別の意味で足して食い違ったため）。時代紹介の文は欧州・北米・日本のそれぞれにある（`era_and_region/texts.lua`。北米・日本の車両の行は欧州と同じバニラの一覧で、地域の話の注記だけが違う。ある地域に無い回は欧州の文を借りて注記を出す。今は3地域とも1900〜2030年代の14回（ゲームの終わりを2035年と想定）がそろっているので、借りるのは知らない地域のときだけ）。物価指数・公害の係数・低公害型のメンテナンス設備にも地域差は無い。地域差を足したら、`M.META` と `docs/modio_description.md`（ja / en）の文化圏の説明（「欧州・北米・日本（文化圏）」の段落、時代紹介の段落）をその状態に合わせて直す。

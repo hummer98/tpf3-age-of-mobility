@@ -10,9 +10,13 @@
 --   idle + speed * (v / vmax) + power * (share of its power in use)
 -- (mechanics probe G1). Our loadModel modifier runs after that conversion
 -- (probe C2: score kept, idle/speed/power already there), so writing idle,
--- speed and power is what the engine reads. score and unmaintained are left
--- as vanilla made them (unmaintained is vanilla's extra for a vehicle out of
--- maintenance; the mod does not change maintenance).
+-- speed and power is what the engine reads. The score is then written back
+-- from the values written (M.scoreOf, D-20261130-14): the shop's bars and
+-- ratings read only the score (vanilla vehicle_store_util.tl
+-- collectVehicleData), so with vanilla's score a quiet AoM tram kept the
+-- rating of its vanilla noise. unmaintained is left as vanilla made it
+-- (vanilla's extra for a vehicle out of maintenance; the mod does not
+-- change maintenance).
 local model = require "hummer_age_of_mobility::/features/vehicle_emissions/model.lua"
 local tbl = require "hummer_age_of_mobility::/features/vehicle_emissions/table.lua"
 
@@ -93,6 +97,58 @@ local function capacities(tv)
 end
 M.capacities = capacities
 
+-- The model's own noise score (metadata.emissions.noise.score, 0-100), for
+-- the model noise ratio (model.MODEL_NOISE); nil when there is none to read.
+-- A score of -1 ("estimate it") is read back from the noise values base
+-- made for it (model.scoreFromValues, D-20261129-09 spec 8.1): this
+-- modifier runs after base's conversion (probe C2: idle / speed / power
+-- already there) and reads them before this modifier writes its own. Base's
+-- addMissingVehicleStats normally replaces -1 by its estimate before that,
+-- so this is for a score it could not estimate (base then maps -1 itself,
+-- which reads back as -1: ratio 1). Any other score that is not a number
+-- above 0 gives none (ratio 1), as the spec asks only for -1.
+function M.noiseScore(md, carrier)
+	local em = type(md) == "table" and md.emissions or nil
+	local n = type(em) == "table" and em.noise or nil
+	if type(n) ~= "table" then return nil end
+	local s = tonumber(n.score)
+	if s == -1 then return model.scoreFromValues(carrier, n) end
+	if s and s == s and s > 0 then return s end
+	return nil
+end
+
+-- Vanilla's ranges by carrier and metric (base model_metadata_util.lua
+-- mapAndSplitTransportVehicleEmission maps a score of 0-100 onto min..max
+-- and splits the result into idle / speed / power, which add up to it):
+-- noise as model.lua's, pollution beside it. Every carrier of that table is
+-- here, so every vehicle the modifier writes gets its score.
+M.SCORE_RANGE = {
+	noise = model.VANILLA_NOISE_RANGE,
+	pollution = { road = { 0, 40 }, tram = { 0, 40 }, rail = { 0, 50 }, water = { 0, 50 }, air = { 50, 500 } },
+}
+
+-- The score (0-100) of written values t = { idle, speed, power } of metric
+-- for carrier: vanilla's mapping read backwards, (idle + speed + power -
+-- min) / (max - min) x 100, so the shop rates a vehicle by what it emits
+-- at full power and top speed as vanilla rates its own. Clamped to 0-100,
+-- the range base maps (the shop's rating tables end at 1.0 = 100, so a
+-- louder one reads the same); nil without a range for carrier or the
+-- three numbers.
+function M.scoreOf(metric, carrier, t)
+	local r = M.SCORE_RANGE[metric] and M.SCORE_RANGE[metric][carrier]
+	if not r or type(t) ~= "table" then return nil end
+	local sum = 0
+	for _, c in ipairs(model.COMPONENTS) do
+		local v = tonumber(t[c])
+		if not v or v ~= v then return nil end
+		sum = sum + v
+	end
+	local s = (sum - r[1]) / (r[2] - r[1]) * 100
+	if s < 0 then return 0 end
+	if s > 100 then return 100 end
+	return s
+end
+
 -- An inventory-shaped row (as vehicle_inventory.csv, the table's source)
 -- of a model the table does not know, for model.compute; nil and a reason
 -- when it cannot be told: no transport vehicle, an unknown carrier, no
@@ -108,8 +164,13 @@ function M.rowFromMetadata(fileName, md)
 	local year = type(md.availability) == "table" and tonumber(md.availability.yearFrom) or nil
 	if not year or year <= 0 then return nil, "no yearFrom" end
 	local pax, cargo = capacities(tv)
+	-- the model's name as the game resolved it (the player's language, or
+	-- English for a mod without translations): model.isPcc reads it like the
+	-- inventory's names, next to the file name
+	local name = type(md.description) == "table" and md.description.name or nil
 	local row = { file = tostring(fileName), carrier = carrier, yearFrom = year, capacity_passengers = pax, capacity_cargo = cargo,
-		drive = "", power_kW = 0, thrust_kN = 0, topSpeed_kmh = 0 }
+		name = type(name) == "string" and name or nil,
+		drive = "", power_kW = 0, thrust_kN = 0, topSpeed_kmh = 0, noise_score_final = M.noiseScore(md, carrier) }
 	if carrier == "water" then
 		local wv = type(md.waterVehicle) == "table" and md.waterVehicle or {}
 		row.kind = "ship"
@@ -281,17 +342,23 @@ function M.valuesFor(fileName, md, otherMods, region)
 	if otherMods == false then return nil, "not in the table" end
 	local row, why = M.rowFromMetadata(fileName, md)
 	if not row then return nil, why end
-	local r = model.compute(row, region)
+	-- the table's medians (noiseRef): the same ratio as the table's own
+	-- models get (D-20261129-09: "other mods' vehicles by the same formula")
+	local r = model.compute(row, region, tbl.noiseRef)
 	if not r then return nil, "no kind" end
 	return { pollution = r.pollution, noise = r.noise, class = r.class, source = "computed", estimated = r.estimated }
 end
 
 -- Writes the values of region into data.metadata.emissions (x tbl.scale x
 -- mult), with the bulk dust (dustFor; x the pollution scale x mult x
--- dustMult, nil = 1) added to the pollution idle.
+-- dustMult, nil = 1) added to the pollution idle, and last each metric's
+-- score from what was written (scoreOf). The model noise ratio has read the
+-- model's own score by then (valuesFor -> rowFromMetadata -> noiseScore),
+-- so it still follows vanilla's score, not ours.
 -- Returns the values written ({ pollution, noise, class, source, dust =
--- { idle, kind, why, weight } when it got some }) or nil and the reason it
--- left the model alone.
+-- { idle, kind, why, weight } when it got some, score = { pollution,
+-- noise } of those written }) or nil and the reason it left the model
+-- alone.
 function M.patch(fileName, data, mult, otherMods, region, dustMult)
 	if type(data) ~= "table" then return nil, "no data" end
 	local md = data.metadata
@@ -318,6 +385,15 @@ function M.patch(fileName, data, mult, otherMods, region, dustMult)
 			md.emissions.pollution.idle = md.emissions.pollution.idle + x
 			out.pollution.idle = md.emissions.pollution.idle
 			out.dust = { idle = x, kind = kind, why = dwhy, weight = w }
+		end
+	end
+	local carrier = CARRIERS[md.transportVehicle.carrier]
+	out.score = {}
+	for _, m in ipairs(model.METRICS) do
+		local sc = M.scoreOf(m, carrier, md.emissions[m])
+		if sc then
+			md.emissions[m].score = sc
+			out.score[m] = sc
 		end
 	end
 	return out

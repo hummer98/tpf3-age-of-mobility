@@ -1,7 +1,7 @@
 -- Ship rework, part (3): what a ship may carry, from table.lua's cargo
 -- field (D-20261123-20, its specification section 1: Schaffhausen
 -- passengers only, Wilhelm and Dunara Castle cargo only, the three fishing
--- boats fish only; ship_role_speed_spec_20261124: the Votrans Towboat
+-- boats fish only; the ship roles by speed: the Votrans Towboat
 -- Cargo bulk only).
 --
 -- Interface (apply.lua calls it for every water vehicle, after stats.lua and

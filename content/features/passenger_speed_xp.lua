@@ -30,16 +30,9 @@
 -- aom_window. A region switch takes effect at once, not over
 -- era_and_region's transition years: the expectation changes only in steps.
 --
--- The residents' cars come from the model repository (models with
--- metadata.car, MOD cars included), read once per Lua state; the game
--- script keeps the resulting year table in its state so the GUI (aom_window)
--- shows them in a table of their own. They do not set the expectation.
--- See "residents' cars" below.
---
 -- Base's resident happiness rating (delays, waits at stops) stays as it is
 -- (D-20261117-24): this feature only adds the reward for fast trips.
 local engine = require "hummer_age_of_mobility::/core/engine.lua"
-local loadMarker = require "hummer_age_of_mobility::/core/load_marker.lua"
 local model = require "hummer_age_of_mobility::/features/passenger_speed_xp/model.lua"
 local region = require "hummer_age_of_mobility::/features/era_and_region/region.lua"
 -- prosperity_xp's multiplier rides on this feature's arrival counts (its
@@ -53,10 +46,10 @@ local devTests = require "hummer_age_of_mobility::/features/dev_tests/switch.lua
 local F = {}
 
 F.id = "passenger_speed_xp"
-F.name = { ja = "速達性で旅客の経験値を増やす", en = "Passenger XP by trip speed" }
+F.name = { ja = "速達性で町の経験値を増やす", en = "Town XP by trip speed" }
 F.description = {
-	ja = "ほかの町から公共交通で着いた住民の、家から目的地までの速さ（歩く・待つを含み、乗り換え1回につき5分を加算）を、その時代の期待速度（文化圏ごとに10年ごとの表で決まり、高速道路が当たり前になった年代で頭打ちになる。頭打ちになる年代は文化圏で違い、北米・欧州・日本の順）と比べ、直近12か月の平均で、着く速さが期待速度を上回る町ほど、その旅客で得る経験値を増やします。バニラの1件あたりの経験値に ×1.0〜1.5 を掛け、期待速度の2倍で最大です。月1回。バニラの経験値は町の評価（項目のうち最も低いもの）に応じて0〜1倍（建物のボーナスがあればその分増える）されるので、評価の低い町と到着の少ない町では増分も小さくなります。旅客の少ない町は、測れる人数が少ないので、ボーナスが弱まります。",
-	en = "Compares the speed of residents arriving by public transport from another town, from home to destination (walking and waiting included, 5 minutes added per change), with the era's expected speed (set by decade in a table per cultural region, levelling off once motorways are commonplace: first in North America, then Europe, then Japan). Towns faster than the expected speed over the last 12 months get more experience from those arrivals, the faster the more (vanilla's experience per arrival x1.0-1.5, the most at twice the expected speed; monthly). Vanilla's experience is scaled 0-1 by the town's rating (its lowest one; more with a building bonus), so towns with a low rating or few arrivals gain little. Towns with few passengers have fewer to measure, so the bonus is weaker.",
+	ja = "ほかの町から公共交通で着いた住民の、家から目的地までの速さ（歩く・待つを含み、乗り換え1回につき5分を加算）を、その時代の期待速度（文化圏ごとに10年ごとの表で決まり、高速道路が当たり前になった年代で頭打ちになる。頭打ちになる年代は文化圏で違い、北米・欧州・日本の順）と比べ、直近12か月の平均で、着く速さが期待速度を上回る町ほど、その旅客が着いたときの町の経験値を増やします。バニラの1件あたりの経験値に ×1.0〜1.5 を掛け、期待速度の2倍で最大です。月1回。バニラの経験値は町の評価（項目のうち最も低いもの）に応じて0〜1倍（建物のボーナスがあればその分増える）されるので、評価の低い町と到着の少ない町では増分も小さくなります。旅客の少ない町は、測れる人数が少ないので、ボーナスが弱まります。",
+	en = "Compares the speed of residents arriving by public transport from another town, from home to destination (walking and waiting included, 5 minutes added per change), with the era's expected speed (set by decade in a table per cultural region, levelling off once motorways are commonplace: first in North America, then Europe, then Japan). Towns faster than the expected speed over the last 12 months get more town experience from those arrivals, the faster the more (vanilla's experience per arrival x1.0-1.5, the most at twice the expected speed; monthly). Vanilla's experience is scaled 0-1 by the town's rating (its lowest one; more with a building bonus), so towns with a low rating or few arrivals gain little. Towns with few passengers have fewer to measure, so the bonus is weaker.",
 }
 F.defaultEnabled = true
 
@@ -96,179 +89,6 @@ local RAW_MAX = 3
 local RAW_RECS = 12
 
 local function CT() return api.type.ComponentType end
-
-------------------------------------------------------------------------
--- residents' cars
-------------------------------------------------------------------------
-
--- Base's town cars are vehicle/car/*.mdl; MOD vehicles keep the vehicle/
--- folder too. Only those are opened: getAll lists every model of the game
--- (buildings, trees, ...) and opening each would cost far more.
-local CAR_NEEDLE = "vehicle/"
--- per Lua state: rows of model.carRows (false: read, nothing usable) and
--- what the read saw, for the log line
-local carRowsRead, carInfo = nil, nil
--- per Lua state: every usable car (model.carEntries; false: none), read
--- with the rows, for the window's table of all cars by decade
-local carEntriesRead = nil
--- per worker: the save (state token) and load (load marker stamp) whose
--- state this worker last compared its cars with. A Lua state can outlive a
--- load (see flush), and a switch off / on makes a new token: both sync again.
-local carsSyncedKey = nil
-
--- One model's car data, nil when it is not a car residents drive (no
--- metadata.car: trucks, buses, trains have none).
-local function carModel(rep, id, name)
-	local ok, m = pcall(function()
-		local md = rep.get(id).metadata
-		local car = md.car
-		if car == nil then return nil end
-		local w = tonumber(car.spawnWeight)
-		if not w then return nil end
-		-- no availability: the game offers the model in every year
-		local okA, a = pcall(function() return md.availability end)
-		a = okA and a or nil
-		return { name = (tostring(name):match("([^/]+)%.mdl$") or tostring(name)), yearFrom = a and tonumber(a.yearFrom) or 0,
-			yearTo = a and tonumber(a.yearTo) or 0, topSpeed = tonumber(md.landVehicle.topSpeed), spawnWeight = w }
-	end)
-	return ok and m or nil
-end
-
--- Reads the residents' cars from api.res.modelRep: list of models for
--- model.carRows, the number of vehicle models looked at, an error text.
-local function readCarModels()
-	local okR, rep = pcall(function() return api.res.modelRep end)
-	if not okR or rep == nil then return {}, 0, "no modelRep" end
-	local okA, all = pcall(function() return rep.getAll() end)
-	if not okA or all == nil then return {}, 0, "getAll: " .. tostring(all) end
-	local entries = {}
-	if type(all) == "table" then
-		-- id -> file name (dashboard_export reads it the same way)
-		for id, name in pairs(all) do entries[#entries + 1] = { id, name } end
-	else
-		-- a userdata list: names only, ids looked up by name
-		for _, name in pairs(engine.vec(all)) do
-			if type(name) == "string" and name:find(CAR_NEEDLE, 1, true) then
-				local okF, id = pcall(function() return rep.find(name) end)
-				if okF and id ~= nil then entries[#entries + 1] = { id, name } end
-			end
-		end
-	end
-	local models, looked = {}, 0
-	for _, e in ipairs(entries) do
-		local name = e[2]
-		if type(name) == "string" and name:find(CAR_NEEDLE, 1, true) then
-			looked = looked + 1
-			local m = carModel(rep, e[1], name)
-			if m then models[#models + 1] = m end
-		end
-	end
-	return models, looked, nil
-end
-
--- this Lua state's car rows (nil: the design's fallback table); the first
--- call reads the repository and makes the model use them
-local function carRows()
-	if carRowsRead == nil then
-		local t0 = os.time()
-		local ok, models, looked, err = pcall(readCarModels)
-		if not ok then models, looked, err = {}, 0, tostring(models) end
-		local rows = model.carRows(models)
-		carRowsRead = rows or false
-		carEntriesRead = model.carEntries(models) or false
-		model.useCarEntries(carEntriesRead or nil)
-		carInfo = { cars = #models, looked = looked, err = err, secs = os.time() - t0 }
-		model.useCars(rows)
-	end
-	return carRowsRead or nil
-end
-
--- the rows as saved: plain numbers and names, compared as a string (km/h
--- to one decimal: a value saved in single precision compares the same)
-local function carKey(rows)
-	if not rows then return "fallback" end
-	local parts = {}
-	for _, r in ipairs(rows) do parts[#parts + 1] = string.format("%d %.1f %s", r.year, r.speed * 3.6, tostring(r.name)) end
-	return table.concat(parts, ",")
-end
-
--- the same for the entries (all cars): a save from before they were kept
--- has none, so it is saved again once
-local function entriesKey(list)
-	if type(list) ~= "table" then return "none" end
-	local parts = {}
-	for _, c in ipairs(list) do parts[#parts + 1] = string.format("%d %.1f %s", tonumber(c.year) or 0, (tonumber(c.speed) or 0) * 3.6, tostring(c.name)) end
-	return table.concat(parts, ",")
-end
-
--- the entries as saved: { name, year, speed } only
-local function plainEntries(list)
-	if type(list) ~= "table" then return nil end
-	local out = {}
-	for i, c in ipairs(list) do out[i] = { name = c.name, year = c.year, speed = c.speed } end
-	return out
-end
-
--- rows saved in the state, or nil
-local function savedRows(s)
-	return type(s.cars) == "table" and #s.cars > 0 and s.cars or nil
-end
-
--- this Lua state takes the state's rows instead of reading the repository
-local function adoptCars(rows, entries)
-	carRowsRead = model.useCars(rows) and model.current or false
-	carEntriesRead = model.useCarEntries(entries) and model.currentEntries or false
-	carInfo = nil
-end
-
--- id of this load, nil when the marker cannot be read
-local function loadStamp()
-	local ok, m = pcall(loadMarker.read)
-	return ok and type(m) == "table" and m.stamp ~= nil and tostring(m.stamp) or nil
-end
-
--- Puts this state's car rows into s when they differ (a first load, a car
--- MOD added or removed): true when s changed. The line it logs is the one
--- to check in game that the cars were read.
--- Once one worker of a load has saved its read (s.carsStamp = the load's
--- stamp), the others take that instead of reading the repository again.
-local function syncCars(ctx, s, stamp)
-	if stamp and s.carsStamp == stamp and s.cars ~= nil then
-		adoptCars(savedRows(s), s.carEntries)
-		return false
-	end
-	-- a Lua state kept from an earlier load reads again
-	carRowsRead = nil
-	local rows = carRows()
-	-- the read failed (API restricted in this state, ...): the rows another
-	-- worker read stay, and this worker rates with them
-	if not rows and carInfo and carInfo.err and savedRows(s) then
-		adoptCars(savedRows(s), s.carEntries)
-		return false
-	end
-	-- s.cars: rows, false (read, none usable: the fallback) or nil (not
-	-- read yet), so the fallback is told once too
-	local saved = s.cars
-	local savedKey = type(saved) == "table" and carKey(saved) or (saved == false and "fallback" or "none")
-	local stampChanged = s.carsStamp ~= stamp
-	s.carsStamp = stamp
-	local entries = carEntriesRead or nil
-	if carKey(rows) == savedKey and entriesKey(entries) == entriesKey(s.carEntries) then return stampChanged end
-	s.carEntries = plainEntries(entries)
-	s.cars = rows and model.carSpeedTable(rows) or false
-	if s.cars then for _, r in ipairs(s.cars) do r.fallback, r.kmh = nil, nil end end
-	local list = {}
-	for _, r in ipairs(rows or {}) do list[#list + 1] = string.format("%d %.0f %s", r.year, r.kmh, r.name) end
-	local info = carInfo or {}
-	local head = string.format("residents' cars: %d of %d vehicle models%s%s; ", info.cars or 0, info.looked or 0,
-		info.err and (", " .. info.err) or "", (info.secs or 0) > 0 and string.format(", read in %d s", info.secs) or "")
-	if rows then
-		ctx.log.info((head .. "fastest from (year km/h model): " .. table.concat(list, ", ")):sub(1, LOG_CHUNK))
-	else
-		ctx.log.warn(head .. "none usable, the design's table is used (1900 17 ... 2000 120 km/h)")
-	end
-	return true
-end
 
 local function monthMs()
 	local ok, y = pcall(api.util.getDefaultYearDuration)
@@ -792,23 +612,8 @@ F.gameScript = {
 		if not month then return end
 		-- this worker's counts of a month that is over
 		if buf and buf.pending and buf.month < month then flush(ctx) end
-		if knownClosed == month and carsSyncedKey then return end
+		if knownClosed == month then return end
 		local s = ctx.state:get()
-		-- a worker that cannot read the state would log the cars again and
-		-- again: it only reads them for its own samples
-		local changed = false
-		if not ctx.state:broken() then
-			local stamp = loadStamp()
-			local key = tostring(s.token) .. "/" .. tostring(stamp)
-			if key ~= carsSyncedKey then
-				carsSyncedKey = key
-				changed = syncCars(ctx, s, stamp)
-			end
-		end
-		if knownClosed == month then
-			if changed then ctx.state:set(s) end
-			return
-		end
 		if s.month == nil or s.month > month then
 			-- first month (a partial one), or an older save: start counting
 			s.month = month
@@ -818,8 +623,6 @@ F.gameScript = {
 			s.month = month
 			ctx.state:set(s)
 			for _, x in ipairs(sends) do sendExperience(x[1], x[2]) end
-		elseif changed then
-			ctx.state:set(s)
 		end
 		knownClosed = month
 	end,
@@ -832,31 +635,22 @@ F.gameScript = {
 	-- feature is switched on again rather than pay a stale month
 	onDisable = function(ctx)
 		ctx.state:set(init())
-		buf, knownClosed, carsSyncedKey = nil, nil, nil
+		buf, knownClosed = nil, nil
 	end,
 }
 
--- GUI: the region and the game script's car rows into this Lua state's
--- model, so aom_window's model.expected / model.carSpeed (year only) show
--- what the game script rates with and the cars it read. Both are read
--- every GUI_CAR_FRAMES frames (they change only with a load or a region
+-- GUI: the region into this Lua state's model, so aom_window's
+-- model.expected (year only) shows what the game script rates with. Read
+-- every GUI_REGION_FRAMES frames (it changes only with a load or a region
 -- setting).
-local GUI_CAR_FRAMES = 300
+local GUI_REGION_FRAMES = 300
 local guiFrames = 0
 
 F.gui = {
 	update = function(ctx)
 		guiFrames = guiFrames + 1
-		if guiFrames % GUI_CAR_FRAMES ~= 1 then return end
+		if guiFrames % GUI_REGION_FRAMES ~= 1 then return end
 		model.useRegion(region.current(ctx.peek and ctx.peek("era_and_region")))
-		local s = ctx.gameState and ctx.gameState:get()
-		if type(s) ~= "table" then return end
-		-- false: the game script found no usable car, it rates with the
-		-- fallback; nil: not read yet in this save, what is shown stays
-		if s.cars == false then model.useCars(nil) elseif s.cars then model.useCars(s.cars) end
-		-- a save from before the entries: none until the game script saves
-		-- them, so a list kept from the last save is not shown
-		if s.cars ~= nil then model.useCarEntries(s.cars and s.carEntries or nil) end
 	end,
 }
 

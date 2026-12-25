@@ -28,6 +28,20 @@ T.test("text: _ translates the generated key; an unknown key or a raising _ fall
 	_G._ = nil
 end)
 
+-- Regression: the game's own calls are callable values whose type() may be
+-- "table" (api's in the GUI); a type() == "function" check refused them
+T.test("text: _ as a callable table translates; false (base/init.lua) or a plain table falls back", function()
+	_G._ = setmetatable({}, { __call = function(_, k) return k == text.key("a", "title") and "Translated" or k end })
+	T.eq(type(_G._), "table")
+	T.eq(text.get("a", "title", FALLBACK, "ja"), "Translated")
+	T.eq(text.get("a", "other", FALLBACK, "ja"), "題")
+	_G._ = false
+	T.eq(text.get("a", "title", FALLBACK, "ja"), "題")
+	_G._ = {}
+	T.eq(text.get("a", "title", FALLBACK, "en"), "Title", "not callable: the call fails in pcall")
+	_G._ = nil
+end)
+
 T.test("language: TF3's code from the profile or api.util, en for anything else or nothing", function()
 	local text = require "hummer_age_of_mobility::/core/text.lua"
 	local w = T.mock.world()

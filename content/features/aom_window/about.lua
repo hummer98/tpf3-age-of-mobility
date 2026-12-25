@@ -72,8 +72,8 @@ M.blocks = {
 			ja = "車だけの道路は建設・維持費が無料、バス・トラムの道路と線路は有料になります。一般道は公共のもの、公共交通の設備は事業者の負担、という考え方がこの MOD と合います。",
 			en = "Car-only roads are free to build and maintain; bus and tram roads and tracks are paid. Public roads belong to everyone, transit infrastructure to the operator, which fits this mod." } },
 		{ ja = "Speed Limit Tool（mod.io 6432974）", en = "Speed Limit Tool (mod.io 6432974)", right = {
-			ja = "区間ごとに制限速度を変えられます。この MOD では車両の騒音が速さとともに大きくなるので、町の中だけ速度を落とせば、町を静かに保てます。",
-			en = "Sets speed limits per section. In this mod a vehicle's noise grows with its speed, so slowing traffic through towns keeps them quieter." } },
+			ja = "区間ごとに制限速度を変えられます。",
+			en = "Sets speed limits per section." } },
 		{ ja = "Industry Pollution Display（mod.io 6536959）", en = "Industry Pollution Display (mod.io 6536959)", right = {
 			ja = "産業と車庫・メンテナンス設備の公害と騒音を数字で出します。この MOD が変えた後の値が見えます。",
 			en = "Shows the pollution and noise of industries, depots and maintenance buildings as numbers, after this mod's changes." } },

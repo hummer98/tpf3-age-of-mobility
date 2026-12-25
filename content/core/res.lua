@@ -26,7 +26,11 @@ function M.find(rep, name, needle, typeName)
 	if ok and type(id) == "number" and id >= 0 then return id end
 	if type(needle) ~= "string" or needle == "" then return nil end
 	local okFns, getAll, getName = pcall(function() return rep.getAllOfType, rep.getName end)
-	if not okFns or type(getAll) ~= "function" or type(getName) ~= "function" then return nil end
+	-- nil only, not a type check: the engine's calls are callable values
+	-- whose type() may be "table" (measured for api.engine's in the GUI,
+	-- 2026-11-26; not measured in postRunFn, where this runs); both are
+	-- called in pcall below
+	if not okFns or getAll == nil or getName == nil then return nil end
 	local okAll, ids = pcall(getAll, typeName or "game_script_config", true)
 	if not okAll or ids == nil then return nil end
 	-- maxn, not ipairs: an unreadable entry leaves a hole in the copy

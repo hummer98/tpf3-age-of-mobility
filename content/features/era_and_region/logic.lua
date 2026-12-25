@@ -178,18 +178,6 @@ function M.checkDecade(ctx, s, y)
 			local boosts = ctx.isOn and ctx.isOn("industry_upgrades") == true or false
 			local cleanMaintenance = ctx.isOn and ctx.isOn("clean_maintenance") == true or false
 			local cleanDepot = ctx.isOn and ctx.isOn("clean_depot") == true or false
-			-- the factor as set when sent: the notice's GUI side may draw
-			-- where the game API is restricted
-			-- (the one express_fare rated with, else the setting)
-			local coef = nil
-			if express then
-				local es = ctx.peek and ctx.peek("express_fare")
-				coef = type(es) == "table" and type(es.th) == "table" and tonumber(es.th.coef) or nil
-				if not coef then
-					local ok, ef = pcall(require, "hummer_age_of_mobility::/features/express_fare/model.lua")
-					coef = ok and type(ef) == "table" and ef.currentCoef() or nil
-				end
-			end
 			-- the inflation setting as the indices read it, in the save's
 			-- first introduction only and while price_index applies them
 			-- (texts.inflationLines; 0: unreadable, told as normal)
@@ -198,11 +186,11 @@ function M.checkDecade(ctx, s, y)
 				inflation = priceIndex.currentRates().level or 0
 			end
 			-- the save's first introduction states the express threshold even
-			-- where it does not change (under its floor it changes late)
+			-- where it does not change (from the 1990s on it does not)
 			local expressFirst = express and d == texts.inflationDecade(s.recordedYear) or nil
 			M.notify(ctx, { kind = "era", region = r, decade = d, speeds = speeds, emissions = emissions,
 				sensitivity = sensitivity, controls = controls, boosts = boosts, cleanMaintenance = cleanMaintenance,
-				cleanDepot = cleanDepot, express = express, expressCoef = coef, expressFirst = expressFirst,
+				cleanDepot = cleanDepot, express = express, expressFirst = expressFirst,
 				subsidy = subsidy, inflation = inflation })
 		end
 	end

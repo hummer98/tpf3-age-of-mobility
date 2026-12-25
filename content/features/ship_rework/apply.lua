@@ -28,7 +28,7 @@
 -- topSpeed 9.1667 -> 4.5833; priced again with the base's addCostMetadata
 -- (::/base/model_metadata_util.lua)" and in the game's repository
 -- (postRun) "price 362100 ... runningCosts 60350", base's formula for the
--- new speed (also aom_e2e_20261121/r12/fleet.txt line 11: price 362100 in
+-- new speed (the e2e of 2026-11-21 also read price 362100 in
 -- the store). Its twin with the speed written in the .mdl file itself
 -- (shipprobe_b3_speed_half) gave the same; the one changed by a modifier
 -- without the reset (shipprobe_b3_modspeed_half) kept 724206 and 120701.

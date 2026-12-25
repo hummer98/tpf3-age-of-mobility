@@ -46,8 +46,8 @@ local function goodAnswer(name, p)
 			bar = { value = 0.8, marks = { 0.6, 0.75 } }, notes = { "r" }, line = { entity = 7, text = "Rating of line 7", tip = "open" } } }
 	end
 	-- vehicle_aging's read
-	return { aging = { title = "Ageing", state = "aged", age = "22", cost = { label = "+70%" }, emission = { label = "+35%" },
-		bar = { value = 0.7, text = "7/10" }, note = "n" } }
+	return { aging = { title = "Ageing", state = "aged", age = "22", cost = { label = "+70%" }, pollution = { label = "+70%" }, noise = { label = "+25%" },
+		bar = { value = 0.7, text = "7/10", tooltip = "t" }, note = "n" } }
 end
 
 local function mockReact()
@@ -477,7 +477,7 @@ T.test("express fare and ageing rows (classes, freight note) made deferred: clas
 	T.eq(#age, 2, "the age, then the surcharges in one holder: no spacer")
 	T.eq(age[1].meta.class, "font-scale-body, aom-grow")
 	T.eq(age[2].meta.class, "aom-effect", "the surcharges take no free width")
-	T.eq(#age[2].layout.children, 2)
+	T.eq(#age[2].layout.children, 3, "running cost, pollution, noise")
 	-- the prosperity row: the icons and count take the width, the effect none
 	local town = run("AoM_ProsperityCard", 24803)[1].children
 	T.eq(#town, 2, "icons and count, then the effect: no spacer")
@@ -500,7 +500,7 @@ T.test("express fare and ageing: a render failing after the first row makes only
 				bar = { value = 0.8, marks = { 0.6, 0.75 } } }, "notes")
 		end },
 		{ "AoM_VehicleAging", 90112, "vehicle", function()
-			return { aging = raisingOn({ title = "Ageing", state = "aged", age = "22", cost = { label = "+70%" }, emission = { label = "+35%" } }, "bar") }
+			return { aging = raisingOn({ title = "Ageing", state = "aged", age = "22", cost = { label = "+70%" }, pollution = { label = "+70%" }, noise = { label = "+25%" } }, "bar") }
 		end },
 	}
 	for _, c in ipairs(cases) do

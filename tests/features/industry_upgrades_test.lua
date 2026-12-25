@@ -50,11 +50,11 @@ end)
 
 T.test("steps: seven, by era, stronger and with more cargo types the later (D-20261115-28, the seventh D-20261117-51)", function()
 	T.eq(#pollution.STEPS, 7)
-	local years = { 1900, 1920, 1950, 1970, 1990, 2010, 2030 }
+	local years = { 1910, 1930, 1950, 1970, 1990, 2010, 2030 }
 	-- 1, 1, 2, 2, 3, 3, 4 (D-20261117-54): an industry of four stocks
 	-- still takes the seventh within recipe.MAX_STOCKS
 	local types = { 1, 1, 2, 2, 3, 3, 4 }
-	local fs = { 0.8, 0.65, 0.5, 0.35, 0.25, 0.15, 0.03 }
+	local fs = { 0.7, 0.6, 0.4, 0.36, 0.18, 0.12, 0.03 }
 	for i, s in ipairs(pollution.STEPS) do
 		T.eq(s.year, years[i], "year of step " .. i)
 		T.eq(#s.cargo, types[i], "cargo types of step " .. i)
@@ -62,10 +62,26 @@ T.test("steps: seven, by era, stronger and with more cargo types the later (D-20
 		if i > 1 then
 			T.truthy(s.f < pollution.STEPS[i - 1].f, "stronger than the step before")
 			T.truthy(#s.cargo >= #pollution.STEPS[i - 1].cargo, "no fewer types than the step before")
-			T.truthy(s.cost > pollution.STEPS[i - 1].cost and s.upkeep > pollution.STEPS[i - 1].upkeep, "dearer")
+			T.truthy(s.upkeep > pollution.STEPS[i - 1].upkeep, "dearer to keep")
 		end
 	end
 	T.eq(pollution.factor(0), 1); T.eq(pollution.factor(nil), 1); T.eq(pollution.factor(8), 1)
+	-- a level's money is the step up to it (D-20261201-11, 「段は差額でOK」):
+	-- 20, 20, 40, 70, 100, 150 and 400 x 10,000, summing up to what a step
+	-- cost when it was fitted outright (20, 40, 80, 150, 250, 400, 800)
+	local each = { 200000, 200000, 400000, 700000, 1000000, 1500000, 4000000 }
+	local outright = { 200000, 400000, 800000, 1500000, 2500000, 4000000, 8000000 }
+	local sum = 0
+	for i = 1, #pollution.STEPS do
+		T.eq(pollution.cost(i, 1), each[i], "the step up to " .. i)
+		sum = sum + pollution.cost(i, 1)
+		T.eq(sum, outright[i], "levels 1 to " .. i .. " together")
+	end
+	-- times the price index, each step alone; nothing for none or odd steps
+	T.eq(pollution.cost(3, 2.44), math.floor(400000 * 2.44 + 0.5))
+	for _, v in ipairs({ 0, 8, -1 }) do T.eq(pollution.cost(v, 1), 0, tostring(v)) end
+	T.eq(pollution.cost(nil, 1), 0); T.eq(pollution.cost({}, 1), 0); T.eq(pollution.cost("x", 1), 0)
+	T.eq(pollution.cost(1, nil), 200000, "no index: x1"); T.eq(pollution.cost(1, {}), 200000)
 	-- the cargo by step (D-20261117-56, the processing table of
 	-- D-20261120-26): built up a cargo a pair, each slot's first candidate
 	-- when nothing is passed over (the industry's own: M.select, below);
@@ -147,9 +163,13 @@ T.test("steps: the defaults each slot's first candidate (clay first, the start's
 	T.eq(#pollution.STEPS[1].cargo, 1); T.eq(#boost.STEPS[1].cargo, 1)
 end)
 
-T.test("era: a step can be fitted from its year on, nothing before 1900 or without a year", function()
+T.test("era: a step can be fitted from its year on, nothing before 1910 or without a year (D-20261215-01)", function()
 	T.eq(pollution.unlocked(1899), 0)
-	T.eq(pollution.unlocked(1900), 1)
+	T.eq(pollution.unlocked(1900), 0, "level 1 from 1910")
+	T.eq(pollution.unlocked(1909), 0)
+	T.eq(pollution.unlocked(1910), 1)
+	T.eq(pollution.unlocked(1929), 1, "level 2 from 1930")
+	T.eq(pollution.unlocked(1930), 2)
 	T.eq(pollution.unlocked(1949), 2)
 	T.eq(pollution.unlocked(1950), 3)
 	T.eq(pollution.unlocked(1989), 4)
@@ -224,10 +244,10 @@ T.test("cargo (D-20261117-49): the first year a cargo can be asked; a replacemen
 	-- year of the step adding the slot, either table, whichever one a
 	-- map's industry takes; the boost's levels count no more, it replaces
 	-- nothing: tools, machines, steel and bricks asked by no step)
-	T.eq(pollution.fromYear(C("chemicals")), 1900); T.eq(pollution.fromYear(C("sand")), 1900)
-	T.eq(pollution.fromYear(C("clay")), 1900); T.eq(pollution.fromYear(C("stone")), 1900, "a candidate of the first slot")
-	T.eq(pollution.fromYear(C("logs")), 1900, "the processing table's first slot (the raw one's second: 1950)")
-	T.eq(pollution.fromYear(C("fertilizer")), 1900, "the processing table's first slot, last")
+	T.eq(pollution.fromYear(C("chemicals")), 1910); T.eq(pollution.fromYear(C("sand")), 1910)
+	T.eq(pollution.fromYear(C("clay")), 1910); T.eq(pollution.fromYear(C("stone")), 1910, "a candidate of the first slot")
+	T.eq(pollution.fromYear(C("logs")), 1910, "the processing table's first slot (the raw one's second: 1950)")
+	T.eq(pollution.fromYear(C("fertilizer")), 1910, "the processing table's first slot, last")
 	T.eq(pollution.fromYear(C("cement")), nil, "no candidate since the orders went to the start's cargo")
 	T.eq(pollution.fromYear(C("glass")), 1950, "the processing table's second slot")
 	T.eq(pollution.fromYear(C("sheet_metal")), 1950)
@@ -465,16 +485,21 @@ T.test("needs: a few percent of the yearly production, split over the types, at 
 	T.eq(n1[1].capacity, 100, "level 1: the fixed 100 (D-20261117-58)")
 	local total = 0
 	for _, n in ipairs(recipe.needs(6, cfg.stocks, cfg.rules)) do total = total + n.perYear end
-	T.truthy(total / 852 < 0.06, "the last step stays near 4-5% (" .. total .. ")")
+	-- (the lower steps' cargo kept at their amount, D-20261207-09, and the
+	-- newest slot raised 1.5 times at steps 2, 4 and 6, D-20261209-02:
+	-- under 9%, the reference's 8.9%)
+	T.truthy(total / 852 < 0.09, "the last step stays near 4-9% (" .. total .. ")")
 	-- a small producer (glass works, 365 a year): at least one unit a cycle
 	local glass = { { input = { { 4 } }, output = { [C("glass")] = 2 }, capacity = 22.8125 * 8 } }
-	-- (without the map: logs, chemicals, plastic; logs, raw, weigh 16:
-	-- 365 x 4% / 28 x 16 = 8.3 a year, 2 a cycle; the others round to 0
-	-- and are lifted to 1)
+	-- (without the map: logs, chemicals, plastic; logs, raw, weigh 16, kept
+	-- at step 2's 1.5 x step 1's 365 x 4% / 16 x 16 = 21.9 a year, 5 a
+	-- cycle (D-20261207-09, D-20261209-02; by step 6's share alone 8.3, 2 a
+	-- cycle); chemicals raised at step 4, 1.5 x 4.9 = 7.3 a year, 2 a
+	-- cycle; plastic rounds to 0 and is lifted to 1)
 	local small = recipe.needs(6, { { type = "INPUT_STOCK", cargoType = C("sand") } }, glass)
 	T.eq(#small, 3)
 	for _, n in ipairs(small) do
-		T.eq(n.lot, n.cargo == C("logs") and 2 or 1, pollution.short(n.cargo)); T.eq(n.capacity, 200, "level 6: 200, not the 8 of before")
+		T.eq(n.lot, ({ [C("logs")] = 5, [C("chemicals")] = 2 })[n.cargo] or 1, pollution.short(n.cargo)); T.eq(n.capacity, 200, "level 6: 200, not the 8 of before")
 	end
 	-- boosters and an unknown production: still one a cycle
 	T.eq(recipe.productionPerYear(coalConfig().rules), 320, "the booster is not production")
@@ -702,19 +727,19 @@ T.test("factor: f while ours runs, the boost step taken back out; vanilla (nil) 
 	T.eq(recipe.factor(3, lv, { running = false, producing = true }), nil, "not consuming: vanilla")
 	T.eq(recipe.factor(0, lv, { running = true, producing = true }), nil, "nothing fitted")
 	-- producing, ours the only booster: 500 would be emitted, 250 is meant
-	T.near(recipe.factor(3, lv, { running = true, producing = true }), 0.5 * 0.5, 1e-9)
+	T.near(recipe.factor(3, lv, { running = true, producing = true }), 0.4 * 0.5, 1e-9)
 	-- with the worker boost: 750 for 500
-	T.near(recipe.factor(3, lv, { running = true, producing = true, workers = true }), 0.5 * 500 / 750, 1e-9)
+	T.near(recipe.factor(3, lv, { running = true, producing = true, workers = true }), 0.4 * 500 / 750, 1e-9)
 	-- another booster runs: its step is its own
-	T.near(recipe.factor(3, lv, { running = true, producing = true, other = true }), 0.5, 1e-9)
+	T.near(recipe.factor(3, lv, { running = true, producing = true, other = true }), 0.4, 1e-9)
 	-- the producing flag is not trusted (it flips between looks): taken
 	-- back as if producing, never too little
-	T.near(recipe.factor(3, lv, { running = true, producing = false }), 0.25, 1e-9)
+	T.near(recipe.factor(3, lv, { running = true, producing = false }), 0.2, 1e-9)
 	-- output stocks full: vanilla halves the index, 1.5 (130) with ours, 1.0 (10) without
-	T.near(recipe.factor(1, lv, { running = true, full = true }), 0.8 * 10 / 130, 1e-9)
-	T.near(recipe.factor(1, lv, { running = true, full = true, workers = true }), 0.8 * 130 / 250, 1e-9)
+	T.near(recipe.factor(1, lv, { running = true, full = true }), 0.7 * 10 / 130, 1e-9)
+	T.near(recipe.factor(1, lv, { running = true, full = true, workers = true }), 0.7 * 130 / 250, 1e-9)
 	-- no levels known: vanilla's ratios
-	T.near(recipe.factor(1, nil, { running = true, producing = true }), 0.8 * 0.5, 1e-9)
+	T.near(recipe.factor(1, nil, { running = true, producing = true }), 0.7 * 0.5, 1e-9)
 	T.near(recipe.compensation({ 0, 0, 0, 0 }, { running = true, producing = true }), 1, 1e-9, "no division by 0")
 	T.near(recipe.compensation({ 2, 10 }, { running = true, producing = true }), 1, 1e-9, "a table without boost levels")
 	T.near(recipe.emissionAt(lv, 1.5), 130, 1e-9)
@@ -871,6 +896,17 @@ T.test("modifier: industries wrapped, others passed on; one line for the first",
 	T.eq(a.updateScript.fileName, wrap.WRAPPER)
 	local b = w.applyModifiers("loadConstruction", "::/industries/coal_mine/coal_mine.con", con(coalConfig()))
 	T.eq(b.updateScript.fileName, wrap.WRAPPER)
+	-- the construction menu's tooltips: the factors in the player's language
+	for _, c in ipairs({ { "chemical_plant", con }, { "coal_mine", function() return con(coalConfig()) end } }) do
+		for lang, want in pairs({ en = "1.75", de = "1,75" }) do
+			T.inLanguage(lang, function()
+				local d = w.applyModifiers("loadConstruction", "::/industries/" .. c[1] .. "/" .. c[1] .. ".con", c[2]())
+				local tip
+				for _, p in ipairs(d.params) do if p.key == boost.PARAM_KEY then tip = p.tooltip end end
+				T.truthy(tip and tip:find(want, 1, true), c[1] .. " " .. lang .. ": " .. tostring(tip))
+			end)
+		end
+	end
 	local s = w.applyModifiers("loadConstruction", "station.con", { updateScript = { fileName = "s@f" } })
 	T.eq(s.updateScript.fileName, "s@f")
 	T.eq(w.logsWith("industry_upgrades: wrapped"), 1)
@@ -929,8 +965,9 @@ local function applyNow(w, c, step)
 		{ construction = c, kind = "pollution", step = step })
 end
 
--- only the newest measure can be fitted (D-20261116-80): the rebuild tests
--- ask for a measure in the year it is the newest, then go back to theirs
+-- a step of a later year is not out yet: the rebuild tests ask for a
+-- level in the year it comes, then go back to theirs (one level up at a
+-- time, D-20261201-11: each starts from the level below)
 local function apply(w, c, step)
 	local s = pollution.STEPS[tonumber(step) or 0]
 	local year = w.year
@@ -944,8 +981,9 @@ local function slice(w) return w.state.data and w.state.data.f.industry_upgrades
 T.test("game: request -> rebuild sent (no callback) -> the same construction with the new step -> fitting cost booked", function()
 	withClock(function()
 		local w = world2()
-		w.industry(500, 400, 0)
-		update(w) -- the first month: nothing to charge
+		w.industry(500, 400, 2)
+		update(w) -- the first month: the upkeep only
+		w.journal = {}
 		apply(w, 400, 3)
 		T.truthy(slice(w).jobs["400"], table.concat(w.logs, "\n"))
 		T.eq(slice(w).jobs["400"].step, 3)
@@ -964,7 +1002,7 @@ T.test("game: request -> rebuild sent (no callback) -> the same construction wit
 		tick(); update(w)
 		T.eq(#w.journal, 1)
 		T.eq(w.journal[1], -pollution.cost(3, 1))
-		T.eq(w.logsWith("rebuilt e500: pollution step 0 -> 3 (construction 400 -> 400, industry 500 -> 500)"), 1)
+		T.eq(w.logsWith("rebuilt e500: pollution step 2 -> 3 (construction 400 -> 400, industry 500 -> 500)"), 1)
 		T.eq(slice(w).jobs["400"], nil)
 		T.eq(slice(w).known["400"].step, 3)
 	end)
@@ -975,6 +1013,7 @@ T.test("game: a rebuild that makes a new construction is found by its seed", fun
 		local w = world2()
 		w.industry(500, 400, 1)
 		update(w)
+		w.journal = {}
 		apply(w, 400, 2)
 		tick(); update(w)
 		w.build(700, 600)
@@ -1002,7 +1041,7 @@ T.test("game: a rebuild that does not show within 60 s is given up, nothing char
 	end)
 end)
 
-T.test("game: removing costs nothing; a step of a later era or an older measure is refused (D-20261116-80)", function()
+T.test("game: a level down and removing cost nothing; a step of a later era is refused (D-20261201-11)", function()
 	withClock(function()
 		local w = world2()
 		w.year = 1925
@@ -1011,9 +1050,11 @@ T.test("game: removing costs nothing; a step of a later era or an older measure 
 		applyNow(w, 400, 3)
 		T.eq(next(slice(w).jobs), nil, "nothing saved")
 		T.eq(w.logsWith("step 3 not available before 1950"), 1)
+		-- an older level is built again (no newest-only rule any more)
 		applyNow(w, 400, 1)
-		T.eq(next(slice(w).jobs), nil, "an older measure is not built any more")
-		T.eq(w.logsWith("only the newest measure (step 2) can be fitted"), 1)
+		T.eq(slice(w).jobs["400"].step, 1, "a level down")
+		T.eq(slice(w).jobs["400"].cost, 0, "a level down is free")
+		T.eq(w.logsWith("only the newest"), 0)
 		applyNow(w, 400, 0)
 		T.eq(slice(w).jobs["400"].step, 0, "removing is free")
 		T.eq(slice(w).jobs["400"].cost, 0)
@@ -1053,7 +1094,7 @@ T.test("game: no rebuild while a build is going on (pre without post), at most 3
 		s.handleEvent(nil, w.state, "", "", "onPostBuildProposal", {})
 		tick(); update(w)
 		T.eq(#w.rebuilds, 1, "sent after the post")
-		apply(w, 400, 2)
+		apply(w, 400, 1)
 		w.rebuilds = {}
 		slice(w).jobs["400"].sentAt = nil
 		s.handleEvent(nil, w.state, "", "", "onPreBuildProposal", {})
@@ -1071,21 +1112,21 @@ T.test("factors: f x the boost step back while the booster runs, 1 when it stops
 		T.eq(next(slice(w).emissionFactors), nil, "not consuming: vanilla")
 		w.boost(500, true)
 		tick(6); update(w)
-		T.near(slice(w).emissionFactors["500"], 0.5 * 250 / 500, 1e-9)
+		T.near(slice(w).emissionFactors["500"], 0.4 * 250 / 500, 1e-9)
 		T.eq(slice(w).working, 1)
 		-- emission_factors reads it from this slice
 		factors.SOURCES = { "industry_upgrades" }
 		local map = factors.combine(w.state.data)
-		T.near(map[500], 0.25, 1e-9)
+		T.near(map[500], 0.2, 1e-9)
 		-- with the worker boost: 750 for 500
 		w.prod[500] = { producing = true, boostFromPersonCapacity = true }
 		tick(6); update(w)
-		T.near(slice(w).emissionFactors["500"], 0.5 * 500 / 750, 1e-9)
+		T.near(slice(w).emissionFactors["500"], 0.4 * 500 / 750, 1e-9)
 		-- output stocks full: vanilla halves the index
 		w.prod[500] = nil
 		w.counts[500] = { [3] = 300, [4] = 700 }
 		tick(6); update(w)
-		T.near(slice(w).emissionFactors["500"], 0.5 * 10 / 130, 1e-9)
+		T.near(slice(w).emissionFactors["500"], 0.4 * 10 / 130, 1e-9)
 		w.counts[500] = nil
 		-- the cargo ran out: its cycle ends
 		w.boost(500, false)
@@ -1093,6 +1134,101 @@ T.test("factors: f x the boost step back while the booster runs, 1 when it stops
 		T.eq(slice(w).emissionFactors["500"], nil)
 		T.eq(slice(w).working, 0)
 	end)
+end)
+
+------------------------------------------------------------------------
+-- the booster step swap (emission_factors swap.lua, D-20261214-10): the
+-- factor with the step ratio (the stricter of pollution's and noise's) for
+-- where the swap cannot work, f itself (x the boost's B) for the swap, and
+-- whether the swap is for this industry
+------------------------------------------------------------------------
+
+-- bricks_works.con.lua's main levels, pollution and noise
+local P40461, N40461 = { 10, 250, 375, 500 }, { 2, 20, 40, 60 }
+local P40444, N40444 = { 10, 250, 500, 750 }, { 2, 20, 40, 60 }
+local RUNS = { running = true, producing = true }
+
+T.test("U4: the factor with the ratio takes the stricter step: 40461 Lv1 as pollution 0.525 and noise 0.7 at step 3; 40444 as before", function()
+	local fb, f, target = recipe.factor(1, P40461, RUNS, nil, N40461)
+	T.near(fb, 0.7 * 0.5, 1e-9, "min(250/375, 20/40)")
+	T.near(f, 0.7, 1e-9); T.eq(target, true)
+	T.near(375 * fb / 250, 0.525, 1e-9, "pollution against producing")
+	T.near(40 * fb / 20, 0.7, 1e-9, "noise against producing")
+	-- 40444: both steps x2, the same factor as with pollution's alone
+	local fb44 = recipe.factor(1, P40444, RUNS, nil, N40444)
+	T.near(fb44, recipe.factor(1, P40444, RUNS), 1e-12)
+	T.near(fb44, 0.35, 1e-9)
+	-- with the workers (step 3 -> 4): 40461 min(375/500, 40/60)
+	T.near(recipe.factor(1, P40461, { running = true, producing = true, workers = true }, nil, N40461), 0.7 * 40 / 60, 1e-9)
+	-- every level of D-20261117-51: noise never above the level's aim at
+	-- step 3, pollution never above it either
+	for step = 1, #pollution.STEPS do
+		local a, b = recipe.factor(step, P40461, RUNS, nil, N40461)
+		T.truthy(375 * a / 250 <= b + 1e-9 and 40 * a / 20 <= b + 1e-9, "step " .. step)
+	end
+	-- no noise levels known: pollution's ratio alone (as before)
+	T.near(recipe.factor(1, P40461, RUNS), 0.7 * 250 / 375, 1e-9)
+	-- noise levels that do not rise (a field's 0/0): pollution's
+	T.near(recipe.factor(1, P40461, RUNS, nil, { 0, 0, 0, 0 }), 0.7 * 250 / 375, 1e-9)
+end)
+
+T.test("U2: the swap is for an industry where only AoM's booster runs: pollution control (f), the boost alone (f x B), both", function()
+	local _, f, target = recipe.factor(3, P40461, RUNS, nil, N40461)
+	T.near(f, 0.4, 1e-9); T.eq(target, true)
+	-- the output boost alone (level 1, B 1.75)
+	local fb, fB, t2 = recipe.factor(0, P40461, { boostRunning = true, other = true, producing = true }, 1, N40461)
+	T.near(fB, boost.pollution(1), 1e-9); T.eq(t2, true)
+	T.near(fb, boost.pollution(1) * 0.5, 1e-9)
+	-- both: f x B
+	local _, fBoth, t3 = recipe.factor(2, P40461, { running = true, boostRunning = true, other = true, producing = true }, 3, N40461)
+	T.near(fBoth, pollution.factor(2) * boost.pollution(3), 1e-9); T.eq(t3, true)
+	-- a raw industry's food running without its workers: no boost, f 1,
+	-- the step still AoM's (the swap takes it out)
+	local fb4, f4, t4 = recipe.factor(0, P40461, { boostRunning = true, other = true, producing = true, boostFood = true, boostApplied = false }, 1, N40461)
+	T.near(f4, 1, 1e-9); T.eq(t4, true)
+	T.near(fb4, 0.5, 1e-9)
+end)
+
+T.test("U5: a booster of the industry's own runs, a booster of before, or ours stopped: not for the swap", function()
+	local fb, f, target = recipe.factor(1, P40461, { running = true, producing = true, other = true, vanilla = true }, nil, N40461)
+	T.near(fb, 0.7, 1e-9, "its step is its own: ratio 1"); T.near(f, 0.7, 1e-9); T.eq(target, false)
+	-- the boost of before (a legacy boostFactor) runs as vanilla's
+	local _, _, tl = recipe.factor(1, P40461, { running = true, boostRunning = true, other = true, boostLegacy = 2, producing = true }, 2, N40461)
+	T.eq(tl, false)
+	-- ours not consuming: vanilla
+	T.eq(recipe.factor(1, P40461, { running = false, producing = true }, nil, N40461), nil)
+	T.eq(select("#", recipe.factor(1, P40461, { running = false, producing = true }, nil, N40461)), 1)
+end)
+
+T.test("factors: the swapped f kept beside the factor with the ratio while ours runs; none once it stops (D-20261214-10)", function()
+	withClock(function()
+		local w = world2()
+		w.industry(500, 400, 3)
+		update(w)
+		T.eq(slice(w)[factors.SWAP_KEY], nil, "not consuming: nothing")
+		w.boost(500, true)
+		tick(6); update(w)
+		-- the test world's levels: 250/500, 20/40
+		T.near(slice(w).emissionFactors["500"], 0.4 * 0.5, 1e-9)
+		T.near(slice(w)[factors.SWAP_KEY]["500"], 0.4, 1e-9, "f itself")
+		factors.SOURCES = { "industry_upgrades" }
+		local map, targets = factors.combine(w.state.data, nil, nil, true)
+		T.near(map[500], 0.4, 1e-9); T.eq(targets[500], true)
+		-- (a booster of the industry's own: recipe.factor's third value, U5)
+		-- the cargo ran out: neither
+		w.boost(500, false)
+		tick(6); update(w)
+		T.eq(slice(w).emissionFactors["500"], nil)
+		T.eq(slice(w)[factors.SWAP_KEY], nil)
+	end)
+end)
+
+T.test("world.resource: the main noise levels beside pollution's", function()
+	world2()
+	local res = world.resource(FILE)
+	T.eq(#res.noiseLevels, 4)
+	T.eq(res.noiseLevels[2], 20); T.eq(res.noiseLevels[3], 40)
+	T.eq(res.levels[3], 500)
 end)
 
 T.test("factors: an industry gone (bulldozed, closed) drops out at the next monthly scan", function()
@@ -1128,6 +1264,13 @@ T.test("monthly: upkeep of every fitted industry that is not closing, one line; 
 		T.eq(#w.journal, 1)
 		T.eq(w.journal[1], -(pollution.upkeep(1, 1) + pollution.upkeep(6, 1)))
 		T.eq(w.logsWith("month 0-02: fitted industries 3"), 1)
+		-- the bill ring (U2 of the statistics tab's plan): the upkeep, no
+		-- carrier, in column 1 (the mock's month is 100 ms)
+		local ring = require "hummer_age_of_mobility::/core/bill_ring.lua"
+		local r = w.state.data.core.ring
+		T.eq(ring.at(r, 1, nil, "upgrades"), w.journal[1])
+		T.eq(ring.at(r, 1, "OTHER"), w.journal[1])
+		T.eq(ring.sum(r, 0, 1), w.journal[1], "nothing else in the ring")
 		-- the line's numbers in the state for the telemetry recorder
 		local ms = slice(w).month_summary
 		T.eq(ms.month, 1)
@@ -1196,7 +1339,7 @@ end)
 T.test("game: a second request while the rebuild is under way is ignored (no second rebuild, the cost kept)", function()
 	withClock(function()
 		local w = world2()
-		w.industry(500, 400, 0)
+		w.industry(500, 400, 1)
 		update(w)
 		apply(w, 400, 2)
 		tick(); update(w)
@@ -1233,13 +1376,13 @@ end)
 T.test("game: requests the wrapper could not build are refused (no cargo left, too many stocks)", function()
 	withClock(function()
 		local w = world2()
-		w.industry(500, 400, 0)
+		w.industry(500, 400, 2)
 		update(w)
 		local real = recipe.MAX_STOCKS
 		recipe.MAX_STOCKS = 4
 		apply(w, 400, 3)
-		T.eq(w.logsWith("too many stocks"), 1)
 		recipe.MAX_STOCKS = real
+		T.eq(w.logsWith("too many stocks"), 1)
 		local realNeeds = recipe.needs
 		recipe.needs = function() return {} end
 		apply(w, 400, 1)
@@ -1331,7 +1474,7 @@ local function blocksOf(model, id, t)
 	return out
 end
 
-T.test("card: nothing fitted in 1960 - only the newest measure to pick (D-20261116-80), the next one's year, costs and cargo", function()
+T.test("card: nothing fitted in 1960 - the first level to pick (one level at a time, D-20261201-11), the next one's year, costs and cargo", function()
 	local w = world2()
 	w.industry(500, 400, 0)
 	local m = read(w, 500)
@@ -1343,34 +1486,42 @@ T.test("card: nothing fitted in 1960 - only the newest measure to pick (D-202611
 	T.truthy(t:find("Fitted: none", 1, true), t)
 	-- the buy area (aom_card_spec.md 1.4): heading, name, effect as icon + %
 	local buy = blocksOf(m, "pollution", "buy")[1]
-	T.eq(buy.heading, "Upgrades to buy (the era's newest technology)")
-	T.eq(#buy.items, 1, "the newest only")
+	T.eq(buy.heading, "Upgrades to buy", "the boost's heading (buy_latest gone)")
+	T.eq(#buy.items, 1, "the first level only: one level up at a time")
 	local it = buy.items[1]
-	T.eq(it.name, "Electrostatic precipitators (1950-)")
-	T.eq(it.effect.label, view.percent(1 - pollution.factor(3), "-"))
+	-- by level as the boost (D-20261201-11, 「Aで」): no year
+	T.eq(it.name, "Settling tanks and filters (level 1)")
+	T.eq(it.effect.label, view.percent(1 - pollution.factor(1), "-"))
 	T.eq(it.effect.icons[1], view.ICONS.pollution); T.eq(#it.effect.icons, 1, "one icon as on the canvas")
 	T.eq(it.effect.tip, "Pollution and noise")
-	T.eq(t:find("Better exhaust", 1, true), nil, "no older measure offered")
-	T.eq(t:find("Cyclone", 1, true), nil)
+	T.eq(t:find("Cyclone", 1, true), nil, "the second level not before the first")
+	T.eq(t:find("Electrostatic", 1, true), nil, "nor the year's newest")
+	T.eq(t:find("%(%d%d%d%d%-%)"), nil, "no start year on a level out")
 	-- cargo as icon and number, the name in the tooltip
-	T.truthy(#it.needs > 0)
-	-- (the map makes everything: the first candidate, clay)
+	-- (the map makes everything: the first candidate, clay; one type)
 	T.eq(it.needs[1].name, "N:clay"); T.eq(it.needs[1].icon, "I:clay"); T.truthy(tonumber((it.needs[1].perYear:gsub(",", ""))) > 0)
-	T.eq(it.needs[2].name, "N:glass", "the chemical plant's own chemicals: the slot's next candidate"); T.eq(#it.needs, 2)
+	T.eq(#it.needs, 1)
+	-- the amounts in the player's language, the $ in front as vanilla's
+	T.truthy(it.button.label:find("%$%d+,%d%d%d"), it.button.label)
+	T.inLanguage("de", function()
+		local de = blocksOf(read(w, 500), "pollution", "buy")[1].items[1]
+		T.truthy(de.button.label:find("$" .. it.button.label:match("%$([%d,]+)"):gsub(",", "."), 1, true), de.button.label)
+	end)
+	-- the year on the line of the next level not out yet only
 	T.truthy(t:find("Next technology: Flue-gas desulphurisation (from 1970)", 1, true), t)
 	T.eq(t:find("Remove", 1, true), nil)
 	local bs = view.buttons(m)
 	local pol = {}
 	for _, b in ipairs(bs) do if b.kind == "pollution" then pol[#pol + 1] = b end end
 	T.eq(#pol, 1)
-	T.eq(pol[1].step, 3); T.eq(pol[1].construction, 400); T.eq(pol[1].enabled, true); T.eq(pol[1].primary, true)
-	T.eq(pol[1].label, "Install for " .. view.money(pollution.cost(3, 1, { pollution = 250 })))
+	T.eq(pol[1].step, 1); T.eq(pol[1].construction, 400); T.eq(pol[1].enabled, true); T.eq(pol[1].primary, true)
+	T.eq(pol[1].label, "Install for $200,000", "the first level's own money")
 	T.eq(t:find("fitting $", 1, true), nil, "the fitting cost is on the button only")
 	T.eq(#blocksOf(m, "pollution", "upkeep"), 0, "nothing fitted: no upkeep line of its own")
-	T.eq(it.upkeep.text, view.money(12 * pollution.upkeep(3, 1, { pollution = 250 })) .. "/year")
+	T.eq(it.upkeep.text, view.money(12 * pollution.upkeep(1, 1, { pollution = 250 })) .. "/year")
 end)
 
-T.test("card: fitted and working - booster rows (cargo, count, bar, effect, tick), upkeep, the newest step and remove", function()
+T.test("card: fitted and working - booster rows (cargo, count, bar, effect, tick), upkeep, the next level, a level down and remove", function()
 	local w = world2()
 	w.industry(500, 400, 2, { choice = "cement" })
 	w.boost(500, true)
@@ -1381,24 +1532,33 @@ T.test("card: fitted and working - booster rows (cargo, count, bar, effect, tick
 	local order = {}
 	for _, b in ipairs(part) do order[#order + 1] = b.t end
 	T.eq(table.concat(order, ","), "fitted,boosters,upkeep,buy,text")
-	T.eq(part[1].text, "Cyclone dust collectors (1920-)")
+	T.eq(part[1].text, "Cyclone dust collectors (level 2)")
 	T.eq(part[1].button.step, 0); T.eq(part[1].button.label, "Remove"); T.eq(part[1].button.primary, false)
+	-- one level down beside remove, as the boost's (D-20261201-11)
+	T.eq(part[1].down.step, 1); T.eq(part[1].down.label, "Down to level 1"); T.eq(part[1].down.primary, false)
 	T.eq(part[1].button.tip, "It can be removed at any time (the fitting cost is not refunded).")
 	local bst = part[2]
 	T.eq(bst.on, true, "working: base's boosted look")
 	T.eq(#bst.rows, 1, "the cyclone takes the one cargo chosen for it (D-20261117-56)")
 	T.eq(bst.rows[1].name, "N:cement"); T.eq(bst.rows[1].icon, "I:cement"); T.eq(bst.rows[1].count, 7)
-	T.eq(bst.rows[1].perYear, "16", "the built rule's amounts, a year (cement weighs half the reference's sand, D-20261120-26)")
+	-- (level 2: 1.5 x level 1's 16, D-20261209-02)
+	T.eq(bst.rows[1].perYear, "24", "the built rule's amounts, a year (cement weighs half the reference's sand, D-20261120-26)")
 	T.near(bst.rows[1].fill, 7 / bst.rows[1].capacity, 1e-9)
 	T.eq(bst.rows[1].lot, nil, "the lot stays in the model's input")
-	T.eq(bst.effect.label, "-35%"); T.eq(bst.effect.tip, "Pollution and noise")
+	T.eq(bst.effect.label, "-40%"); T.eq(bst.effect.tip, "Pollution and noise")
 	T.eq(bst.annualTip, "Annual Maximum Consumption")
 	T.eq(part[3].text, "$120,000/year"); T.eq(part[3].tip, "Upkeep")
-	T.eq(#part[4].items, 1, "the newest only, a newer one offered for the fitted older one")
+	T.eq(#part[4].items, 1, "the next level only")
 	T.eq(part[4].items[1].button.step, 3)
+	T.eq(part[4].items[1].name, "Electrostatic precipitators (level 3)")
+	T.eq(part[4].items[1].button.label, "Install for $400,000", "the step up's own money, not level 3's whole")
+	-- the third level's new slot: glass (the chemical plant's own chemicals
+	-- passed over), after the kept cement
+	T.eq(#part[4].items[1].needs, 2)
+	T.eq(part[4].items[1].needs[1].name, "N:cement"); T.eq(part[4].items[1].needs[2].name, "N:glass")
 	local pol = {}
 	for _, b in ipairs(view.buttons(m)) do if b.kind == "pollution" then pol[#pol + 1] = b.step end end
-	T.eq(table.concat(pol, ","), "0,3", "remove with the fitted one, then the buy")
+	T.eq(table.concat(pol, ","), "1,0,3", "down and remove with the fitted one, then the buy")
 	-- not working while its cargo is in stock (a lot is 9): the industry stands
 	w.boost(500, false)
 	w.counts[500] = { [1] = 16 }
@@ -1407,11 +1567,199 @@ T.test("card: fitted and working - booster rows (cargo, count, bar, effect, tick
 	T.eq(part[1].t, "warn"); T.eq(part[1].text, "Not working while the industry is not producing.")
 	T.eq(part[3].on, false)
 	T.eq(part[3].effect.label, "0%", "what it does now")
-	T.eq(part[3].effect.tip, "Pollution and noise (when working: -35%)")
+	T.eq(part[3].effect.tip, "Pollution and noise (when the control works: -40%)")
 	-- a cargo short of a cycle's lot: named
 	w.counts[500] = { [1] = 3 }
 	part = cardOf(read(w, 500), "pollution").parts[1]
 	T.eq(part[1].text, "Not working: no N:cement delivered.")
+end)
+
+-- one level at a time up to the year's (D-20261201-11): the limit at an
+-- era's turn, no two levels at once, a level down free and paid again
+-- going back up; the first level from 1910, the second from 1930
+-- (D-20261215-01)
+T.test("game: up to the level out by the year, at the turn of an era (1949 / 1950); 1910's first level from nothing, 1930's second", function()
+	T.eq(pollution.unlocked(1949), 2); T.eq(pollution.unlocked(1950), 3)
+	T.eq(pollution.unlocked(1909), 0); T.eq(pollution.unlocked(1910), 1)
+	T.eq(pollution.unlocked(1929), 1); T.eq(pollution.unlocked(1930), 2)
+	T.eq(pollution.unlocked(1900), 0); T.eq(pollution.unlocked(2030), 7)
+	-- before the first year, or none to read: nothing out
+	T.eq(pollution.unlocked(1899), 0); T.eq(pollution.unlocked(nil), 0); T.eq(pollution.unlocked("x"), 0); T.eq(pollution.unlocked({}), 0)
+	withClock(function()
+		local w = world2()
+		w.year = 1949
+		w.industry(500, 400, 2)
+		update(w)
+		applyNow(w, 400, 3)
+		T.eq(next(slice(w).jobs), nil, "not out in 1949")
+		T.eq(w.logsWith("step 3 not available before 1950"), 1)
+		-- the card: nothing to buy, the next level's year on its line
+		local m = read(w, 500)
+		T.eq(#blocksOf(m, "pollution", "buy"), 0)
+		T.truthy(texts(m):find("Next technology: Electrostatic precipitators (from 1950)", 1, true), texts(m))
+		w.year = 1950
+		m = read(w, 500)
+		local buy = blocksOf(m, "pollution", "buy")[1]
+		T.eq(#buy.items, 1); T.eq(buy.items[1].name, "Electrostatic precipitators (level 3)")
+		T.eq(buy.items[1].button.step, 3)
+		applyNow(w, 400, 3)
+		T.eq(slice(w).jobs["400"].step, 3, "out in 1950")
+		T.eq(slice(w).jobs["400"].cost, pollution.cost(3, 1))
+	end)
+	-- 1909: level 1 not out yet, refused; the card buys nothing and
+	-- names the year
+	withClock(function()
+		local w = world2()
+		w.year = 1909
+		w.industry(500, 400, 0)
+		update(w)
+		T.eq(#blocksOf(read(w, 500), "pollution", "buy"), 0)
+		T.truthy(texts(read(w, 500)):find("Pollution control can be fitted from 1910.", 1, true))
+		applyNow(w, 400, 1)
+		T.eq(next(slice(w).jobs), nil, "the first not out in 1909")
+		T.eq(w.logsWith("step 1 not available before 1910"), 1)
+	end)
+	withClock(function()
+		local w = world2()
+		w.year = 1910
+		w.industry(500, 400, 0)
+		update(w)
+		local buy = blocksOf(read(w, 500), "pollution", "buy")[1]
+		T.eq(#buy.items, 1); T.eq(buy.items[1].name, "Settling tanks and filters (level 1)")
+		applyNow(w, 400, 2)
+		T.eq(next(slice(w).jobs), nil, "the second not out in 1910")
+		applyNow(w, 400, 1)
+		T.eq(slice(w).jobs["400"].step, 1); T.eq(slice(w).jobs["400"].cost, 200000)
+	end)
+	-- 1929 / 1930: level 2 from 1930
+	withClock(function()
+		local w = world2()
+		w.year = 1929
+		w.industry(500, 400, 1)
+		update(w)
+		T.eq(#blocksOf(read(w, 500), "pollution", "buy"), 0)
+		T.truthy(texts(read(w, 500)):find("Next technology: Cyclone dust collectors (from 1930)", 1, true), texts(read(w, 500)))
+		applyNow(w, 400, 2)
+		T.eq(next(slice(w).jobs), nil, "the second not out in 1929")
+		T.eq(w.logsWith("step 2 not available before 1930"), 1)
+		w.year = 1930
+		local buy = blocksOf(read(w, 500), "pollution", "buy")[1]
+		T.eq(#buy.items, 1); T.eq(buy.items[1].name, "Cyclone dust collectors (level 2)")
+		applyNow(w, 400, 2)
+		T.eq(slice(w).jobs["400"].step, 2, "out in 1930")
+	end)
+end)
+
+T.test("game: one level up at a time - two at once refused, from nothing too", function()
+	withClock(function()
+		local w = world2()
+		w.industry(500, 400, 1)
+		update(w)
+		applyNow(w, 400, 3)
+		T.eq(next(slice(w).jobs), nil, "nothing saved")
+		T.eq(w.logsWith("one step at a time (fitted 1)"), 1)
+		-- the card offers the next level alone, and no button for two up
+		local pol = {}
+		for _, b in ipairs(view.buttons(read(w, 500))) do if b.kind == "pollution" then pol[#pol + 1] = b.step end end
+		T.eq(table.concat(pol, ","), "0,2", "remove (no level below 1 to go down to), then level 2")
+		local w2 = world2()
+		w2.industry(500, 400, 0)
+		update(w2)
+		applyNow(w2, 400, 2)
+		T.eq(next(slice(w2).jobs), nil)
+		T.eq(w2.logsWith("one step at a time (fitted 0)"), 1)
+	end)
+end)
+
+T.test("game: a level down and removing are free; going back up pays that level's money again; the levels' sum is the outright fitting", function()
+	withClock(function()
+		local w = world2()
+		w.industry(500, 400, 3)
+		update(w)
+		w.journal = {}
+		applyNow(w, 400, 2)
+		T.eq(slice(w).jobs["400"].cost, 0)
+		tick(); update(w); w.build(); tick(); update(w)
+		T.eq(w.logsWith("rebuilt e500: pollution step 3 -> 2"), 1)
+		T.eq(#w.journal, 0, "nothing booked for a level down")
+		applyNow(w, 400, 3)
+		T.eq(slice(w).jobs["400"].cost, 400000, "level 3's money again")
+		tick(); update(w); w.build(); tick(); update(w)
+		T.eq(#w.journal, 1); T.eq(w.journal[1], -400000)
+		applyNow(w, 400, 0)
+		T.eq(slice(w).jobs["400"].cost, 0)
+		tick(); update(w); w.build(); tick(); update(w)
+		T.eq(#w.journal, 1, "removing books nothing")
+		-- from nothing up to the third, one level a time: what the third
+		-- cost outright before (800,000)
+		local paid = 0
+		for step = 1, 3 do
+			applyNow(w, 400, step)
+			paid = paid + slice(w).jobs["400"].cost
+			tick(); update(w); w.build(); tick(); update(w)
+		end
+		T.eq(paid, 800000)
+		T.eq(#w.journal, 4)
+		T.eq(w.journal[2] + w.journal[3] + w.journal[4], -800000)
+	end)
+end)
+
+T.test("readout (D-20261130-15): the fitted level, the year's top, the next level's year and money, read without changing anything", function()
+	local function params(step) return { [pollution.PARAM_KEY] = pollution.paramValue(step) } end
+	local r = pollution.readout(params(2), 1960)
+	T.eq(r.step, 2); T.eq(r.top, 3); T.eq(r.next, 3); T.eq(r.nextYear, 1950); T.eq(r.nextOut, true); T.eq(r.nextCost, 400000)
+	r = pollution.readout(params(2), 1949, 2)
+	T.eq(r.top, 2); T.eq(r.nextOut, false, "not out yet"); T.eq(r.nextCost, 800000, "x the index")
+	r = pollution.readout(params(7), 2040)
+	T.eq(r.step, 7); T.eq(r.top, 7); T.eq(r.next, nil); T.eq(r.nextYear, nil); T.eq(r.nextOut, false); T.eq(r.nextCost, nil)
+	-- nothing fitted, odd params and years: none fitted, nothing out, no raise
+	for _, p in ipairs({ {}, false, "x", { [pollution.PARAM_KEY] = "y" } }) do
+		r = pollution.readout(p, nil)
+		T.eq(r.step, 0); T.eq(r.top, 0); T.eq(r.next, 1); T.eq(r.nextYear, 1910); T.eq(r.nextOut, false); T.eq(r.nextCost, 200000)
+	end
+	-- level 1 from 1910 (D-20261215-01)
+	r = pollution.readout(nil, 1909)
+	T.eq(r.step, 0); T.eq(r.top, 0); T.eq(r.nextOut, false)
+	r = pollution.readout(nil, 1910)
+	T.eq(r.step, 0); T.eq(r.top, 1); T.eq(r.nextOut, true)
+	-- by entity in the running game: its names too; gone: nil
+	local w = world2()
+	w.year = 1960
+	w.industry(500, 400, 2)
+	local W = require "hummer_age_of_mobility::/features/industry_upgrades/world.lua"
+	r = W.readout(500)
+	T.eq(r.industry, 500); T.eq(r.construction, 400); T.eq(r.name, "e500")
+	T.eq(r.step, 2); T.eq(r.top, 3); T.eq(r.next, 3); T.eq(r.nextCost, 400000)
+	T.eq(W.readout(999), nil)
+	T.eq(#w.rebuilds, 0, "nothing sent"); T.eq(#w.journal, 0)
+end)
+
+T.test("readout: nextCost is the card's buy button at the same price index (from none, and the next level up)", function()
+	local priceIndex = require "hummer_age_of_mobility::/core/price_index.lua"
+	local old = priceIndex.source
+	local ok, err = pcall(function()
+		for _, case in ipairs({ { 0, 1 }, { 2, 1.7 } }) do
+			local step, index = case[1], case[2]
+			priceIndex.source = function() return index end
+			local w = world2()
+			w.year = 1960
+			w.industry(500, 400, step, step > 0 and { choice = "cement" } or nil)
+			local m = read(w, 500)
+			local label
+			for _, b in ipairs(view.buttons(m)) do
+				if b.kind == "pollution" and b.step == step + 1 then label = b.label end
+			end
+			T.truthy(label, "a buy button for level " .. (step + 1) .. ": " .. texts(m))
+			local W = require "hummer_age_of_mobility::/features/industry_upgrades/world.lua"
+			local r = W.readout(500, index)
+			T.eq(r.next, step + 1)
+			T.eq(label, "Install for " .. view.money(r.nextCost), "index " .. index)
+			-- the index really counts: not the amount before it
+			if index ~= 1 then T.truthy(r.nextCost ~= pollution.cost(step + 1, 1)) end
+		end
+	end)
+	priceIndex.source = old
+	if not ok then error(err, 0) end
 end)
 
 T.test("card: emission_factors off or not in the index - no measure can be fitted, said so", function()
@@ -1438,10 +1786,10 @@ T.test("card: emission_factors off or not in the index - no measure can be fitte
 	T.eq(texts(readWith({ "emission_factors", "industry_upgrades" })):find("\"Pollution factors\" is off", 1, true), nil, "on")
 end)
 
-T.test("card: a rebuild waiting - no buttons; before 1900 nothing yet; unwrapped, input off, gone", function()
+T.test("card: a rebuild waiting - no buttons; before 1910 nothing yet; unwrapped, input off, gone", function()
 	withClock(function()
 		local w = world2()
-		w.industry(500, 400, 0)
+		w.industry(500, 400, 1)
 		update(w)
 		apply(w, 400, 2)
 		local m = read(w, 500)
@@ -1452,10 +1800,11 @@ T.test("card: a rebuild waiting - no buttons; before 1900 nothing yet; unwrapped
 		for _, b in ipairs(view.buttons(m)) do T.eq(b.enabled, false, b.kind .. ":" .. b.step) end
 	end)
 	local w = world2()
-	w.year = 1890
+	-- (the last year before level 1, D-20261215-01)
+	w.year = 1909
 	w.industry(500, 400, 0)
 	local t = texts(read(w, 500))
-	T.truthy(t:find("Pollution control can be fitted from 1900.", 1, true), t)
+	T.truthy(t:find("Pollution control can be fitted from 1910.", 1, true), t)
 	w.industry(510, 410, 0, { fileName = "other.con" })
 	T.truthy(texts(read(w, 510)):find("Cannot be fitted to this industry: not an AoM", 1, true))
 	w.industry(520, 420, 0, { inputOff = true })
@@ -1786,11 +2135,12 @@ local function setBank(w, con, years, seed)
 	w.state.data.v.industry_upgrades = 1
 end
 
-T.test("boost steps: seven, by era (D-20261117-51), two a cargo set, the second twice the first, the seventh far stronger; told apart by its mark", function()
+T.test("boost steps: seven, by era (D-20261117-51, boosts D-20261210-12), two a cargo set, the second twice the first, the seventh far stronger; told apart by its mark", function()
 	T.eq(#boost.STEPS, 7)
 	-- the years to the levels' names (D-20261120-26 item 6)
 	local years = { 1900, 1910, 1920, 1935, 1955, 1980, 2030 }
-	local boosts = { 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 3.0 }
+	-- D-20261210-12: +33% .. +400% (0.25 .. 3.00 before); pollution unchanged
+	local boosts = { 0.33, 0.66, 1.0, 1.5, 2.0, 2.5, 4.0 }
 	local pols = { 1.75, 2.75, 3.5, 4.5, 5.25, 6.0, 12.0 }
 	local allClimates = { machines = true, tools = true, planks = true, fuel = true, coal = true, vehicles = true }
 	for i, s in ipairs(boost.STEPS) do
@@ -1825,15 +2175,21 @@ T.test("boost steps: seven, by era (D-20261117-51), two a cargo set, the second 
 		T.eq(table.concat(got, ","), want[i], "cargo of level " .. i)
 		T.near(s.share, shares[i], 1e-9, "share of level " .. i)
 	end
-	-- the share by the types' weights (D-20261120-26 item 5): level 5's
-	-- unit 0.12 / 12, fuel 8, tools and machines 2 each
+	-- level 5 sets its own amounts (D-20261210-12): fuel 12%, tools and
+	-- machines 6% each, not the weights' 8, 2, 2 of 12%
 	local prod = { { input = { { 0 } }, output = { x = 1 }, capacity = 1200 } }
 	local n5 = recipe.needs(5, {}, prod, boost)
 	T.eq(#n5, 3)
-	T.eq(n5[1].perYear, 96, "fuel 0.01 x 8 x 1200"); T.eq(n5[2].perYear, 24); T.eq(n5[3].perYear, 24)
+	T.eq(n5[1].perYear, 144, "fuel 0.12 x 1200"); T.eq(n5[2].perYear, 72); T.eq(n5[3].perYear, 72)
+	-- the share by the types' weights (D-20261120-26 item 5) where a level
+	-- sets none: level 6's unit 0.24 / 12, fuel 8 (tools and machines 2
+	-- each, kept at level 5's 6% by KEEPS_LOWER)
+	local n6 = recipe.needs(6, {}, prod, boost)
+	T.eq(n6[1].perYear, 192, "fuel 0.02 x 8 x 1200"); T.eq(n6[2].perYear, 72); T.eq(n6[3].perYear, 72)
 	T.eq(recipe.needs(2, {}, prod, boost)[1].perYear, 96, "level 2: the whole 0.08 in planks")
-	-- the even levels at vanilla's booster rate: 16% of the output for +100%
-	for _, i in ipairs({ 2, 4, 6 }) do T.near(boost.STEPS[i].share, 0.16 * boost.STEPS[i].boost, 1e-9, "level " .. i) end
+	-- the even levels at vanilla's booster rate or better (16% of the output
+	-- for +100%): D-20261210-12 raised the boosts and kept the shares
+	for _, i in ipairs({ 2, 4, 6 }) do T.truthy(boost.STEPS[i].share < 0.16 * boost.STEPS[i].boost, "level " .. i) end
 	-- the keys stay where their meaning went (strings, saves)
 	T.eq(boost.STEPS[1].key, "boost_tools"); T.eq(boost.STEPS[3].key, "boost_mech"); T.eq(boost.STEPS[5].key, "boost_auto")
 	T.truthy(not boost.isOurs({ booster = true, boostFactor = recipe.BOOST }), "pollution control's is not the boost")
@@ -1846,28 +2202,31 @@ T.test("boost steps: seven, by era (D-20261117-51), two a cargo set, the second 
 	-- the three levels of before (no mark) still ours until rebuilt
 	for _, v in ipairs({ 0.15, 0.30, 0.45 }) do T.truthy(boost.isOurs({ booster = true, boostFactor = v }), "legacy " .. v) end
 	-- as the engine may hand them back, 32-bit floats
-	for _, v in ipairs({ 0.25137001276, 0.75137001276, 1.00136995316, 3.00136995316, 0.15000000596, 0.30000001192, 0.44999998808 }) do
+	for _, v in ipairs({ 0.25137001276, 0.75137001276, 1.00136995316, 3.00136995316, 0.15000000596, 0.30000001192, 0.44999998808,
+		0.33136999607, 0.66136997938, 2.00136995316, 4.00136995316 }) do
 		T.truthy(boost.isOurs({ booster = true, boostFactor = v }), "float32 " .. v)
 	end
 	T.eq(boost.legacyLevel(0.30000001192), 2); T.eq(boost.legacyLevel(0.25137), nil)
 	T.near(boost.legacyEffect(3), 1.45, 1e-9); T.eq(boost.legacyUpkeep(1, 1), 12160, "the old level 1's upkeep")
 	T.eq(boost.unlocked(1899), 0); T.eq(boost.unlocked(1909), 1); T.eq(boost.unlocked(1919), 2); T.eq(boost.unlocked(1960), 5); T.eq(boost.unlocked(2029), 6); T.eq(boost.unlocked(2030), 7); T.eq(boost.unlocked(nil), 0)
-	T.eq(boost.cost(2, 2), 900000); T.eq(boost.upkeep(3, 1), 60800, "the coal mine's 320 a year x 0.75 x 253.3"); T.eq(boost.cost(0, 1), 0)
-	T.eq(boost.upkeep(7, 1), 243200, "x 3.00: four times level 4's")
+	T.eq(boost.cost(2, 2), 900000); T.eq(boost.upkeep(3, 1), 81067, "the coal mine's 320 a year x 1.00 x 253.3"); T.eq(boost.cost(0, 1), 0)
+	T.eq(boost.upkeep(7, 1), 324267, "x 4.00: four times level 3's")
 	T.eq(boost.step({ [boost.PARAM_KEY] = 3 }), 2); T.eq(boost.step({ [boost.PARAM_KEY] = 99 }), 7); T.eq(boost.step(nil), 0)
 	T.truthy(boost.GATED, "the boost spends the shipping bank")
 	T.truthy(not storage.GATED, "storage has no gate (D-20261118-15)")
-	T.truthy(boost.ONE_STEP and storage.ONE_STEP and not pollution.ONE_STEP, "both still go one level at a time")
+	T.truthy(boost.ONE_STEP and storage.ONE_STEP, "both still go one level at a time")
+	T.truthy(pollution.ONE_STEP and pollution.LATEST_ONLY == nil, "pollution control too, not the newest only (D-20261201-11)")
 	T.truthy(not pollution.GATED, "pollution control has no gate (D-20261115-28)")
 end)
 
 T.test("factor (D-20261117-51): every era's best of both on a 250/500 industry; workers and full stocks; the seventh of each; legacy boosters", function()
 	local lv = { 10, 250, 500, 750 }
 	local both = { running = true, boostRunning = true, other = true }
-	-- the year's newest measure and the highest boost level: the whole
+	-- every era's highest level of both (one level at a time up to it,
+	-- D-20261201-11): the whole
 	-- against producing without a booster (the factor x 500, vanilla's
 	-- emission with one booster step, / 250)
-	local cases = { { 1, 1, 1.40 }, { 2, 2, 1.7875 }, { 3, 3, 1.75 }, { 4, 4, 1.575 }, { 5, 5, 1.3125 }, { 6, 6, 0.9 }, { 7, 7, 0.36 } }
+	local cases = { { 1, 1, 1.225 }, { 2, 2, 1.65 }, { 3, 3, 1.4 }, { 4, 4, 1.62 }, { 5, 5, 0.945 }, { 6, 6, 0.72 }, { 7, 7, 0.36 } }
 	for _, c in ipairs(cases) do
 		T.near(recipe.factor(c[1], lv, both, c[2]) * 500 / 250, c[3], 1e-9, "step " .. c[1] .. " + level " .. c[2])
 	end
@@ -2000,9 +2359,10 @@ T.test("boost apply: its booster with the step's factor, a third of the extra ou
 	local sub = r.subconstructions[2]
 	T.eq(#needs, 2)
 	T.eq(sub.stocks[2].cargoType, C("planks")); T.eq(sub.stocks[3].cargoType, C("coal"))
-	-- by weight: 852 a year x 8% / 24 x 8 (planks) / 4 cycles = 5.68 -> 6;
-	-- x 16 (coal) = 11.36 -> 11
-	T.eq(needs[1].lot, 6); T.eq(needs[1].perYear, 24)
+	-- by weight: planks as at level 2 (never less, D-20261128-04), 852 a
+	-- year x 8% / 8 x 8 / 4 cycles = 17.04 -> 17; coal 852 x 8% / 24 x 16
+	-- / 4 = 11.36 -> 11
+	T.eq(needs[1].lot, 17); T.eq(needs[1].perYear, 68)
 	T.eq(needs[2].lot, 11)
 	-- the chemical plant by its file: group A, a building material (the
 	-- one the game script chose, kept in params) and coal
@@ -2011,7 +2371,7 @@ T.test("boost apply: its booster with the step's factor, a third of the extra ou
 		recipe.context("::/industries/chemical_plant/chemical_plant.script@updateFn", recipe.industrySub(ra)))
 	T.eq(na[1].cargo, C("bricks")); T.eq(na[2].cargo, C("coal")); T.eq(#na, 2)
 	local b = sub.rules[#sub.rules]
-	T.near(b.boostFactor, 0.75 + boost.MARK, 1e-12)
+	T.near(b.boostFactor, 1.00 + boost.MARK, 1e-12)
 	T.truthy(boost.isOurs(b) and not recipe.isOurs(b))
 	-- the coal mine: its first level asks planks; the vanilla booster
 	-- (tools) stays as it is (D-20261116-50)
@@ -2110,11 +2470,11 @@ T.test("live and factor (D-20261117-51): the boost's level sets the whole pollut
 	T.eq(l.vanilla, nil, "only ours run")
 	local lv = { 10, 250, 500, 750 }
 	-- both run, boost level 1: vanilla emits 500 (one step for a booster);
-	-- the whole is 250 x 1.75 x f 0.5 -> 500 x 0.4375
-	T.near(recipe.factor(3, lv, l, 1), 0.5 * 1.75 * 250 / 500, 1e-9)
-	T.near(recipe.factor(3, lv, l, 1) * 500, 250 * 1.75 * 0.5, 1e-9, "the measure on the boost's share too")
+	-- the whole is 250 x 1.75 x f 0.4 -> 500 x 0.35
+	T.near(recipe.factor(3, lv, l, 1), 0.4 * 1.75 * 250 / 500, 1e-9)
+	T.near(recipe.factor(3, lv, l, 1) * 500, 250 * 1.75 * 0.4, 1e-9, "the measure on the boost's share too")
 	-- without the boost's level: pollution control's own (the step taken back)
-	T.near(recipe.factor(3, lv, l), 0.25, 1e-9)
+	T.near(recipe.factor(3, lv, l), 0.2, 1e-9)
 	-- the boost alone: its level's whole, vanilla's step taken back
 	hist[2] = nil
 	l = recipe.live(rules, hist, 700)
@@ -2136,7 +2496,7 @@ T.test("live and factor (D-20261117-51): the boost's level sets the whole pollut
 	hist[2], hist[3] = { { time = 500, interval = 300 } }, { { time = 500, interval = 300 } }
 	l = recipe.live(old, hist, 700)
 	T.eq(l.boostLegacy, 1)
-	T.near(recipe.factor(3, lv, l, 1), 0.5, 1e-9, "f on the boosted emission, as before")
+	T.near(recipe.factor(3, lv, l, 1), 0.4, 1e-9, "f on the boosted emission, as before")
 	hist[2] = nil
 	l = recipe.live(old, hist, 700)
 	T.eq(recipe.factor(0, lv, l, 1), nil, "the old booster alone: vanilla")
@@ -2148,7 +2508,7 @@ T.test("live and factor (D-20261117-51): the boost's level sets the whole pollut
 	hist[2], hist[3] = { { time = 500, interval = 300 } }, nil
 	l = recipe.live(rules, hist, 700)
 	T.eq(l.boostRunning, false); T.eq(l.other, false)
-	T.near(recipe.factor(3, lv, l), 0.25, 1e-9)
+	T.near(recipe.factor(3, lv, l), 0.2, 1e-9)
 end)
 
 T.test("gate: the boost refused without enough shipping saved, taken with it; the step spends it, a step down gives nothing back", function()
@@ -2164,13 +2524,13 @@ T.test("gate: the boost refused without enough shipping saved, taken with it; th
 		applyKind(w, 400, "boost", 2)
 		T.eq(w.logsWith("boost step 2: one step at a time (fitted 0)"), 1, "no skipping (D-20261116-69)")
 		T.eq(next(slice(w).jobs), nil)
-		setBank(w, 400, 2)
+		setBank(w, 400, 2.5)
 		applyKind(w, 400, "boost", 3)
 		T.eq(w.logsWith("boost step 3: one step at a time (fitted 0)"), 1, "0 -> 3 refused even with the bank")
 		applyKind(w, 400, "boost", 1)
 		T.eq(slice(w).jobs["400"].kind, "boost")
 		T.eq(slice(w).jobs["400"].cost, boost.cost(1, 1, CHEM))
-		T.eq(slice(w).bank["400"].years, 2, "not spent before the rebuild")
+		T.eq(slice(w).bank["400"].years, 2.5, "not spent before the rebuild")
 		tick(); updateAll(w)
 		T.eq(#w.rebuilds, 1)
 		T.eq(w.rebuilds[1].params[boost.PARAM_KEY], 2, "step 1, 1-based")
@@ -2178,18 +2538,18 @@ T.test("gate: the boost refused without enough shipping saved, taken with it; th
 		w.build()
 		tick(); updateAll(w)
 		T.eq(w.journal[1], -boost.cost(1, 1, CHEM))
-		T.eq(w.logsWith("0.50 years of shipping spent (1.50 left)"), 1)
+		T.eq(w.logsWith("0.50 years of shipping spent (2.00 left)"), 1)
 		applyKind(w, 400, "boost", 2)
 		tick(); updateAll(w)
 		w.build()
 		tick(); updateAll(w)
 		T.eq(w.logsWith("rebuilt e500: boost step 1 -> 2 (construction 400 -> 400"), 1)
-		T.eq(w.logsWith("1.00 years of shipping spent (0.50 left)"), 1)
+		T.eq(w.logsWith("1.50 years of shipping spent (0.50 left)"), 1, "level 2: 1.5 years (D-20261218-07)")
 		T.near(slice(w).bank["400"].years, 0.5, 1e-9)
 		T.eq(slice(w).known["400"].steps.boost, 2)
-		-- the third step needs 1.5 more
+		-- the third step needs 2.5 more
 		applyKind(w, 400, "boost", 3)
-		T.eq(w.logsWith("boost step 3: not enough shipped: 0.50 of 1.50 years"), 1)
+		T.eq(w.logsWith("boost step 3: not enough shipped: 0.50 of 2.50 years"), 1)
 		-- a step down and removing are free, and give nothing back
 		applyKind(w, 400, "boost", 1)
 		T.eq(slice(w).jobs["400"].cost, 0)
@@ -2201,13 +2561,19 @@ T.test("gate: the boost refused without enough shipping saved, taken with it; th
 	end)
 end)
 
-T.test("bank: the needs per step, credit by capacity, capped at it, gaps", function()
+T.test("bank: the needs per step (D-20261218-07), credit by capacity, not capped at it, gaps", function()
 	local bank = require "hummer_age_of_mobility::/features/industry_upgrades/bank.lua"
-	T.eq(bank.need(0, 1), 0.5); T.eq(bank.need(1, 2), 1); T.eq(bank.need(2, 3), 1.5); T.eq(bank.need(0, 3), 3)
+	-- 0.5, 1.5, 2.5, 4, 6, 9, 21 years a level (D-20261218-07)
+	local want = { 0.5, 1.5, 2.5, 4, 6, 9, 21 }
+	for i, y in ipairs(want) do T.eq(bank.need(i - 1, i), y, "level " .. i) end
+	T.eq(bank.need(0, 3), 4.5); T.eq(bank.need(0, 6), 23.5); T.eq(bank.need(0, 7), 44.5)
 	T.eq(bank.need(2, 1), 0, "a step down"); T.eq(bank.need(nil, 1), 0.5)
+	T.eq(bank.need(7, 8), 21, "past the top: the last level's")
 	T.near(bank.credit(852, 852, 1), 1 / 12, 1e-12, "a month at full shipping")
 	T.near(bank.credit(426, 852, 1), 0.5 / 12, 1e-12, "half")
-	T.near(bank.credit(852 * 1.45, 852, 1), 1 / 12, 1e-12, "what the boost adds does not count")
+	T.near(bank.credit(852 * 1.45, 852, 1), 1.45 / 12, 1e-12, "what a boost adds counts too: no cap at the capacity")
+	T.near(bank.credit(852 * 2.5 * 4, 852, 1), 10 / 12, 1e-12, "the workers' bonus times the boost: all of it")
+	T.near(bank.credit(852 * 3, 852, 30), 3, 1e-12, "a gap of more than 12 months: 12 at most, over the capacity too")
 	T.near(bank.credit(852, 852, 30), 1, 1e-12, "a gap counts 12 months at most")
 	T.eq(bank.credit(0, 852, 1), 0); T.eq(bank.credit(nil, 852, 1), 0); T.eq(bank.credit(10, 0, 1), 0); T.eq(bank.credit(0 / 0, 1, 1), 0)
 	local b = {}
@@ -2234,11 +2600,11 @@ T.test("bank in the game: the month's shipping of every industry, output stocks 
 		-- 851.7 a year capacity (7 x 121.7); e500 ships it all (and the tools
 		-- of a boost are no output: not read), e510 a quarter
 		local cap = recipe.productionPerYear(chemicalConfig().rules)
-		w.shipped[500] = { [C("dyes")] = 243, [C("plastic")] = 609, [C("tools")] = 99 }
+		w.shipped[500] = { [C("dyes")] = cap * 0.3, [C("plastic")] = cap * 0.7, [C("tools")] = 99 }
 		w.shipped[510] = { [C("dyes")] = cap / 4 }
 		w.gameTime = 100
 		tick(); updateAll(w)
-		T.near(slice(w).bank["400"].years, 1 / 12, 1e-9, "only the outputs, capped at the capacity")
+		T.near(slice(w).bank["400"].years, 1 / 12, 1e-9, "only the outputs, summed")
 		T.near(slice(w).bank["410"].years, 0.25 / 12, 1e-9)
 		T.eq(w.logsWith("shipping saved for 2 (bank 2)"), 1)
 		-- two months later (one not seen): both count
@@ -2303,7 +2669,7 @@ T.test("bank: the boost's alone (D-20261118-15), storage neither needs nor spend
 		T.eq(w.logsWith("rebuilt e500: storage step 1 -> 2"), 1)
 		T.near(slice(w).bank["400"].years, 0, 1e-9)
 		-- pollution control: no gate
-		applyKind(w, 400, "pollution", 3)
+		applyKind(w, 400, "pollution", 1)
 		T.eq(slice(w).jobs["400"].kind, "pollution")
 		setBank(w, 400, 2)
 		w.modParams = { industry_upgrades = 1 }
@@ -2391,7 +2757,7 @@ T.test("one rebuild at a time: another kind's waiting request is not replaced; t
 		w.industry(500, 400, 0)
 		updateAll(w)
 		setBank(w, 400, 3)
-		applyKind(w, 400, "pollution", 3)
+		applyKind(w, 400, "pollution", 1)
 		applyKind(w, 400, "boost", 1)
 		T.eq(w.logsWith("another upgrade (pollution) waits for its rebuild"), 1)
 		T.eq(slice(w).jobs["400"].kind, "pollution")
@@ -2527,10 +2893,10 @@ T.test("card: the boost's and storage's cards (D-20261118-15) - the boost's bank
 	T.eq(#bi, 1, "one level up at a time: level 2 not offered from none")
 	-- (a steel mill: group A's name, D-20261120-26)
 	T.eq(bi[1].name, "Extra furnaces (level 1)")
-	T.eq(bi[1].effect.label, "+25%"); T.eq(bi[1].effect.icons[1], view.ICONS.industry)
+	T.eq(bi[1].effect.label, "+33%"); T.eq(bi[1].effect.icons[1], view.ICONS.industry)
 	T.eq(bi[1].effect.tip, "Production Speed Boost (pollution x1.75)", "the level's whole pollution in the tooltip")
 	T.eq(bi[1].upkeep.text, view.money(12 * boost.upkeep(1, 1, CHEM)) .. "/year")
-	T.eq(bi[1].upkeep.text, "$647,268/year", "253.3 x 851.7 x 0.25 a month, x12")
+	T.eq(bi[1].upkeep.text, "$854,388/year", "253.3 x 851.7 x 0.33 a month, x12")
 	-- the test world's industry is a chemical plant by its file (group A,
 	-- D-20261120-26): a building material, bricks, the card telling the
 	-- group as the construction script does
@@ -2642,7 +3008,7 @@ T.test("card: a fitted boost working / stopped, storage fitted; a step down and 
 	local bp, sp = cardOf(m, "boost").parts[2], cardOf(m, "storage").parts[1]
 	T.eq(bp[1].t, "fitted"); T.eq(bp[1].text, "Output boost: Larger furnaces (level 2)", "group A's name")
 	T.eq(bp[2].t, "boosters"); T.eq(bp[2].on, true)
-	T.eq(bp[2].effect.label, "+50%"); T.eq(bp[2].effect.tip, "Production Speed Boost (pollution x2.75)")
+	T.eq(bp[2].effect.label, "+66%"); T.eq(bp[2].effect.tip, "Production Speed Boost (pollution x2.75)")
 	T.eq(bp[2].rows[1].name, "N:planks"); T.eq(bp[2].rows[1].count, 9)
 	T.eq(bp[3].t, "upkeep"); T.eq(bp[3].text, view.money(12 * boost.upkeep(2, 1, CHEM)) .. "/year")
 	T.eq(sp[1].text, "Storage: Bigger stores (level 1)")
@@ -2867,29 +3233,35 @@ T.test("storage: the upkeep and the fitting cost as before D-20261126-27 (by the
 	T.eq(recipe.productionPerYear(coal.subconstructions[2].rules), before)
 end)
 
-T.test("bank review fixes: the boost's share out below the capacity, the industry's own capacity, merging, an id given to another industry", function()
+T.test("bank review fixes: the boost's share counted in full (D-20261218-07), the industry's own capacity, merging, an id given to another industry", function()
 	withClock(function()
 		local w = world2()
 		local cap = recipe.productionPerYear(chemicalConfig().rules)
-		w.industry(500, 400, 0, { boost = 1 })
+		-- the boost at level 3 (x2.0) and its level 4 out (1970), so the
+		-- month saves for it (4 years: no cap reached)
+		w.year = 1970
+		w.industry(500, 400, 0, { boost = 3 })
 		w.industry(510, 410, 0)
 		updateAll(w)
 		w.boost(500, false, false, true)
-		-- half the capacity, x1.25 with the boost running: only the half counts
-		w.shipped[500] = { [C("dyes")] = cap * 0.5 * 1.25 }
+		T.near(boost.effect(3), 2.0, 1e-9)
+		-- the capacity x2.0 shipped with the boost running: all of it
+		-- counts, 2/12 a month (not divided by the factor any more)
+		w.shipped[500] = { [C("dyes")] = cap * 2.0 }
 		-- e510 built smaller (fields it could not place): its own rules, 60%
 		w.rulesOf[510][1].capacity = w.rulesOf[510][1].capacity * 0.6
 		T.near(world.capacity(510), cap * 0.6, 1e-6)
 		w.shipped[510] = { [C("dyes")] = cap * 0.6 }
 		w.gameTime = 100
 		tick(); updateAll(w)
-		T.near(slice(w).bank["400"].years, 0.5 / 12, 1e-9, "the boost's share not counted")
+		T.near(slice(w).bank["400"].years, 2 / 12, 1e-9, "the boost's share counted, not divided by its factor")
 		T.near(slice(w).bank["410"].years, 1 / 12, 1e-9, "full shipping of what it can make")
-		-- the boost stopped: the shipment counts as it is
+		-- the boost stopped: the shipment counts as it is, the same way
 		w.boost(500, false, false, false)
+		w.shipped[500] = { [C("dyes")] = cap * 0.665 }
 		w.gameTime = 200
 		tick(); updateAll(w)
-		T.near(slice(w).bank["400"].years, 0.5 / 12 + 0.625 / 12, 1e-9)
+		T.near(slice(w).bank["400"].years, 2 / 12 + 0.665 / 12, 1e-9)
 	end)
 	local bank = require "hummer_age_of_mobility::/features/industry_upgrades/bank.lua"
 	-- the new construction saved already (a rebuild given up): added together, not lost
@@ -2909,11 +3281,12 @@ T.test("card: no 'not enough' line when there is no step up to take", function()
 	w.year = 1905
 	w.industry(500, 400, 0, { boost = 1 })
 	local m = readAll(w, 500)
-	-- the boost's level 2 comes in 1910: the bar is its need (1 year, 852),
+	-- the boost's level 2 comes in 1910: the bar is its need (1.5 years of
+	-- 851.7, 1,278; D-20261218-07),
 	-- nothing missing named; storage's level 1 is on offer but takes no
 	-- trade volume (D-20261118-15)
 	local gate = cardOf(m, "boost").parts[1][1]
-	T.eq(gate.text, "0/852")
+	T.eq(gate.text, "0/1,278")
 	T.eq(gate.short, nil, "level 2 comes in 1910")
 	T.eq(texts(m):find("more to the required volume", 1, true), nil)
 	local open
@@ -2923,12 +3296,12 @@ T.test("card: no 'not enough' line when there is no step up to take", function()
 	-- saved before level 2 is out, D-20261119-11), still nothing missing
 	setBank(w, 400, 0.3)
 	gate = cardOf(readAll(w, 500), "boost").parts[1][1]
-	T.eq(gate.text, "0/852"); T.eq(gate.short, nil)
+	T.eq(gate.text, "0/1,278"); T.eq(gate.short, nil)
 	-- in 1910 the boost's level 2 is offered: missing named once
 	w.year = 1910
 	m = readAll(w, 500)
 	gate = cardOf(m, "boost").parts[1][1]
-	T.eq(gate.text, "255/852"); T.eq(gate.short, "597 more to the required volume")
+	T.eq(gate.text, "255/1,278"); T.eq(gate.short, "1,023 more to the required volume")
 	local again = 0
 	for _ in texts(m):gmatch("more to the required volume") do again = again + 1 end
 	T.eq(again, 1, "in one place only")
@@ -2951,19 +3324,20 @@ T.test("bank: the boost's cargo delivered into its input stocks is never saved (
 		tick(); updateAll(w)
 		T.eq(slice(w).bank["400"], nil, "nothing saved")
 		T.eq(delivered, 0, "deliveries are not read")
-		-- the same month with its goods shipped: only those count
-		w.shipped[500] = { [C("planks")] = cap, [C("dyes")] = cap * 0.5 * 1.5 }
+		-- the same month with its goods shipped: only those count (all of
+		-- them, the boost's share too, D-20261218-07)
+		w.shipped[500] = { [C("planks")] = cap, [C("dyes")] = cap * 0.5 * 1.66 }
 		w.gameTime = 200
 		tick(); updateAll(w)
-		T.near(slice(w).bank["400"].years, 0.5 / 12, 1e-9)
+		T.near(slice(w).bank["400"].years, 0.83 / 12, 1e-9)
 	end)
 end)
 
 T.test("bank: saved up to the next level's need at most (D-20261116-81), the boost's (storage left the bank, D-20261118-15); an older save cut once", function()
 	local bankM = require "hummer_age_of_mobility::/features/industry_upgrades/bank.lua"
 	T.eq(bankM.cap({ { step = 0, max = 3 }, { step = 0, max = 3 } }), 0.5)
-	T.eq(bankM.cap({ { step = 2, max = 3 }, { step = 0, max = 3 } }), 1.5, "the larger need of the two")
-	T.eq(bankM.cap({ { step = 3, max = 3 }, { step = 1, max = 3 } }), 1.0, "one at its top: the other still saves")
+	T.eq(bankM.cap({ { step = 2, max = 3 }, { step = 0, max = 3 } }), 2.5, "the larger need of the two")
+	T.eq(bankM.cap({ { step = 3, max = 3 }, { step = 1, max = 3 } }), 1.5, "one at its top: the other still saves")
 	T.eq(bankM.cap({ { step = 3, max = 3 }, { step = 3, max = 3 } }), 0, "both at the top: nothing saved")
 	T.eq(bankM.cap(nil), 0)
 	local b = { ["1"] = { years = 2 } }
@@ -2984,16 +3358,16 @@ T.test("bank: saved up to the next level's need at most (D-20261116-81), the boo
 		w.build()
 		tick(); updateAll(w)
 		T.near(slice(w).bank["400"].years, 0, 1e-9, "spent: the next is saved from 0")
-		-- boost 1 -> 2 needs 1: the cap is 1 (storage needs none)
+		-- boost 1 -> 2 needs 1.5 (D-20261218-07): the cap is 1.5 (storage needs none)
 		for m = 13, 40 do w.gameTime = m * 100; tick(); updateAll(w) end
-		T.near(slice(w).bank["400"].years, 1, 1e-9, "the boost's next need")
+		T.near(slice(w).bank["400"].years, 1.5, 1e-9, "the boost's next need")
 		-- an older save with more: cut at the next month, said once
 		setBank(w, 400, 4, 4000)
 		w.gameTime = 4100; tick(); updateAll(w)
-		T.near(slice(w).bank["400"].years, 1, 1e-9)
-		T.eq(w.logsWith("trade volume of e500 (construction 400) cut to 1.00 years (3.00 over"), 1)
+		T.near(slice(w).bank["400"].years, 1.5, 1e-9)
+		T.eq(w.logsWith("trade volume of e500 (construction 400) cut to 1.50 years (2.50 over"), 1)
 		-- the month summary counts the bank after the cut, not the old 4
-		T.near(slice(w).month_summary.v.bank_years, 1, 1e-9)
+		T.near(slice(w).month_summary.v.bank_years, 1.5, 1e-9)
 		w.gameTime = 4200; tick(); updateAll(w)
 		T.eq(w.logsWith("cut to"), 1, "once")
 	end)
@@ -3042,9 +3416,9 @@ T.test("bank (D-20261119-11): nothing saved while the next level is not out; it 
 	-- the cap as saveUp asks it: the max cut to the year's levels
 	T.eq(bankM.cap({ { step = 1, max = boost.unlocked(1905) } }), 0, "1905: level 2 not out")
 	T.eq(bankM.cap({ { step = 0, max = boost.unlocked(1905) } }), 0.5, "level 1 is out")
-	T.eq(bankM.cap({ { step = 1, max = boost.unlocked(1910) } }), 1)
+	T.eq(bankM.cap({ { step = 1, max = boost.unlocked(1910) } }), 1.5)
 	T.eq(bankM.cap({ { step = 6, max = boost.unlocked(2029) } }), 0)
-	T.eq(bankM.cap({ { step = 6, max = boost.unlocked(2030) } }), 6, "the 7th from 2030")
+	T.eq(bankM.cap({ { step = 6, max = boost.unlocked(2030) } }), 21, "the 7th from 2030")
 	T.eq(bankM.cap({ { step = 7, max = boost.unlocked(2030) } }), 0, "at the top")
 	withClock(function()
 		local w = world2()
@@ -3064,7 +3438,7 @@ T.test("bank (D-20261119-11): nothing saved while the next level is not out; it 
 		w.gameTime = 1300; tick(); updateAll(w)
 		T.near(slice(w).bank["400"].years, 1 / 12, 1e-9, "a month of full shipping")
 		for m = 14, 30 do w.gameTime = m * 100; tick(); updateAll(w) end
-		T.near(slice(w).bank["400"].years, 1, 1e-9, "up to level 2's need")
+		T.near(slice(w).bank["400"].years, 1.5, 1e-9, "up to level 2's need (1.5 years)")
 		T.eq(w.logsWith("cut to"), 0)
 		-- the year not readable: no limit and no cut (an old bank is not
 		-- thrown away on a failed read)
@@ -3158,7 +3532,7 @@ T.test("card (D-20261119-11): before the next level is out, the bar at what is s
 	local m = readAll(w, 500)
 	local gate = cardOf(m, "boost").parts[1][1]
 	T.eq(gate.t, "gate")
-	T.eq(gate.text, "0/852", "level 2's need: a year of 851.7")
+	T.eq(gate.text, "0/1,278", "level 2's need: 1.5 years of 851.7")
 	T.eq(gate.value, 0)
 	T.eq(gate.short, nil, "no level up offered: no \"more to\" line")
 	T.eq(gate.later, "Trade volume builds up from 1910, when the next level comes out.")
@@ -3168,16 +3542,16 @@ T.test("card (D-20261119-11): before the next level is out, the bar at what is s
 	-- out: no grey line, the shortfall again
 	w.year = 1910
 	local g2 = cardOf(readAll(w, 500), "boost").parts[1][1]
-	T.eq(g2.later, nil); T.eq(g2.short, "852 more to the required volume")
+	T.eq(g2.later, nil); T.eq(g2.short, "1,278 more to the required volume")
 	-- an older save's bank not cut yet (the cut is at the month): the bar
 	-- shows what the month leaves, not full beside the grey line
 	w.year = 1905
 	setBank(w, 400, 1)
 	local g3 = cardOf(readAll(w, 500), "boost").parts[1][1]
-	T.eq(g3.text, "0/852"); T.eq(g3.value, 0); T.truthy(g3.later)
+	T.eq(g3.text, "0/1,278"); T.eq(g3.value, 0); T.truthy(g3.later)
 	T.near(slice(w).bank["400"].years, 1, 1e-9, "display only")
 	w.year = 1910
-	T.eq(cardOf(readAll(w, 500), "boost").parts[1][1].text, "852/852", "out: the bank as it is")
+	T.eq(cardOf(readAll(w, 500), "boost").parts[1][1].text, "851/1,278", "out: the bank as it is")
 	-- none fitted before 1900: level 1's year
 	w.year = 1890
 	w.industry(510, 410, 0)
@@ -3209,10 +3583,10 @@ T.test("upkeep (D-20261116-74): the coal mine and the saw mill as in the table, 
 	T.eq(coal.capacity, 320)
 	T.near(pollution.PER_CAPACITY_MONTH, 0.4 * 3.8 * 2000 / 12, 1e-9)
 	-- the table's k = 0.4, 2 km column (unrounded)
-	-- (the boost's levels of D-20261117-51: x boost 0.25 / 0.5 / 0.75 .. 3)
-	T.eq(boost.upkeep(1, 1, coal), 20267); T.eq(boost.upkeep(2, 1, coal), 40533); T.eq(boost.upkeep(3, 1, coal), 60800)
-	T.eq(boost.upkeep(7, 1, coal), 243200)
-	T.eq(boost.upkeep(1, 1, saw), 69350); T.eq(boost.upkeep(2, 1, saw), 138700); T.eq(boost.upkeep(3, 1, saw), 208050)
+	-- (the boost's levels of D-20261210-12: x boost 0.33 / 0.66 / 1.00 .. 4)
+	T.eq(boost.upkeep(1, 1, coal), 26752); T.eq(boost.upkeep(2, 1, coal), 53504); T.eq(boost.upkeep(3, 1, coal), 81067)
+	T.eq(boost.upkeep(7, 1, coal), 324267)
+	T.eq(boost.upkeep(1, 1, saw), 91542); T.eq(boost.upkeep(2, 1, saw), 183084); T.eq(boost.upkeep(3, 1, saw), 277400)
 	-- storage ~ 12.7 x capacity x step (the table rounds to 500: 4,000 / 8,000 / 12,000 and 14,000 / 27,500 / 41,500)
 	T.eq(storage.upkeep(1, 1, coal), 4053); T.eq(storage.upkeep(3, 1, coal), 12160)
 	T.eq(storage.upkeep(1, 1, saw), 13870); T.eq(storage.upkeep(3, 1, saw), 41610)
@@ -3223,7 +3597,7 @@ T.test("upkeep (D-20261116-74): the coal mine and the saw mill as in the table, 
 	T.eq(boost.cost(1, 1, coal), 300000); T.eq(boost.cost(3, 1, coal), 600000)
 	T.eq(boost.cost(1, 1, saw), 1026563)
 	-- x the price index
-	T.eq(boost.upkeep(1, 2, coal), 40533)
+	T.eq(boost.upkeep(1, 2, coal), 53504)
 	-- proportional: twice the capacity, twice the money
 	local twice = { capacity = 640, pollution = 250 }
 	T.near(boost.upkeep(2, 1, twice), 2 * boost.upkeep(2, 1, coal), 1, "rounded to the unit")
@@ -3235,9 +3609,9 @@ T.test("upkeep (D-20261116-74): the coal mine and the saw mill as in the table, 
 		T.eq(pollution.upkeep(i, 1, { pollution = 500 }), 2 * s.upkeep)
 		T.truthy(pollution.upkeep(i, 1, { pollution = 355 }) > pollution.upkeep(i, 1, { pollution = 220 }))
 	end
-	T.near(pollution.unitPrice(1), 1200, 1e-9); T.near(pollution.unitPrice(6), 960000 / 212.5, 1e-9)
+	T.near(pollution.unitPrice(1), 800, 1e-9); T.near(pollution.unitPrice(6), 960000 / 220, 1e-9)
 	-- no facts (or bad ones): the reference industry
-	T.eq(boost.upkeep(1, 1), 20267); T.eq(boost.upkeep(1, 1, { capacity = 0 / 0 }), 20267); T.eq(pollution.upkeep(1, 1, { pollution = -1 }), 5000)
+	T.eq(boost.upkeep(1, 1), 26752); T.eq(boost.upkeep(1, 1, { capacity = 0 / 0 }), 26752); T.eq(pollution.upkeep(1, 1, { pollution = -1 }), 5000)
 end)
 
 T.test("upkeep in the game: the industry's own capacity (built rules) and its pollution reach the card and the bill", function()
@@ -3312,7 +3686,10 @@ T.test("strings: the gate reads as trade volume, upgrades go by level (no 貯金
 	for _, k in ipairs({ "install", "boost_install", "storage_install" }) do
 		T.eq(S[k].ja, "{1} で導入", k); T.eq(S[k].en, "Install for {1}", k)
 	end
-	T.eq(view.fill(S.tech.ja, "電気集塵機", 1950), "電気集塵機（1950-）")
+	-- pollution control by level too (D-20261201-11): no "(1950-)" key, no
+	-- newest-only heading
+	T.eq(view.fill(S.level.ja, "電気集塵機", 3), "電気集塵機（レベル3）")
+	T.eq(S.tech, nil); T.eq(S.buy_latest, nil)
 	T.truthy(S.gate_how.ja:find("必要取引量", 1, true))
 	-- the card does not say "vanilla" to the player (it reads as the same thing twice)
 	for _, k in ipairs({ "short_cargo", "idle", "how", "boost_how" }) do
@@ -3347,35 +3724,35 @@ end)
 T.test("bank: the card shows at most the section's need; a level down cuts with the rebuild, logged apart from older saves", function()
 	local w = world2()
 	w.industry(500, 400, 0, { boost = 2 })
-	setBank(w, 400, 1.5)
+	setBank(w, 400, 3)
 	local m = readAll(w, 500)
-	-- one bar, against the larger need (the boost's level 3: 1.5 years)
-	T.eq(cardOf(m, "boost").parts[1][1].text, "1,278/1,278")
+	-- one bar, against the larger need (the boost's level 3: 2.5 years, D-20261218-07)
+	T.eq(cardOf(m, "boost").parts[1][1].text, "2,129/2,129")
 	local ok = false
 	for _, b in ipairs(view.buttons(m)) do if b.kind == "storage" and b.step == 1 and b.enabled then ok = true end end
 	T.truthy(ok, "storage 1 can be taken")
-	T.near(slice(w).bank["400"].years, 1.5, 1e-9, "display only")
+	T.near(slice(w).bank["400"].years, 3, 1e-9, "display only")
 	withClock(function()
 		local w2 = world2()
 		-- level 4 out (1970): the boost at 3 saves for it (D-20261119-11)
 		w2.year = 1970
 		w2.industry(500, 400, 0, { boost = 3, storage = 2 })
 		updateAll(w2)
-		setBank(w2, 400, 2)
+		setBank(w2, 400, 4)
 		-- storage's level down spends nor cuts nothing (no gate, D-20261118-15)
 		applyKind(w2, 400, "storage", 1)
 		tick(); updateAll(w2)
 		w2.build()
 		tick(); updateAll(w2)
 		T.eq(w2.logsWith("rebuilt e500: storage step 2 -> 1"), 1)
-		T.near(slice(w2).bank["400"].years, 2, 1e-9, "the boost's level 4 needs 2 years")
+		T.near(slice(w2).bank["400"].years, 4, 1e-9, "the boost's level 4 needs 4 years")
 		T.eq(w2.logsWith("trade volume cut"), 0)
 		applyKind(w2, 400, "boost", 2)
 		tick(); updateAll(w2)
 		w2.build()
 		tick(); updateAll(w2)
-		T.near(slice(w2).bank["400"].years, 1.5, 1e-9, "the boost at 2: the cap is its level 3's 1.5")
-		T.eq(w2.logsWith("trade volume cut to 1.50 years with the level down (0.50 over)"), 1)
+		T.near(slice(w2).bank["400"].years, 2.5, 1e-9, "the boost at 2: the cap is its level 3's 2.5")
+		T.eq(w2.logsWith("trade volume cut to 2.50 years with the level down (1.50 over)"), 1)
 		T.eq(w2.logsWith("an older save"), 0)
 	end)
 end)
@@ -3415,7 +3792,8 @@ end)
 T.test("card: money short - the fitting greyed, the shortfall in its tooltip (no warning line); the request refused in the game script", function()
 	local w = world2()
 	w.year = 2010
-	w.industry(500, 400, 0)
+	-- level 5 fitted: the sixth is the level up (one at a time, D-20261201-11)
+	w.industry(500, 400, 5)
 	local cost = pollution.cost(6, 1, { pollution = 250 })
 	api.engine.util.finance = { getPlayersBalance = function() return w.money end }
 	local function buyItem(m)
@@ -3463,7 +3841,7 @@ T.test("card: money short - the fitting greyed, the shortfall in its tooltip (no
 	withClock(function()
 		local w2 = world2()
 		w2.year = 2010
-		w2.industry(500, 400, 0)
+		w2.industry(500, 400, 5)
 		api.engine.util.finance = { getPlayersBalance = function() return 100 end }
 		applyKind(w2, 400, "pollution", 6)
 		T.eq(slice(w2) and slice(w2).jobs and slice(w2).jobs["400"], nil, "no rebuild queued")
@@ -3486,7 +3864,7 @@ T.test("card: money short - the fitting greyed, the shortfall in its tooltip (no
 	withClock(function()
 		local w3 = world2()
 		w3.year = 2010
-		w3.industry(500, 400, 0, { storage = 1 })
+		w3.industry(500, 400, 5, { storage = 1 })
 		api.engine.util.finance = { getPlayersBalance = function() return 10 end }
 		applyKind(w3, 400, "storage", 0)
 		local m3 = readAll(w3, 500)
@@ -3504,7 +3882,8 @@ T.test("card: money short - the fitting greyed, the shortfall in its tooltip (no
 		effect = { icons = { "i" }, label = "-85%", tip = "t" }, needs = {}, upkeep = { text = "$1/year", tip = "Upkeep" },
 		button = { label = "go", kind = "pollution", step = 6, construction = 4, enabled = false, primary = true, tip = "・a\n・b" } } } } } } } } }
 	local area = cardsOf(b, model, {})[1].children[1].layout.children[1].layout.children
-	T.eq(area[#area].w, "Button"); T.eq(area[#area].meta.enabled, false); T.eq(area[#area].meta.tooltip, "・a\n・b")
+	T.eq(area[#area].w, "Button"); T.eq(area[#area].meta.enabled, true, "enabled for its tooltip"); T.eq(area[#area].meta.tooltip, "・a\n・b")
+	T.truthy(tostring(area[#area].meta.class):find("disabled", 1, true), "greyed by the class disabled")
 	for _, n in ipairs(findAll(area, "TextView")) do T.eq(tostring(n.meta and n.meta.class):find("warning", 1, true), nil, n.text) end
 	api.engine.util.finance = nil
 end)
@@ -3512,13 +3891,15 @@ end)
 T.test("card: a cargo no industry on the map makes - greyed, why in the tooltip, every reason listed; counted again; the request refused; storage never held back", function()
 	local w = world2()
 	w.year = 2010
-	w.industry(500, 400, 0)
+	-- level 2 fitted: the level up (one at a time, D-20261201-11) is the
+	-- third, which adds slot 2
+	w.industry(500, 400, 2)
 	local function buyBtn(m, kind)
 		for _, bl in ipairs(blocksOf(m, kind, "buy")) do
 			for _, it in ipairs(bl.items) do if it.button.kind == kind then return it.button end end
 		end
 	end
-	-- advanced treatment's slots choose what the map makes (U2): a slot
+	-- the third level's new slot chooses what the map makes (U2): a slot
 	-- none of whose candidates is made asks its first free one, greyed.
 	-- Slot 2 none made: glass (the chemical plant's own chemicals passed
 	-- over); slot 1 takes cement then (sand and clay are slot 2's and 3's)
@@ -3530,20 +3911,30 @@ T.test("card: a cargo no industry on the map makes - greyed, why in the tooltip,
 	local m = readAll(w, 500)
 	local b = buyBtn(m, "pollution")
 	T.eq(b.enabled, false); T.eq(b.tip, "No industry on the map makes N:glass yet")
-	-- two missing: named together in one reason (slot 3: plastic its
-	-- own, clay the first free one)
+	-- a later slot unmade too: not this level's (one level adds one slot
+	-- at most)
 	unmakeSlot(3)
 	b = buyBtn(readAll(w, 500), "pollution")
-	T.eq(b.tip, "No industry on the map makes N:glass, N:clay yet")
-	-- the money short too: both reasons, one a line
+	T.eq(b.tip, "No industry on the map makes N:glass yet")
+	-- the first slot's cargo unmade as well (the level up asks it too): two
+	-- missing, named together in one reason; with the money short, both
+	-- reasons, one a line
+	local saved = {}
+	for _, c in ipairs(pollution.TABLES.processing[1].candidates) do saved[c] = w.makerOut[c] end
+	unmakeSlot(1)
+	b = buyBtn(readAll(w, 500), "pollution")
+	-- (slot 1 none made: its first free candidate, logs)
+	local two = "N:logs, N:glass"
+	T.eq(b.tip, "No industry on the map makes " .. two .. " yet")
 	api.engine.util.finance = { getPlayersBalance = function() return 0 end }
 	b = buyBtn(readAll(w, 500), "pollution")
-	T.eq(b.tip, "- Not enough money (" .. view.money(pollution.cost(6, 1, { pollution = 250 })) .. " short)\n- No industry on the map makes N:glass, N:clay yet")
+	T.eq(b.tip, "- Not enough money (" .. view.money(pollution.cost(3, 1, { pollution = 250 })) .. " short)\n- No industry on the map makes " .. two .. " yet")
 	api.engine.util.finance = nil
+	for c, v in pairs(saved) do w.makerOut[c] = v end
 	-- one GUI state: the count kept 30 s of application time, whatever
 	-- card reads it; by 15 reads where the time cannot be read
 	do
-		w.industry(520, 420, 0)
+		w.industry(520, 420, 2)
 		local savedGui = api.gui
 		api.util.getApplicationTime = function() return w.app end
 		w.app = 100
@@ -3561,10 +3952,10 @@ T.test("card: a cargo no industry on the map makes - greyed, why in the tooltip,
 		local g2 = T.worker(ALL, w, { modules = MODULES })
 		local function rd2() return g2.guiHandleEvent(nil, w.state, w.guiState, "", "", view.EV_READ, { industry = 500 }) end
 		T.eq(buyBtn(rd2(), "pollution").enabled, true)
-		w.unmake("logs")
+		w.unmake("glass")
 		for _ = 1, 14 do T.eq(buyBtn(rd2(), "pollution").enabled, true, "kept for 15 reads") end
 		T.eq(buyBtn(rd2(), "pollution").enabled, false, "counted again on the 16th")
-		w.makerOut[C("logs")] = 1
+		w.makerOut[C("glass")] = 1
 		api.gui = savedGui
 	end
 	-- made again: counted afresh, the button back
@@ -3626,14 +4017,14 @@ T.test("card: a cargo no industry on the map makes - greyed, why in the tooltip,
 	withClock(function()
 		local w2 = world2()
 		w2.year = 2010
-		w2.industry(500, 400, 0)
+		w2.industry(500, 400, 2)
 		for _, c in ipairs(pollution.TABLES.processing[2].candidates) do w2.makerOut[c] = nil end
-		applyKind(w2, 400, "pollution", 6)
+		applyKind(w2, 400, "pollution", 3)
 		T.eq(slice(w2) and slice(w2).jobs and slice(w2).jobs["400"], nil)
 		T.eq(w2.logsWith("no industry on the map makes N:glass"), 1)
 		w2.makerOut[C("glass")] = 1
-		applyKind(w2, 400, "pollution", 6)
-		T.eq(slice(w2).jobs["400"].step, 6, "made somewhere: taken")
+		applyKind(w2, 400, "pollution", 3)
+		T.eq(slice(w2).jobs["400"].step, 3, "made somewhere: taken")
 		-- storage: nothing to make, never refused for it
 		local w3 = world2()
 		w3.industry(500, 400, 0)
@@ -3940,7 +4331,7 @@ end)
 T.test("strings: taking an upgrade off is 撤去, any time (the fitting cost not refunded)", function()
 	local S = view.STRINGS
 	for _, k in ipairs({ "remove", "boost_remove", "storage_remove" }) do T.eq(S[k].ja, "撤去", k) end
-	T.truthy(S.how.ja:find("撤去はいつでもできます（設置費は戻りません）", 1, true))
+	T.truthy(S.how.ja:find("レベルを下げるのも撤去するのも、いつでもできます（設置費は戻りません）", 1, true))
 	T.truthy(S.boost_how.ja:find("撤去はいつでもできます（設置費は戻りません）", 1, true))
 	T.truthy(S.storage_how.ja:find("撤去はいつでもできます", 1, true))
 	for k, s in pairs(S) do T.eq(s.ja:find("外す", 1, true), nil, k) end
@@ -4390,7 +4781,8 @@ local MILL, REFINERY, BRICKS, CEMENT, GLASS = "industries/steel_mill/steel_mill.
 	"industries/bricks_works/bricks_works.con", "industries/cement_plant/cement_plant.con", "industries/glass_works/glass_works.con"
 local function choiceWorld()
 	local w = world2()
-	w.year = 1900
+	-- the first year pollution control's level 1 is out (D-20261215-01)
+	w.year = 1910
 	local function two(input, output)
 		return { stocks = { { type = "INPUT_STOCK", cargoType = C(input), capacity = 800 }, { type = "OUTPUT_STOCK", cargoType = C(output), capacity = 400 } },
 			rules = { { input = { { 4 } }, output = { [C(output)] = 2 }, capacity = 182.5 } } }
@@ -4487,7 +4879,7 @@ T.test("choice in the game: the card shows and the request fits the first candid
 		T.eq(w.logsWith("rebuilt e500: pollution step 0 -> 1"), 1)
 		-- built in: the card's fitted row shows it
 		local m = readAll(w, 500)
-		T.truthy(texts(m):find("Settling tanks and filters (1900-)", 1, true), texts(m))
+		T.truthy(texts(m):find("Settling tanks and filters (level 1)", 1, true), texts(m))
 		T.truthy(texts(m):find("N:stone", 1, true), texts(m))
 	end)
 end)
@@ -4514,9 +4906,9 @@ T.test("choice in the game: kept through another kind's rebuild, a level up and 
 		T.eq(w.rebuilds[1].params[boost.PARAM_KEY], boost.paramValue(1))
 		w.build()
 		tick(); update(w)
-		-- the next step (1920), sand made now: the level up keeps cement
+		-- the next step (1930, D-20261215-01), sand made now: the level up keeps cement
 		-- (made, its supply running)
-		w.year = 1920
+		w.year = 1930
 		local needs = pollutionNeeds(readAll(w, 500))
 		T.eq(needs, "N:cement", "the cyclone keeps the first slot's cargo")
 		applyKind(w, 400, "pollution", 2)
@@ -4657,7 +5049,7 @@ T.test("choice in the game (review): a level up keeps a cargo still made, logged
 		w.makesOnly("cement", "glass", "planks")
 		w.industry(500, 400, 1, { fileName = MILL, choice = "cement" })
 		update(w)
-		w.year = 1920
+		w.year = 1930
 		applyKind(w, 400, "pollution", 2)
 		T.eq(jobChoice(w, 400, SLOT1), "cement")
 		T.eq(w.logsWith("slot 1 cement (kept)"), 1, table.concat(w.logs, "\n"))
@@ -4706,7 +5098,7 @@ T.test("choice in the game (D-20261120-26): a raw industry chooses from the raw 
 		local needs, btn = pollutionNeeds(m)
 		T.eq(needs, "N:" .. R[2], "the raw table's first made candidate"); T.eq(btn.enabled, true)
 		local buy = blocksOf(m, "pollution", "buy")[1]
-		T.eq(buy.items[1].name, pollution.STEPS[1].rawName.en .. " (1900-)", "the raw name on the card")
+		T.eq(buy.items[1].name, pollution.STEPS[1].rawName.en .. " (level 1)", "the raw name on the card")
 		T.truthy(texts(m):find(pollution.STEPS[2].rawName.en, 1, true), "the next step by its raw name: " .. texts(m))
 		-- a value left in params while nothing is fitted (step 0) is no memory:
 		-- chosen afresh from the raw table when the measure is fitted
@@ -4718,11 +5110,11 @@ T.test("choice in the game (D-20261120-26): a raw industry chooses from the raw 
 		w.build()
 		tick(); update(w)
 		m = readAll(w, 500)
-		T.truthy(texts(m):find(pollution.STEPS[1].rawName.en .. " (1900-)", 1, true), "fitted: " .. texts(m))
+		T.truthy(texts(m):find(pollution.STEPS[1].rawName.en .. " (level 1)", 1, true), "fitted: " .. texts(m))
 		-- a works on the same map keeps the processing names
 		w.industry(520, 420, 0, { fileName = MILL })
 		update(w)
-		T.eq(blocksOf(readAll(w, 520), "pollution", "buy")[1].items[1].name, pollution.STEPS[1].name.en .. " (1900-)")
+		T.eq(blocksOf(readAll(w, 520), "pollution", "buy")[1].items[1].name, pollution.STEPS[1].name.en .. " (level 1)")
 	end)
 end)
 
@@ -4735,7 +5127,7 @@ T.test("choice in the game (review): a level up keeps a cargo nobody makes when 
 		w.industry(500, 400, 1, { fileName = MILL, choice = "cement" })
 		update(w)
 		w.makesOnly()
-		w.year = 1920
+		w.year = 1930
 		T.eq((pollutionNeeds(readAll(w, 500))), "N:cement")
 		applyKind(w, 400, "pollution", 2)
 		T.eq(slice(w).jobs["400"], nil)
@@ -4746,7 +5138,7 @@ T.test("choice in the game (review): a level up keeps a cargo nobody makes when 
 		w2.industry(510, 410, 1, { fileName = MILL, choice = "cement" })
 		update(w2)
 		w2.makesOnly("bricks", "sand")
-		w2.year = 1920
+		w2.year = 1930
 		applyKind(w2, 410, "pollution", 2)
 		T.eq(jobChoice(w2, 410, SLOT1), "sand")
 		-- an older save's waiting job (job.choice, no choices)
@@ -5084,4 +5476,165 @@ T.test("booster rows: a failing stock list read is said once, vanilla's rows sho
 	T.truthy(lines[1]:find("stock list unreadable", 1, true), lines[1])
 	T.eq(fresh.hidden(function() return nil end, 500, 3, say), false, "no stock list: no line")
 	T.eq(#lines, 1)
+end)
+
+------------------------------------------------------------------------
+-- the trade volume's tooltips (2026-12-18, text_tooltips_t1_t3): what the
+-- number counts on the field (T1), that nothing comes back on a level
+-- down or removing (T3); only where the boost spends trade volume
+------------------------------------------------------------------------
+
+-- a fitted kind at level 2 with level 1 and 3 offered (a level down there)
+local function fittedSec(kind, gate)
+	return { kind = kind, status = "ok", step = 2, upkeep = 1, live = { running = true, effect = 0.9, stocks = {} },
+		gate = gate, options = { { step = 1, cost = 0, upkeep = 1 }, { step = 3, cost = 5, upkeep = 2, open = false } } }
+end
+local GATE = { ok = false, have = 0.3, need = 0.5, capacity = 100 }
+
+T.test("T1: the trade volume field's heading, bar, number and 'N more' carry one tooltip; none at a raw industry", function()
+	local S = view.STRINGS
+	T.eq(S.gate_tip.ja, "取引量は、この産業から出荷した産物の数で、月に1回たまります。たまるのは、次のレベルに要る量（必要取引量）までです。")
+	T.eq(S.gate_tip.en, "Trade volume is the number of items shipped from this industry, added once a month, up to what the next level needs (the required trade volume).")
+	local m = view.model({ status = "ok", construction = 1, group = groups.A, balance = 1e9,
+		sections = { { kind = "boost", status = "ok", step = 0, gate = GATE,
+			options = { { step = 1, cost = 5, upkeep = 1, open = false } } } } }, tr)
+	local g = blocksOf(m, "boost", "gate")[1]
+	T.eq(g.tip, S.gate_tip.en)
+	T.truthy(g.short, "the 'N more' line is there")
+	-- base's ProgressDisplay and the builtin stand-in alike
+	for _, withParts in ipairs({ true, false }) do
+		local b = recorder()
+		local cards = cardsOf(b, m, {}, withParts and partRecorders(b) or nil)
+		local gate = cards[1].children[1].layout.children[1].children
+		T.eq(gate[1].layout.children[1].meta.tooltip, S.gate_tip.en, "heading")
+		local cells = gate[2].layout.rows[1].cells
+		local bar = cells[1].layout.children[1].layout.children[1]
+		if withParts then
+			T.eq(bar.w, "ProgressDisplay"); T.eq(bar.tooltip, S.gate_tip.en, "bar")
+		else
+			T.eq(bar.w, "BoxLayout")
+			for _, pb in ipairs(bar.children) do T.eq(pb.w, "ProgressBar"); T.eq(pb.meta.tooltip, S.gate_tip.en, "stand-in bar") end
+		end
+		T.eq(cells[2].layout.children[1].meta.tooltip, S.gate_tip.en, "number")
+		T.eq(gate[3].text, g.short); T.eq(gate[3].meta.tooltip, S.gate_tip.en, "'N more'")
+	end
+	-- a raw industry's boost (raw_boost.GATED off): no field, the tooltip nowhere
+	local raw = view.model({ status = "ok", construction = 1, group = groups.RAW, balance = 1e9,
+		sections = { { kind = "boost", status = "ok", step = 0, options = { { step = 1, cost = 5, upkeep = 1, open = true } } } } }, tr)
+	T.eq(#blocksOf(raw, "boost", "gate"), 0)
+	local b = recorder()
+	local tree = cardsOf(b, raw, {}, partRecorders(b))
+	local function has(t)
+		if type(t) ~= "table" then return t == S.gate_tip.en end
+		for k, v in pairs(t) do if k ~= "onClick" and has(v) then return true end end
+		return false
+	end
+	T.eq(has(tree), false, "no T1 tooltip at a raw industry")
+end)
+
+T.test("T3: the boost's level down and remove say the trade volume is not given back; the other kinds and a raw industry's as before", function()
+	local S = view.STRINGS
+	T.eq(S.level_down_tip_gate.ja, "下げても、使った取引量は戻りません。上げ直すときは、また取引量を使います。")
+	T.eq(S.remove_tip_gate.ja, "撤去はいつでもできます。設置費も、使った取引量も戻りません。入れ直すときは、また取引量を使います。")
+	T.eq(S.level_down_tip_gate.en, "Lowering it does not give back the trade volume spent. Raising it again spends the trade volume once more.")
+	T.eq(S.remove_tip_gate.en, "It can be removed at any time. Neither the fitting cost nor the trade volume spent is refunded. Fitting it again spends the trade volume once more.")
+	local function fitted(group, sec, extra)
+		local d = { status = "ok", construction = 1, group = group, balance = 1e9, sections = { sec } }
+		for k, v in pairs(extra or {}) do d[k] = v end
+		local m = view.model(d, tr)
+		return blocksOf(m, sec.kind, "fitted")[1], m
+	end
+	-- the boost at a works: both buttons, pressable, the new texts
+	local f = fitted(groups.A, fittedSec("boost", GATE))
+	T.eq(f.down.enabled, true); T.eq(f.down.tip, S.level_down_tip_gate.en)
+	T.eq(f.button.enabled, true); T.eq(f.button.tip, S.remove_tip_gate.en)
+	-- rendered: the buttons carry them
+	local b = recorder()
+	local _, m = fitted(groups.A, fittedSec("boost", GATE))
+	local buttons = findAll(cardsOf(b, m, {}, partRecorders(b)), "Button")
+	local tips = {}
+	for _, btn in ipairs(buttons) do tips[btn.meta.tooltip or ""] = true end
+	T.truthy(tips[S.level_down_tip_gate.en]); T.truthy(tips[S.remove_tip_gate.en])
+	-- no group read (nil): as a works
+	f = fitted(nil, fittedSec("boost", GATE))
+	T.eq(f.down.tip, S.level_down_tip_gate.en); T.eq(f.button.tip, S.remove_tip_gate.en)
+	-- input switched off with a level in: only remove, the gated text
+	f = fitted(groups.A, { kind = "boost", status = "input_off", step = 2 })
+	T.eq(f.button.tip, S.remove_tip_gate.en); T.eq(f.down, nil)
+	-- a raw industry's boost (no trade volume), pollution control, storage: as before
+	for _, c in ipairs({ { groups.RAW, "boost" }, { groups.A, "pollution" }, { groups.A, "storage" }, { groups.RAW, "pollution" } }) do
+		f = fitted(c[1], fittedSec(c[2], nil))
+		T.eq(f.button.tip, S.remove_tip.en, c[2] .. " " .. tostring(c[1]))
+		T.truthy(f.down, c[2] .. ": a level down")
+		T.eq(f.down.tip, nil, c[2] .. " " .. tostring(c[1]) .. ": no tooltip on the level down")
+	end
+	-- d.raw (the boost's lists) wins over the group
+	f = fitted(groups.A, fittedSec("boost", nil), { raw = true })
+	T.eq(f.button.tip, S.remove_tip.en); T.eq(f.down.tip, nil)
+	-- while a rebuild waits: the reason first, in place of the text
+	f = fitted(groups.A, fittedSec("boost", GATE), { pending = { step = 3 } })
+	local why = require("hummer_age_of_mobility::/features/aom_window/card_ui.lua").why({ tr("rebuilding") })
+	T.eq(f.down.enabled, false); T.eq(f.down.tip, why, "the reason, not the text")
+	T.eq(f.button.enabled, false); T.eq(f.button.tip, why, "the reason, not the text")
+end)
+
+T.test("texts: the old trade volume words are gone from what the player sees (strings.json ja and en)", function()
+	-- the attraction's own 運び出し (another rule, the boost's extra counted
+	-- there all along) is not the trade volume's and not among these
+	-- (増産で増えた分, the output it adds: also the AoM window's "Not
+	-- counted" row, gone since the boost's extra counts)
+	local gone = { "運び出した産物", "増産で増えた分", "carried away from the industry", "the output it adds", "6 for the 7th" }
+	local lang
+	local seen = { ja = 0, en = 0 }
+	for l in assert(io.open(T.root .. "/strings.json", "r")):lines() do
+		local top = l:match('^\t"([%w_]+)": {')
+		if top then lang = top end
+		if lang == "ja" or lang == "en" then
+			seen[lang] = seen[lang] + 1
+			for _, w in ipairs(gone) do T.eq(l:find(w, 1, true), nil, lang .. ": " .. w .. " in " .. l:sub(1, 80)) end
+			-- level 7's old 6 years (not 16 or 21 years)
+			T.eq(l:find("%f[%d]6年分"), nil, lang .. ": 6年分 in " .. l:sub(1, 80))
+		end
+	end
+	T.truthy(seen.ja > 100 and seen.en > 100, "both languages read")
+end)
+
+T.test("regression (2026-12-18, D-20261117-45): a greyed \"$X で導入\", level down or remove keeps its reasons' tooltip (enabled, the class disabled, its text disabled); a press applies nothing; the pressable ones as before", function()
+	local b = recorder()
+	local applied = {}
+	local buy = { label = "$1,857,101 で導入", kind = "boost", step = 2, construction = 4, enabled = false, primary = true, tip = "・a\n・b" }
+	local rm = { label = "rm", kind = "pollution", step = 0, construction = 4, enabled = false, tip = "The industry is being rebuilt" }
+	local dn = { label = "dn", kind = "pollution", step = 1, construction = 4, enabled = true, primary = false, tip = "down" }
+	local go = { label = "go", kind = "storage", step = 1, construction = 4, enabled = true, primary = true }
+	local model = { cards = { { id = "pollution", title = "P", howLink = "How", how = {}, parts = { {
+		{ t = "fitted", text = "f", button = rm, down = dn },
+		{ t = "buy", heading = "Buy", items = {
+			{ name = "n", effect = { icons = { "i" }, label = "+30%", tip = "t" }, needs = {}, upkeep = { text = "$1/year", tip = "Upkeep" }, button = buy },
+			{ name = "m", effect = { icons = { "i" }, label = "+30%", tip = "t" }, needs = {}, upkeep = { text = "$1/year", tip = "Upkeep" }, button = go } } },
+	} } } } }
+	local byLabel = {}
+	for _, x in ipairs(findAll(cardsOf(b, model, { onApply = function(x) applied[#applied + 1] = x end }), "Button")) do
+		byLabel[x.content.text] = x
+	end
+	local function hasClass(n, c)
+		for part in tostring(n.meta.class):gmatch("[^,%s]+") do if part == c then return true end end
+		return false
+	end
+	for label, tip in pairs({ ["$1,857,101 で導入"] = "・a\n・b", rm = "The industry is being rebuilt" }) do
+		local x = byLabel[label]
+		T.eq(x.meta.enabled, true, label .. ": enabled for its tooltip")
+		T.eq(x.meta.tooltip, tip, label)
+		T.truthy(hasClass(x, "disabled"), label)
+		T.eq(x.content.meta.enabled, false, label .. ": its text greyed")
+		T.eq(x.meta.forceFocusable, true, label)
+		x.onClick()
+	end
+	T.truthy(hasClass(byLabel["$1,857,101 で導入"], "primary")); T.truthy(hasClass(byLabel.rm, "secondary"))
+	T.eq(#applied, 0, "a greyed button applies nothing")
+	-- the pressable ones: as before
+	T.eq(byLabel.dn.meta.class, "secondary"); T.eq(byLabel.dn.meta.enabled, true); T.eq(byLabel.dn.meta.tooltip, "down")
+	T.eq(byLabel.go.meta.class, "primary"); T.eq(byLabel.go.meta.tooltip, nil)
+	T.eq(byLabel.go.content.meta.enabled, nil)
+	byLabel.dn.onClick(); byLabel.go.onClick()
+	T.eq(#applied, 2); T.eq(applied[1], dn); T.eq(applied[2], go)
 end)

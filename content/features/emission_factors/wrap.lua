@@ -1,9 +1,12 @@
 -- Wraps the vanilla emissions game script (emissions.gs: updateScript
 -- emissions.script@update, handleEventScript emissions.script@handleEvent).
 -- At load, the loadGameScript modifier points updateScript at
--- emissions.script.lua of this feature (M.patch); that update calls the
--- vanilla one with a state whose get() answers the mod's factors instead
--- of the vanilla greenify records (M.update). handleEvent stays vanilla:
+-- emissions.script.lua of this feature (M.patch), whether the feature is
+-- on or off (its alwaysModifiers): that update keeps the real state on
+-- build 40459's town pollution rating formula either way (normalize.lua),
+-- and while on calls the vanilla one with a state whose get() answers the
+-- mod's factors instead of the vanilla greenify records (M.update); off,
+-- the vanilla update gets the real state. handleEvent stays vanilla:
 -- MakeGreen still writes its record, the update just never sees it.
 -- No base file is overwritten, so a game update to emissions.script.tl is
 -- picked up as it is (docs/emission_factors_ingame.md: what to compare).
@@ -11,6 +14,10 @@ local registry = require "hummer_age_of_mobility::/core/registry.lua"
 local logs = require "hummer_age_of_mobility::/core/log.lua"
 local factors = require "hummer_age_of_mobility::/features/emission_factors/factors.lua"
 local test = require "hummer_age_of_mobility::/features/emission_factors/test_setting.lua"
+local cleanup = require "hummer_age_of_mobility::/features/emission_factors/cleanup.lua"
+local normalize = require "hummer_age_of_mobility::/features/emission_factors/normalize.lua"
+local swap = require "hummer_age_of_mobility::/features/emission_factors/swap.lua"
+local guard = require "hummer_age_of_mobility::/features/emission_factors/guard.lua"
 
 local M = {}
 
@@ -86,6 +93,8 @@ local cache = {}
 -- tests and a new load start clean
 function M.reset()
 	cache = {}
+	swap.reset()
+	guard.reset()
 end
 
 local function warnOnce(key, msg)
@@ -132,24 +141,36 @@ local function resolve()
 	return nil
 end
 
--- the feature's options (enabled, test_factor, test digits) and whether
--- the development test tools are on (the test setting's other switch);
--- params only change with a load, so one successful read per worker
+-- the feature's options (enabled, test_factor, test digits), whether
+-- the development test tools are on (the test setting's other switch) and
+-- whether the options were read (false: the defaults); params only change
+-- with a load, so one successful read per worker
 function M.options()
-	if cache.opts then return cache.opts, cache.dev end
+	if cache.opts then return cache.opts, cache.dev, true end
 	local f = require "hummer_age_of_mobility::/features/emission_factors.lua"
 	local dev = require "hummer_age_of_mobility::/features/dev_tests.lua"
 	local ok, all = pcall(api.engine.config.getModParams)
 	if not ok or type(all) ~= "table" then
-		-- unreadable (right after a load): the defaults, not cached. Passing
-		-- the real state instead would send greenified industries to x0.2
-		-- and back. The wrapper is only installed when the feature is on.
-		warnOnce("params", "mod params unreadable: defaults until they can be read")
-		return registry.options({ f }, {})[M.ID], false
+		-- unreadable (right after a load), not cached: first the options this
+		-- Lua state's runFn installed the modifiers with, if it ran here
+		-- (registry.loadOptions; whether the emissions update shares a Lua
+		-- state with runFn is not known), else the defaults (on). The wrapper
+		-- is installed on or off, so a feature switched off may get the
+		-- defaults for these calls: the factors then, until the params read
+		-- (undone on the next call); the clean-up, which cannot be undone,
+		-- waits for options that were read (M.update). Passing the real
+		-- state while on would send greenified industries to x0.1 and back.
+		warnOnce("params", "mod params unreadable: the load's options or the defaults until they can be read")
+		local lo = registry.loadOptions
+		if type(lo) == "table" and type(lo[M.ID]) == "table" and type(lo[M.ID].enabled) == "boolean" then
+			local d = type(lo[dev.id]) == "table" and lo[dev.id].enabled == true
+			return lo[M.ID], d, true
+		end
+		return registry.options({ f }, {})[M.ID], false, false
 	end
 	local o = registry.options({ f, dev }, all[registry.MOD_ID])
 	cache.opts, cache.dev = o[M.ID], o[dev.id].enabled == true
-	return cache.opts, cache.dev
+	return cache.opts, cache.dev, true
 end
 
 local function perLevel()
@@ -165,31 +186,46 @@ M.perLevel = perLevel
 -- The industries and factors the mod hands the update: every feature's
 -- factors (factors.combine over the mod's saved table) and the test
 -- setting (dev: the development test tools on). Returns the map and nil,
--- or nil and why the table could not be read.
+-- or the map and why the table could not be read; then the saved table
+-- (nil when not read) and the test setting's factors, for the swapped
+-- factors (factors.combine with swap).
 function M.collect(opts, dev)
 	local extra = test.factors(opts, dev)
 	-- nothing can be there: skip the copy of the mod's saved table (and the
 	-- read of another game script's state from this worker)
-	if #factors.SOURCES == 0 and next(extra) == nil then return {}, nil end
+	if #factors.SOURCES == 0 and next(extra) == nil then return {}, nil, nil, extra end
 	local root, why = factors.readScriptState(factors.AOM_GS)
 	local map = factors.combine(root, extra)
-	return map, root == nil and why or nil
+	return map, root == nil and why or nil, root, extra
 end
 
+-- What one refresh hands the update: view (the factors as saved, with the
+-- booster step ratio), swapView (the factors for an update with the booster
+-- step swapped out, swap.lua), targets ({ [industry] = true }, the
+-- industries the swap is for), n (how many) and off (the guard gave the
+-- swap up for this save).
 local function buildView(opts, dev)
-	local map, why = M.collect(opts, dev)
+	local map, why, root, extra = M.collect(opts, dev)
 	if why then
 		-- no factors this time; greenify is still ignored
 		warnOnce("aom state", "cannot read the mod's saved data (" .. tostring(why) .. "): factors left out in this Lua state until it can")
 	end
-	local levels = factors.ecoLevels(map, perLevel())
+	local revs = {}
+	local levels = factors.ecoLevels(map, perLevel(), revs)
 	local n = 0
 	for _ in pairs(levels) do n = n + 1 end
 	if n > M.MANY_FACTORS and not cache.manyLogged then
 		cache.manyLogged = true
 		logs.over(M.ID .. ": industries with a factor", n, M.MANY_FACTORS, "each costs a revision read every " .. M.REFRESH_S .. " s per Lua state")
 	end
-	return factors.view(levels)
+	local view = factors.view(levels)
+	local swapMap, targets = factors.combine(root, extra, nil, true)
+	local nt = 0
+	for _ in pairs(targets) do nt = nt + 1 end
+	local g = factors.swapGuard(root)
+	local out = { view = view, swapView = view, targets = targets, n = nt, off = g ~= nil and g.off == true }
+	if nt > 0 then out.swapView = factors.view(factors.ecoLevels(swapMap, perLevel(), revs)) end
+	return out
 end
 
 local function currentView(opts, dev)
@@ -201,15 +237,45 @@ local function currentView(opts, dev)
 	return cache.view
 end
 
--- The update the engine calls. Switched off (or paused: vanilla returns
--- before it reads the state when dt is 0), the vanilla update gets the
--- real state: greenified industries stay green.
+-- The update the engine calls, with the feature on or off. Switched off
+-- (or paused: vanilla returns before it reads the state when dt is 0), the
+-- vanilla update gets the real state: greenified industries stay green.
+-- First, while on, once per Lua state, the mod's old records leave the
+-- real state (cleanup.lua): paused too, so the industry window drops its
+-- greenify notice right after a load; a failure there never stops the
+-- update. Off, or with the options not read yet (the defaults say on),
+-- the clean-up waits: removing cannot be undone (it runs after the load
+-- that switches the feature on; params only change with a load).
+-- Then, on every call, on or off (D-20261211-08 addendum 1), the real
+-- state is kept on the 40459 town pollution rating formula (normalize.lua),
+-- except in a call where the clean-up wrote: one write per call. Off, the
+-- vanilla update gets the real state after it: it sets normalize only
+-- while it is nil (emissions.script.tl 36-41, build 40459), so once this
+-- write is read back it writes nothing; were its read in the same call to
+-- give the state from before the write, its set() would take the version
+-- back, and the next call writes it again.
 function M.update(userParams, state, dt)
+	local opts, dev, read = M.options()
+	cache.cleanup = cache.cleanup or {}
+	cache.normalize = cache.normalize or {}
+	local wrote = false
+	if opts.enabled and read and not cache.cleanup.done then
+		local ok, res = pcall(cleanup.step, state, cache.cleanup)
+		-- an error may have come after its write; the clean-up is not tried
+		-- again, so the rating formula is not held back by it for good
+		if not ok then cache.cleanup.done = true end
+		wrote = not ok or res == true
+	end
+	if not wrote then pcall(normalize.step, state, cache.normalize) end
 	local fn = resolve()
 	if not fn then return nil end
-	local opts, dev = M.options()
 	if dt == 0 or not opts.enabled then return fn(userParams, state, dt) end
-	return fn(userParams, factors.proxy(state, currentView(opts, dev)), dt)
+	local cur = currentView(opts, dev)
+	local plain = factors.proxy(state, cur.view)
+	if cur.n == 0 or cur.off then return fn(userParams, plain, dt) end
+	-- the booster step swapped out for the industries where only AoM's
+	-- booster runs (swap.lua), which then get f itself
+	return swap.call(fn, userParams, factors.proxy(state, cur.swapView), plain, dt, cur.targets)
 end
 
 return M

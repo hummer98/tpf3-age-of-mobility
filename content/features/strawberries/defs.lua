@@ -56,7 +56,12 @@ function M.category()
 		tier = M.TIER,
 		landUses = { M.LAND_USE },
 		requiredIndustryTags = {},
-		townConsumptionFactor = 1,
+		-- D-20261210-11 (the player's choice): at 1 a town asked as many
+		-- strawberries as it does fish, the most a commercial cargo gets;
+		-- 0.5 halves the demand, and with it what the town's prosperity
+		-- check needs and the experience a full delivery brings (x8 of one
+		-- other cargo to x4). The farm's output is unchanged.
+		townConsumptionFactor = 0.5,
 	}
 end
 

@@ -330,7 +330,7 @@ T.test("fromYear: a slot's candidates from the year of the step adding it, eithe
 			end
 		end
 	end
-	T.eq(pollution.fromYear(C(O.processing[1][1])), 1900)
+	T.eq(pollution.fromYear(C(O.processing[1][1])), 1910)
 end)
 
 
@@ -456,4 +456,37 @@ T.test("names: the construction menu names a raw industry's steps by their raw n
 	T.eq(raw[2], pollution.STEPS[1].rawName.en); T.eq(raw[8], pollution.STEPS[7].rawName.en)
 	local works = stepValues(w.applyModifiers("loadConstruction", "::/industries/brewery/brewery.con", coalCon()))
 	T.eq(works[2], pollution.STEPS[1].name.en)
+end)
+
+-- D-20261215-01 changed only the factors (f) and the first two years: the
+-- money and the cargo of every level stay as they were (the values below
+-- are c63faa80's, before the change). The upkeep is reckoned through
+-- unitPrice, which divides by (1 - f): it must come back to the same sum.
+T.test("D-20261215-01: every level's upkeep, cost, share and cargo amounts as before the new factors", function()
+	local rules = { { output = { steel = 1 }, capacity = 5000 } }
+	local st = { { cargoType = C("coal") }, { cargoType = C("iron_ore") } }
+	local want = {
+		{ "chemicals=25x4/100", 5000, 7100, 47400, 200000, 474000, 0.04, 1 },
+		{ "chemicals=38x4/100", 10000, 14200, 94800, 200000, 474000, 0.04, 1 },
+		{ "chemicals=38x4/100,logs=33x4/100", 20000, 28400, 189600, 400000, 948000, 0.04, 2 },
+		{ "chemicals=38x4/100,logs=50x4/100", 35000, 49700, 331800, 700000, 1659000, 0.04, 2 },
+		{ "chemicals=38x4/200,logs=50x4/200,fertilizer=14x4/200", 55000, 78100, 521400, 1000000, 2370000, 0.04, 3 },
+		{ "chemicals=38x4/200,logs=50x4/200,fertilizer=21x4/200", 80000, 113600, 758400, 1500000, 3555000, 0.04, 3 },
+		{ "chemicals=38x4/200,logs=67x4/200,fertilizer=33x4/200,plastic=17x4/200", 160000, 227200, 1516800, 4000000, 9480000, 0.12, 4 },
+	}
+	T.eq(#pollution.STEPS, #want)
+	for i, w in ipairs(want) do
+		local parts = {}
+		for _, n in ipairs(recipe.needs(i, st, rules)) do
+			parts[#parts + 1] = pollution.short(n.cargo) .. "=" .. n.lot .. "x" .. n.rate .. "/" .. n.capacity
+		end
+		T.eq(table.concat(parts, ","), w[1], "cargo of level " .. i)
+		T.eq(pollution.upkeep(i, 1, { pollution = 250 }), w[2], "upkeep at 250, level " .. i)
+		T.eq(pollution.upkeep(i, 1, { pollution = 355 }), w[3], "upkeep at 355, level " .. i)
+		T.eq(pollution.upkeep(i, 2.37, { pollution = 1000 }), w[4], "upkeep at 1000 x 2.37, level " .. i)
+		T.eq(pollution.cost(i, 1), w[5], "cost of level " .. i)
+		T.eq(pollution.cost(i, 2.37), w[6], "cost x 2.37 of level " .. i)
+		T.eq(pollution.share(i), w[7], "share of level " .. i)
+		T.eq(pollution.slots(i), w[8], "slots of level " .. i)
+	end
 end)

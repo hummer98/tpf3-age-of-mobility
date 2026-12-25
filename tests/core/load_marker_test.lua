@@ -221,7 +221,16 @@ T.test("restart notification: title and text in ja / en, odd params", function()
 	local en = N(nil, "en")
 	T.truthy(en.title:find("restart the game", 1, true))
 	T.truthy(en.description:find("build ?", 1, true), en.description)
-	T.eq(N({}, "fr").title, en.title)
+	-- a language without a translation: the English (a made-up empty file,
+	-- the real one may have it)
+	local l10n = require "hummer_age_of_mobility::/core/l10n.lua"
+	package.loaded[l10n.modulePath("fr")] = {}
+	l10n.reset()
+	local ok, fr = pcall(N, {}, "fr")
+	package.loaded[l10n.modulePath("fr")] = nil
+	l10n.reset()
+	T.truthy(ok and fr, "shown")
+	T.eq(fr.title, en.title)
 	local use = T.mock.useFn("hummer_age_of_mobility::/core/restart_notice.script@useDataState")
 	T.truthy(use({ load = "a" }).title)
 end)

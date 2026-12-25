@@ -281,7 +281,17 @@ T.test("notes: the player's language, by the feature's key, joined with no space
 		T.eq(d.metadata.description.description, "Ein Küstenschiff. Im Mod nur Stückgut.")
 		T.eq(notes.joiner("ja"), "")
 		T.eq(notes.joiner("en"), " ")
-		T.eq(notes.joiner("zh_CN"), " ")
+		-- Chinese as Japanese: no space between sentences, but before the
+		-- English one (shown until it is translated)
+		T.eq(notes.joiner("zh_CN"), "")
+		T.eq(notes.joiner("zh_TW", "在本模组中"), "")
+		T.eq(notes.joiner("zh_CN", "In this mod"), " ")
+		T.eq(notes.joiner("ko", "이 모드에서"), " ")
+		language("zh_CN")
+		_G._ = function(k) if k == key then return "在本模组中，这是只运商品的集装箱船。" end return k end
+		d = { metadata = { description = { description = "常见于北海。" } } }
+		notes.apply(file("tora_typ"), d, row)
+		T.eq(d.metadata.description.description, "常见于北海。在本模组中，这是只运商品的集装箱船。")
 		T.eq(notes.joiner(nil), " ")
 	end)
 	_G._, _G.app = oldTr, oldApp

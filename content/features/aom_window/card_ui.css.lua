@@ -1,7 +1,8 @@
 -- The few rules AoM's entity window cards (aom_window/card_ui.lua) need beyond
 -- base's own: the fill colour of two bars, the tint of a surcharge's icon
 -- and of a cargo not yet delivered, and the width the prosperity card's
--- cargo icons wrap at. Colours by name from base's colour files, as base's
+-- cargo icons wrap at; and the grey of an AoM button greyed for a reason
+-- (card_ui.lua button, on the cards and in the AoM window). Colours by name from base's colour files, as base's
 -- stylesheets take them (entity_window.css.lua); the values written out
 -- below only when those cannot be read (the tests).
 local ssu = require "::/gui/main/stylesheetutil.lua"
@@ -14,6 +15,9 @@ local FALLBACK = {
 	Negative = { 0xf0 / 255, 0x80 / 255, 0x80 / 255, 1.0 },
 	NeutralLightest = { 1.0, 1.0, 1.0, 1.0 },
 	NeutralLight = { 0xb3 / 255, 0xb3 / 255, 0xb3 / 255, 1.0 },
+	NeutralDark = { 0x4d / 255, 0x4d / 255, 0x4d / 255, 1.0 },
+	NeutralVeryDark = { 0x33 / 255, 0x33 / 255, 0x33 / 255, 1.0 },
+	Invisible = { 0, 0, 0, 0 },
 }
 -- base's transparency.gres High (an opacity, transparency.gres.lua)
 local FALLBACK_HIGH = 0.25
@@ -44,7 +48,7 @@ function data()
 	local result = {}
 	local a = ssu.makeAdder(result)
 	local c = colours()
-	-- express_fare: the scheduled speed's bar, base's entity window bar
+	-- express_fare: the average running speed's bar, base's entity window bar
 	-- (entity_window.css.lua R::EntityWindowContent R::ProgressDisplay
 	-- ProgressBar / !extra-progress: 25 high, AccentLight on BaseVeryLight)
 	-- with base's threshold marks for the two tiers
@@ -71,14 +75,18 @@ function data()
 	-- the speed's name under the number (grey by aom-note), its left edge
 	-- on the number: after base's speed icon (24, as circle_check)
 	a("TextView!aom-fare-speed-name", { margin = { 0, 0, 4, 24 } })
-	-- vehicle_aging: the years past the lifespan in base's warning colour
-	-- (as base's full maintenance depot, entity_window.css.lua
-	-- R::MaintenanceStationPoolProgressBar !full)
+	-- vehicle_aging: the bar past the lifespan, full, in base's warning
+	-- colour (as base's full maintenance depot, entity_window.css.lua
+	-- R::MaintenanceStationPoolProgressBar !full): a vehicle the player
+	-- can act on by replacing it (D-20261216-01)
 	a("R::EntityWindowContent !aom-aging-bar R::ProgressDisplay ProgressBar", { color = c.Warning })
 	a("!aom-aging-bar R::ProgressDisplay ProgressBar", { color = c.Warning })
 	-- the bar's holder across the card, as base's ProgressDisplay is
 	-- (entity_window.css.lua: gravity -1 across)
 	a("!aom-aging-bar", { gravity = { -1, 0 } })
+	-- the same bar within the lifespan: across the card too, in base's
+	-- own colour (no colour rule)
+	a("!aom-aging-gauge", { gravity = { -1, 0 } })
 	-- a text that takes the free width of its row, so what follows sits
 	-- at the right end (express_fare's tier with a gap after the speed,
 	-- vehicle_aging's age): margins top, right, bottom, left
@@ -110,5 +118,22 @@ function data()
 	-- base's in-row gap between cargo icons (entity_window_util.css.lua
 	-- stocks: 10), and base's plugin gap between the rows
 	a("!aom-prosperity-cargos FlowLayout", { innerSpacing = { 10, 4 } })
+	-- a button greyed for a reason (card_ui.lua button): enabled for its
+	-- tooltip, with the classes disabled and aom-refused, so base's
+	-- :disabled rules do not reach it; these copy them. Primary: the
+	-- ground NeutralDark (default.css.lua 91-94), the words NeutralVeryDark
+	-- (96-101); secondary: the border NeutralDark (116-119), the words
+	-- NeutralDark (builtin.css.lua 268-275). Under the mouse and pressed it
+	-- keeps that look: base's :hover and :active would light it as a
+	-- pressable one (builtin.css.lua 203-226, default.css.lua 81-90,
+	-- 108-115). On aom-refused only, so another mod's Button with the
+	-- classes primary and disabled is left alone
+	local PRIM, SEC = "Button!aom-refused!primary!disabled", "Button!aom-refused!secondary!disabled"
+	for _, st in ipairs({ "", ":hover", ":active" }) do
+		a(PRIM .. st, { backgroundColor1 = c.NeutralDark, borderColor = c.Invisible })
+		a(SEC .. st, { borderColor = c.NeutralDark, backgroundColor1 = c.Invisible })
+	end
+	a(PRIM .. " Button::Layout TextView", { color = c.NeutralVeryDark })
+	a(SEC .. " Button::Layout TextView", { color = c.NeutralDark })
 	return result
 end

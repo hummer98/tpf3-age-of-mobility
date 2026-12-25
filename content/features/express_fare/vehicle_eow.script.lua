@@ -73,9 +73,14 @@ local AoM_ExpressFareVehicle = react.RegisterPluginRecipe(vehicle_eow.VehicleEow
 	local c = cur:old()
 	local d = c.entity == params.entityId and c.data and c.data.fare or nil
 	if not d or not own then return ui.empty(builtin) end
-	-- the line's window, as base's vehicle window opens it from its line
+	-- the line's window, as base's vehicle window opens it from its line.
+	-- Only a missing fireEvent leaves the row plain text: base's react.lua
+	-- hands on api.gui.react.fireEvent, a callable engine value whose type()
+	-- is "table", not "function" (build 40460, BHP's e2e of 2026-12-12), so
+	-- a type check never made the button. A call that raises is caught by
+	-- guard.callback and logged once.
 	local line = type(d.line) == "table" and d.line.entity or nil
-	local open = line ~= nil and type(react.fireEvent) == "function" and guard.callback(NAME, "vehicle", params.entityId, "open line", function()
+	local open = line ~= nil and react.fireEvent ~= nil and guard.callback(NAME, "vehicle", params.entityId, "open line", function()
 		react.fireEvent(nil, "selectEntity", { entity = line, stack = true })
 	end) or nil
 	return ui.card(builtin, mods, { title = d.title, rows = rows(builtin, mods, d, open), params = params, localKey = "aomExpressFareVehicle" })

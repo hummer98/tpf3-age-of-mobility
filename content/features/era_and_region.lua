@@ -43,8 +43,8 @@ F.params = {
 		key = "notices",
 		name = { ja = "時代紹介の出し方", en = "Era introductions" },
 		tooltip = {
-			ja = "新しい年代になったとき、時代紹介を専用のポップアップで開くか、バニラの通知で出すか。最初の文化圏の解説は「出さない」以外なら通知で出る。この設定がどの値でも、文化圏は記録する。これまでの年代の紹介は、AoM ウィンドウの「時代と文化圏」タブの年代ボタンから読み直せる。",
-			en = "Whether each new decade opens a dedicated era-introduction popup or comes as a vanilla notification. The first cultural region explanation comes as a notification unless this is Off. The cultural region is recorded either way. Past decades' introductions can be reread from the decade buttons on the AoM window's \"Era & region\" tab.",
+			ja = "新しい年代になったとき、時代紹介を専用のポップアップで開くか、バニラの通知で出すか。最初の文化圏の解説は「出さない」以外なら通知で出る。この設定がどの値でも、文化圏は記録する。1900年代から今の年代までの紹介は、AoM ウィンドウの「時代と文化圏」タブの年代ボタンを押すと開く。",
+			en = "Whether each new decade opens a dedicated era-introduction popup or comes as a vanilla notification. The first cultural region explanation comes as a notification unless this is Off. The cultural region is recorded either way. The introduction of every decade from the 1900s to the current one opens from the decade buttons on the AoM window's \"Era & region\" tab.",
 		},
 		-- index 1 and 2 keep what "Show" / "Hide" were before (saves keep
 		-- the index): shown, now in the era popup, and off

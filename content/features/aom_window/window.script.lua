@@ -31,11 +31,18 @@ local view = require "hummer_age_of_mobility::/features/aom_window/view.lua"
 local events = require "hummer_age_of_mobility::/features/aom_window/events.lua"
 local hints = require "hummer_age_of_mobility::/features/aom_window/hints.lua"
 local ui = require "hummer_age_of_mobility::/features/aom_window/ui.lua"
+local statsView = require "hummer_age_of_mobility::/features/aom_window/stats_view.lua"
+local valuesUi = require "hummer_age_of_mobility::/features/aom_window/values_ui.lua"
 local logo = require "hummer_age_of_mobility::/features/aom_window/logo.lua"
 local devTests = require "hummer_age_of_mobility::/features/dev_tests/switch.lua"
 -- the industry window test event (a test of the upgrades' cards, taken
 -- here because this button is always mounted)
 local industryShow = require "hummer_age_of_mobility::/features/industry_upgrades/show_test.lua"
+-- the vehicle shop test event (vehicle_emissions' rows in vanilla's shop),
+-- taken here for the same reason
+local storeTest = require "hummer_age_of_mobility::/features/vehicle_emissions/store_test.lua"
+local attractDialog = require "hummer_age_of_mobility::/features/industry_closure/dialog.lua"
+local bannerProbe = require "hummer_age_of_mobility::/features/industry_closure/banner_probe.lua"
 
 -- GUI Lua state, one per game: what the window shows and what is selected
 local windowOpen = false
@@ -106,6 +113,13 @@ local hintTest = false
 -- false }), until the snapshot brings the save's value back the same
 -- (ui.lua kind "check": the box shows this meanwhile)
 local checks = {}
+-- The statistics tab (D-20261215-11): whether the GUI script was last told
+-- it is on screen (EV_STATS; nil: never told), and the window's redraw
+-- (set by its render) for a filter chosen by the test event. The filter
+-- itself is sel.statsFilter, kept while the window is open (not saved).
+local statsTold = nil
+local statsFilterTold = nil
+local windowRedraw = nil
 
 -- a few lines per kind, then quiet: SHOW and the reads come every second
 local function say(kind, msg)
@@ -119,7 +133,8 @@ end
 -- { tab = <key> } opens the window on that tab, page = n turns a paged
 -- tab, from = n starts the tab's page at its n-th block (to see the lower
 -- part without scrolling; blocks under a closed fold count too, though
--- they draw nothing), from = <fold key> at that fold's button (ui.lua
+-- they draw nothing), from = <fold key> at that fold's button, or at a
+-- keyed heading (the growth tab's "pyramid" and "towns"; ui.lua
 -- tabContent), open = <fold key> opens a folded table. Only
 -- what this window shows changes; nothing is sent to the game, and the
 -- GUI script never fires such a SHOW. The view of the test (from) goes
@@ -223,6 +238,33 @@ local function windowApi()
 	return ok and w or nil
 end
 
+-- Tells the GUI script whether the statistics tab is on screen (the
+-- window open on it), so its reader reads only then (stats_live.lua), and
+-- the filter chosen; only when that changed, or force (a new filter).
+-- From clicks and react events (allowed contexts, as read()). A failed
+-- call is not taken as told: the next TICK tries again.
+local function syncStats(force)
+	local want = windowOpen and sel.tab == view.STATS_TAB
+	-- (a filter that could not be sent goes again too)
+	if want == statsTold and sel.statsFilter == statsFilterTold and not force then return end
+	local ok, res = pcall(api.gui.fireGuiScriptEvent, view.UI_ID, view.EV_STATS, { open = want, filter = sel.statsFilter })
+	if ok then
+		statsTold, statsFilterTold = want, sel.statsFilter
+	else
+		say("stats", "statistics tab state not sent: " .. tostring(res))
+	end
+end
+
+-- The line window of line over the others (base's line manager does the
+-- same: selectEntity, stack = true keeps the open windows, this one too).
+-- A click's handler only. Returns whether the event went.
+local function openLine(line)
+	if line == nil or react.fireEvent == nil then return false end
+	local ok, err = pcall(react.fireEvent, nil, "selectEntity", { entity = line, stack = true })
+	if not ok then say("line", "line window not opened: " .. tostring(err)) end
+	return ok
+end
+
 -- the snapshot for the current selection; nil keeps what is shown
 local function read()
 	local ok, res = pcall(api.gui.fireGuiScriptEvent, view.UI_ID, view.EV_READ, {})
@@ -233,6 +275,17 @@ local function read()
 	-- the window keeps the last snapshot
 	say("read", "read failed: " .. tostring(ok and type(res) or res))
 	return nil
+end
+
+-- the statistics tab's filter chosen (its ComboBox, or the test event)
+local function chooseStatsFilter(key)
+	sel.statsFilter = key
+	syncStats(true)
+	-- read at once: the GUI script gives what is drawn now to the readout
+	-- (stats_live.setShown), not two seconds later (a click or a react
+	-- event: an allowed context)
+	if windowOpen then read() end
+	if windowRedraw then windowRedraw() end
 end
 
 -- the welcome page (AoM window) and the decade the popup opened by itself
@@ -273,6 +326,8 @@ local function welcomeClosed()
 end
 
 local AoMWindow, AoMEraPopup, AoMRuleHint
+-- the statistics tab's test events (below the window)
+local statsTestFilter, statsTestLine
 
 -- the popup's snapshot of a decade, or of the one-off event ev (then d is
 -- not read); nil when there is none to show
@@ -300,7 +355,10 @@ end
 -- music plays on under it, as under base's level-up sound. Called from
 -- openPopup only, so from react events and clicks (allowed contexts, as
 -- fireGuiScriptEvent), never from a render. Test views ring too: what is
--- checked with them is the window as the player gets it. A missing sound
+-- checked with them is the window as the player gets it. Not from the AoM
+-- window's decade buttons (D-20261210-02): the player asked for that
+-- introduction, so it is not news to announce, nor when such a button turns
+-- the open popup (whoever opened it) to another decade. A missing sound
 -- API or resource leaves the popup as it was, with one log line.
 local FANFARE_RES = "hummer_age_of_mobility::/features/aom_window/sound/aom_window_sfx.gres"
 local fanfareFiles = nil
@@ -346,8 +404,9 @@ local function closePopup(via)
 end
 
 -- opens the popup on decade d (or the one-off event ev, events.lua), or
--- turns the open one to it
-function openPopup(d, ev)
+-- turns the open one to it; quiet: no fanfare (a decade button,
+-- D-20261210-02)
+function openPopup(d, ev, quiet)
 	ev = type(ev) == "string" and ev or nil
 	d = not ev and tonumber(d) or nil
 	if not d and not ev then return false end
@@ -365,7 +424,7 @@ function openPopup(d, ev)
 		popupDecade, popupEvent = d, ev
 		if popupRefresh then popupRefresh() end
 		pcall(w.moveSingletonWindowToFront, AoMEraPopup)
-		if turned then fanfare() end
+		if turned and not quiet then fanfare() end
 		return true
 	end
 	popupDecade, popupEvent, popupSnap, popupPending, popupEventPending = d, ev, nil, nil, nil
@@ -379,7 +438,7 @@ function openPopup(d, ev)
 		return false
 	end
 	popupOpen = true
-	fanfare()
+	if not quiet then fanfare() end
 	return true
 end
 
@@ -548,6 +607,51 @@ local AoMSpeedChart = react.RegisterRecipe("AoM_SpeedChart", function(blk)
 	return builtin.BoxLayout{ meta = { localKey = key }, orientation = builtin.type.Orientation.Vertical, children = widgets }
 end)
 
+-- a colour of the graph (a chart's series takes no plain table); nil when
+-- the game does not make one
+local function vec4(r, g, b, a)
+	local ok, v = pcall(function() return api.type.Vec4f.new(r, g, b, a) end)
+	return ok and v or nil
+end
+
+-- The graph of prices and wages as its own recipe, its last tree kept
+-- while it is the same (as the speed chart): the tab's snapshot changes
+-- with every value on it. Mouse transparent, so the wheel scrolls the
+-- page over it, and the chart's own tooltip (the logarithms) stays away.
+local AoMIndexChart = react.RegisterRecipe("AoM_IndexChart", function(blk)
+	if react.setMouseTransparent then react.setMouseTransparent(true) end
+	local key = valuesUi.indexKey(blk)
+	local old = react.findOldChildByLocalKey and react.findOldChildByLocalKey(key) or nil
+	if old ~= nil then return old end
+	return builtin.BoxLayout{ meta = { localKey = key }, orientation = builtin.type.Orientation.Vertical,
+		children = { valuesUi.indexChart(builtin, blk, vec4) } }
+end)
+
+local function indexChart(blk)
+	if builtin.Chart == nil or builtin.Series == nil or vec4(1, 1, 1, 1) == nil then
+		say("index", "graph of prices and wages not drawn: no chart")
+		return nil
+	end
+	return AoMIndexChart(blk)
+end
+
+-- base's rating bar, as its statistics window's town table has it (not
+-- entity_window_util's of the same name, which fills otherwise); nil when
+-- this build has none (values_ui.lua then draws the same steps itself)
+local townReact = nil
+do
+	local ok, m = pcall(ug_require, "::/game_mechanics/towns/town_react_util.tl")
+	townReact = ok and type(m) == "table" and m.RatingBar ~= nil and m or nil
+end
+
+local function ratingBar(value, tip)
+	if not townReact then
+		say("bar", "base's rating bar not found, our own drawn")
+		return nil
+	end
+	return townReact.RatingBar{ value = value, numFractions = 5, hideText = true, showIcon = false, barTooltip = tip }
+end
+
 local function closeWindow(via)
 	-- removing the window calls onClose again
 	if not windowOpen then return end
@@ -563,6 +667,9 @@ local function closeWindow(via)
 	-- the welcome starts on its first page the next time; a test view ends
 	sel.page = 1
 	sel.from = nil
+	-- the statistics filter only while the window is open; its reader stops
+	sel.statsFilter = nil
+	syncStats()
 	local w = windowApi()
 	if w then pcall(w.removeAllWindows, AoMWindow) end
 	if openState then pcall(function() openState:set(false) end) end
@@ -605,6 +712,7 @@ AoMWindow = react.RegisterWrapperRecipe("AoM_Window", builtin.Window, function(_
 	-- turning a page changes no snapshot: this makes the new tree
 	local turns = react.useState(0)
 	local function redraw() turns:set((turns:old() or 0) + 1) end
+	windowRedraw = redraw
 	-- a new tree only when the content changed: every new tree may put the
 	-- scroll area back to the top
 	local function refresh()
@@ -620,10 +728,16 @@ AoMWindow = react.RegisterWrapperRecipe("AoM_Window", builtin.Window, function(_
 		react.onUnmount(function()
 			if windowOpen and (welcomeOpen or (lastSnap and lastSnap.welcome)) then welcomeUnsent = true end
 			windowOpen = false
+			windowRedraw = nil
+			sel.statsFilter = nil
+			-- the reader stops on the next TICK (syncStats there): no game API
+			-- here, an unmount runs in the tree's rebuild (as welcomeUnsent)
 			if openState then pcall(function() openState:set(false) end) end
 		end)
 	end
 	react.onEvent(view.EV_TICK, refresh)
+	-- the statistics reader has new figures (aom_window.lua gui.update)
+	react.onEvent(view.EV_STATS_READY, refresh)
 	react.onEvent(view.EV_SHOW, function(_, p)
 		if type(p) == "table" and p.welcome then
 			-- the welcome shown in it: its close counts again
@@ -642,6 +756,8 @@ AoMWindow = react.RegisterWrapperRecipe("AoM_Window", builtin.Window, function(_
 		-- not even a redraw (it may scroll the page back to the top)
 		if type(p) == "table" and type(p.tab) == "string" then
 			if not devTests.guiOn() then return end
+			-- the statistics tab shown or left by the test view (its reader)
+			syncStats()
 			refresh()
 			redraw()
 			return
@@ -653,13 +769,16 @@ AoMWindow = react.RegisterWrapperRecipe("AoM_Window", builtin.Window, function(_
 		onTab = function(key)
 			sel.tab = key
 			sel.from = nil
+			-- the statistics tab shown or left (its reader)
+			syncStats()
 			refresh()
 			-- the snapshot does not change with the tab: a new tree anyway
 			redraw()
 		end,
-		-- a decade button: its introduction in the popup
+		-- a decade button: its introduction in the popup, without the
+		-- fanfare (asked for by the player, D-20261210-02)
 		onDecade = function(d)
-			if openPopup(d) then endPopupTest() end
+			if openPopup(d, nil, true) then endPopupTest() end
 		end,
 		onPage = function(n)
 			sel.page = n
@@ -667,6 +786,8 @@ AoMWindow = react.RegisterWrapperRecipe("AoM_Window", builtin.Window, function(_
 			redraw()
 		end,
 		chart = function(blk) return AoMSpeedChart(blk) end,
+		indexChart = indexChart,
+		ratingBar = ratingBar,
 		-- the welcome page's check (the rule hints' switch): to the game
 		-- script as a command, after the click; the box shows the click
 		-- until the save's value comes back the same
@@ -685,6 +806,10 @@ AoMWindow = react.RegisterWrapperRecipe("AoM_Window", builtin.Window, function(_
 			end, "aom_window.hints")
 			redraw()
 		end,
+		-- the statistics tab: its filter (kept while the window is open), a
+		-- line's button: the line window over this one (which stays)
+		onStatsFilter = function(key) chooseStatsFilter(key) end,
+		onLine = function(id) openLine(id) end,
 		-- a folded table (the expected speeds under their chart): open / close
 		-- open: what the fold showed when clicked (a fold may be open by
 		-- default: ui.lua isOpen), so the click turns that over
@@ -729,7 +854,69 @@ local function openWindow(tab)
 	end
 	windowOpen = true
 	if openState then pcall(function() openState:set(true) end) end
+	-- opened on the statistics tab: its reader starts
+	syncStats()
 	return true
+end
+
+-- the statistics tab's model in the last snapshot (stats_view.model), or nil
+local function statsModel()
+	for _, t in ipairs(lastSnap and lastSnap.tabs or {}) do
+		if t.key == view.STATS_TAB and type(t.stats) == "table" then return t.stats end
+	end
+	return nil
+end
+
+-- One line for each statistics test event, so an e2e can tell from the
+-- log what it did
+local function testSay(msg)
+	local f = log and log.message or print
+	f("[AgeOfMobility] aom_window: test statistics: " .. msg)
+end
+
+-- The test event stats_filter ({ filter = "all" | "ROAD" | ... }): the
+-- filter chosen as the ComboBox would, on the statistics tab open (aom_window.show
+-- { tab = "stats" } first); one not among the options is refused
+statsTestFilter = function(p)
+	local key = type(p) == "table" and p.filter ~= nil and tostring(p.filter) or nil
+	local m = statsModel()
+	if not (windowOpen and sel.tab == view.STATS_TAB) or not m then
+		testSay("filter " .. tostring(key) .. " not chosen: the statistics tab is not open")
+		return
+	end
+	local keys = {}
+	for _, o in ipairs(m.options) do keys[#keys + 1] = o.key end
+	if statsView.filterOf(m, key) ~= key then
+		testSay("filter " .. tostring(key) .. " not chosen (options: " .. table.concat(keys, ", ") .. ")")
+		return
+	end
+	chooseStatsFilter(key)
+	testSay("filter " .. key .. " chosen (options: " .. table.concat(keys, ", ") .. ")")
+end
+
+-- The test event stats_line ({ list = "losing" | "top", row = n }): the
+-- n-th line's button of that list (of the filter chosen) pressed
+statsTestLine = function(p)
+	local which = type(p) == "table" and p.list ~= nil and tostring(p.list) or "top"
+	local n = type(p) == "table" and math.floor(tonumber(p.row) or 1) or 1
+	local m = statsModel()
+	if not (windowOpen and sel.tab == view.STATS_TAB) or not m then
+		testSay("line button " .. which .. " " .. n .. " not pressed: the statistics tab is not open")
+		return
+	end
+	local f = statsView.filterOf(m, sel.statsFilter)
+	local t3 = m.t3[f]
+	local row = nil
+	for _, l in ipairs(t3 and t3.lists or {}) do
+		if l.which == which then row = l.rows[n] end
+	end
+	if not row then
+		testSay("line button " .. which .. " " .. n .. " not pressed: no such row (filter " .. f .. ", table 3 " .. tostring(t3 and t3.status) .. ")")
+		return
+	end
+	local sent = openLine(row.id)
+	testSay("line button " .. which .. " " .. n .. " pressed: line " .. tostring(row.id) .. " " .. tostring(row.name):sub(1, 40) ..
+		" (filter " .. f .. "), selectEntity " .. (sent and "sent" or "not sent"))
 end
 
 -- the test event seen_test (view.EV_SEEN_TEST): the open windows it
@@ -745,12 +932,16 @@ local AoM_Button = react.RegisterPluginRecipe(main_mod_button_area.MainModButton
 	-- shown once the GUI script says the feature is on (its first TICK)
 	local visible = react.useState(false)
 	local open = react.useState(windowOpen)
+	-- an aom_store.open waiting for its steps (vehicle_emissions/store_test.lua)
+	local storeWaiting = react.useState(false)
 	openState = open
 	react.onEvent(view.EV_TICK, function(_, p)
 		-- the game script's dev_tests switch, for devTests.guiOn
 		devTests.noteTick(p)
 		if not visible:old() then visible:set(true) end
 		if welcomeUnsent and not windowOpen then welcomeClosed() end
+		-- a statistics state that could not be sent, again
+		syncStats()
 		swept = false
 		-- the industry window test's scroll asked again (show_test.lua)
 		industryShow.tick(react)
@@ -775,6 +966,42 @@ local AoM_Button = react.RegisterPluginRecipe(main_mod_button_area.MainModButton
 	-- upgrades' card (industry_upgrades/show_test.lua)
 	react.onEvent(industryShow.EV, function(_, p) industryShow.show(react, devTests, p) end)
 	react.onEvent(industryShow.EV_DONE, function(_, p) industryShow.done(p) end)
+	-- the vehicle shop test (dev_tests on): vanilla's shop opened through
+	-- its own "buyVehicles" a step after the open one is closed, and
+	-- closed (vehicle_emissions/store_test.lua). The step is registered
+	-- only while an open waits, as the upgrades' card does: with the tools
+	-- off it never is. What decides is the test's own job (storeTest.hasJob);
+	-- storeWaiting is set, never compared, only to have the button drawn
+	-- again (its old() may still give the last render's value, so a close
+	-- and an open in one frame could leave it wrong either way).
+	-- aom_store.state only logs this state's record (any time)
+	local storeDeps = { windowApi = windowApi, setWaiting = function(on) storeWaiting:set(on) end }
+	react.onEvent(storeTest.EV_OPEN, function(_, p) storeTest.open(react, devTests, p, storeDeps) end)
+	react.onEvent(storeTest.EV_CLOSE, function() storeTest.close(react, devTests, storeDeps) end)
+	react.onEvent(storeTest.EV_STATE, function() storeTest.report() end)
+	if react.onStep and (storeWaiting:old() or storeTest.hasJob()) then
+		react.onStep(function()
+			local ok, err = pcall(storeTest.step, react)
+			if not ok then storeTest.say("step failed: " .. tostring(err)) end
+		end)
+	end
+	-- the attraction's confirmation (dev_tests on; e2e sends no clicks):
+	-- opened for { town, tag } as a click with the tool would, and its
+	-- attracting button pressed (industry_closure/dialog.lua)
+	react.onEvent(attractDialog.EV_TEST_OPEN, function(_, p)
+		if not devTests.guiOn() then return devTests.refuse(attractDialog.EV_TEST_OPEN) end
+		attractDialog.testOpen(react, p)
+	end)
+	react.onEvent(attractDialog.EV_TEST_CONFIRM, function()
+		if not devTests.guiOn() then return devTests.refuse(attractDialog.EV_TEST_CONFIRM) end
+		attractDialog.testConfirm()
+	end)
+	-- the town window's attraction line, one log line of its state
+	-- (industry_closure/banner_probe.lua)
+	react.onEvent(bannerProbe.EV_TEST, function()
+		if not devTests.guiOn() then return devTests.refuse(bannerProbe.EV_TEST) end
+		bannerProbe.report()
+	end)
 	-- the button is always there (also while hidden): it hears the sweep
 	react.onEvent("closeAllWindows", function() swept = true end)
 	-- the test hide: taken with the development test tools off as well. An
@@ -783,6 +1010,16 @@ local AoM_Button = react.RegisterPluginRecipe(main_mod_button_area.MainModButton
 	-- event's window, a rule hint) for its frames; it only closes, marks
 	-- nothing, and comes only from an outside tool
 	react.onEvent(view.EV_HIDE, function(_, p) hideAll(p) end)
+	-- the statistics tab's test events (dev_tests on; e2e sends no clicks):
+	-- its filter chosen, a line's button pressed, as the player would
+	react.onEvent(view.EV_STATS_FILTER, function(_, p)
+		if not devTests.guiOn() then return devTests.refuse(view.EV_STATS_FILTER) end
+		statsTestFilter(p)
+	end)
+	react.onEvent(view.EV_STATS_LINE, function(_, p)
+		if not devTests.guiOn() then return devTests.refuse(view.EV_STATS_LINE) end
+		statsTestLine(p)
+	end)
 	-- the other test events: only with the development test tools on
 	react.onEvent(view.EV_SHOW, function(_, p)
 		if type(p) == "table" and p.welcome then
@@ -944,7 +1181,7 @@ local testing = {
 	state = function() return { open = windowOpen, sel = sel, snap = lastSnap, welcomeOpen = welcomeOpen, welcomeUnsent = welcomeUnsent,
 		popupOpen = popupOpen, popupDecade = popupDecade, popup = popupSnap, popupSel = popupSel,
 		popupEvent = popupEvent, popupTest = popupTest,
-		hintOpen = hintOpen, hintKey = hintKey, hint = hintSnap, hintTest = hintTest, checks = checks } end,
+		hintOpen = hintOpen, hintKey = hintKey, hint = hintSnap, hintTest = hintTest, checks = checks, statsTold = statsTold } end,
 	open = openWindow, close = closeWindow, read = read,
 	openPopup = openPopup, closePopup = closePopup, hide = hideAll, isTestShow = isTestShow,
 	openHint = openHint, closeHint = closeHint,
@@ -957,6 +1194,7 @@ local testing = {
 		popupTest, popupRedraw = false, nil
 		fanfareFiles, fanfareSaid = nil, false
 		hintOpen, hintKey, hintSnap, hintRefresh, hintTest, checks = false, nil, nil, nil, false, {}
+		statsTold, statsFilterTold, windowRedraw = nil, nil, nil
 	end,
 }
 

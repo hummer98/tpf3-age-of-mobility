@@ -8,17 +8,17 @@ Why Age of Mobility Rework's rules are as they are, area by area. The rules them
 
 ## The whole idea
 
-Transport Fever 3 stands on a very strong base for a transport game: every resident travels from home to a destination, vehicles really run, and towns grow as a result. Yet the more I played, the more the most efficient strategy became "ignore industry, keep running old trains, and carry only passengers." This mod was made to explore whether the game could be more fun if things worked a little differently. It aims for a game that rewards hauling and rewards playing well.
+Transport Fever 3 is an outstanding transport game, where every resident travels from home to a destination, vehicles really run, and towns grow as a result. But carrying passengers faster, or delivering cargo well before its deadline, brings the same fare and the same town experience. The more I played, the more it felt to me that the most efficient strategy was to "ignore industry, keep running old trains, and carry only passengers." I made this mod to make speed matter again.
 
 ## Expected speed
 
-As the tea clippers racing to bring the new season's tea to London show, the history of transport has always been a battle for speed too. Yet vanilla offers little reward for carrying things fast; the penalty for being late is what stands out, and there is little to drive you towards efficient transport. So this mod brings in what passengers expect of their transport, the expected speed, and towns served faster than that earn more experience. The expected speed rises with the times, and what residents demand keeps getting stricter.
+As the tea clippers racing to bring the new season's tea to London show, the history of transport has always been a battle for speed too. Yet vanilla offers little reward for carrying things fast; the penalty for being late is what stands out, and there is little to drive you towards efficient transport. So this mod brings in what passengers expect of their transport, the expected speed, and towns served faster than that earn more town experience. The expected speed rises with the times, and what residents demand keeps getting stricter.
 
-Even so, within a town speed makes little difference. Stops are close together, so a faster vehicle saves hardly any time, and in town a faster tram mostly just makes more noise. That is why only trips between towns are compared with the expected speed, and that expectation keeps rising until motorways and high-speed railways become commonplace.
+Even so, within a town speed makes little difference. Stops are close together, so a faster vehicle saves hardly any time. That is why only trips between towns are compared with the expected speed, and that expectation keeps rising until motorways and high-speed railways become commonplace.
 
-- Features: Passenger XP by trip speed
+- Features: Town XP by trip speed
 
-In vanilla, trams and light rail are very well favoured and railways tend to lose out. So the express fare applies to railways, and trams and light rail are left out. As cars get faster the limited express threshold rises and is harder to reach, so the limited express's rate rises with the era too. The super express threshold, 150 km/h on average with stops, is set as railways' last goal, reached only by running high-speed trains on a large map with long distances between stations.
+In vanilla, trams and light rail are very well favoured and railways tend to lose out. So the express fare applies to railways, and trams and light rail are left out. Speed is measured as the average running speed, with time at stops not counted: the map's scale puts stations much closer together than in history, so if stops were counted, a line's rating would depend more on how long boarding takes than on how fast its trains are. The express threshold levels off from the 1960s, when ordinary trains stop getting faster. The limited express threshold rises by decade so that the era's fast trains alone do not reach it, and the limited express's rate rises with it. The super express threshold, 150 km/h, is set as railways' last goal, reached only with a large investment in high-speed rail and a carefully planned layout of stations.
 
 - Features: Express fares
 
@@ -28,9 +28,9 @@ In vanilla, the more you ship from an industry, the more it grows by itself, and
 
 - Features: Industry auto-extension speed
 
-Anyone who has played deep into the game has probably found vanilla's pollution balance unfair. The root of it, I believe, is a model that adds up the pollution of every industry in a town and leaves the player almost no way to act other than not using them. So in this mod, an industry's pollution control is an upgrade that works only while you keep supplying it with cargo. Industries, like towns, need cargo delivered all the time, so keeping them running calls for a more developed distribution network.
+Vanilla adds up the pollution of every industry in a town, yet leaves the player almost nothing to do about it other than not using them. So in this mod, an industry's pollution control is an upgrade that works only while you keep supplying it with cargo. Industries, like towns, need cargo delivered all the time, so keeping them running calls for a more developed distribution network.
 
-- Features: Industry upgrades (pollution control, boost, storage), Pollution factors (no greenify effect)
+- Features: Upgrades (pollution control, boost, storage), Pollution factors (no greenify effect)
 
 > The industry upgrades were inspired by Stardorn's mod Industry Upgrades on mod.io. The idea of fitting an output boost and extra storage to each industry comes from it. Many thanks for a great idea.
 
@@ -54,7 +54,7 @@ Vanilla towns could mark you down for late cargo or for passengers kept waiting,
 
 This mod sees a town's growth not as a matter of headcount but of how steadily the cargo it wants arrives. Even when the population does not grow, the town keeps growing as long as the cargo it wants keeps arriving.
 
-- Features: Late-game XP by prosperity
+- Features: Late-game town XP by prosperity
 
 ## Economy
 
@@ -62,7 +62,7 @@ In vanilla, "inflation" meant two effects. One: fare income falls a little with 
 
 - Features: Price and wage indices, No rank fare correction
 
-Both are hard to make sense of as game design, so in this mod inflation means just what it says in everyday life: money losing its value. Fares, the costs of buildings, track and roads, and vehicle prices all rise together with the price index (1.5% a year at "Normal" inflation); each vehicle's crew cost follows the wage index (2.5% a year at "Normal").
+So in this mod inflation means what it says in everyday life: money losing its value. Fares, the costs of buildings, track and roads, and vehicle prices all rise together with the price index (1.5% a year at "Normal" inflation); each vehicle's crew cost follows the wage index (2.5% a year at "Normal").
 
 In history, too, competition between transport companies pushed fares down while the cost of carrying kept rising, so lines paid less and less, and today's transport companies are pressed for the utmost efficiency. In this mod too, wages rise faster than prices as the eras pass, and lines that once paid their way with few passengers gradually stop paying.
 
@@ -116,13 +116,13 @@ Transport Fever 3 は、住民一人ひとりが家から目的地まで移動�
 
 #### 期待速度と速達性
 
-新茶をいち早くロンドンへ届けようと競ったティークリッパーの物語に代表されるように、運輸の歴史もまた、いつも“速さ”との戦いでした。ところがバニラには速く運ぶことへの報酬が乏しく、遅れたときのペナルティばかりが目立ち、効率のよい輸送を目指す動機づけに欠けていました。そこでこの MOD では、旅客が交通機関に寄せる期待（期待速度）という考え方を取り入れ、それを上回る速さで運んだ町ほど経験値が増えるようにしました。期待速度は時代とともに上がり、住民の求める水準はどんどん厳しくなっていきます。
+新茶をいち早くロンドンへ届けようと競ったティークリッパーの物語に代表されるように、運輸の歴史もまた、いつも“速さ”との戦いでした。ところがバニラには速く運ぶことへの報酬が乏しく、遅れたときのペナルティばかりが目立ち、効率のよい輸送を目指す動機づけに欠けていました。そこでこの MOD では、旅客が交通機関に寄せる期待（期待速度）という考え方を取り入れ、それを上回る速さで旅客が着いた町ほど、町の経験値が増えるようにしました。期待速度は時代とともに上がり、住民の求める水準はどんどん厳しくなっていきます。
 
-とはいえ、町の中の移動は、速さで差がつきにくいものです。停留所の間が短いので、速い車両を入れても時間はほとんど縮まらず、町の中では、速いトラムは騒音を増やすだけです。そこで、期待速度と比べるのは町と町の間の移動だけにしました。その期待速度は、高速道路と高速鉄道が当たり前になる時代まで上がり続けます。
+とはいえ、町の中の移動は、速さで差がつきにくいものです。停留所の間が短いので、速い車両を入れても時間はほとんど縮まりません。そこで、期待速度と比べるのは町と町の間の移動だけにしました。その期待速度は、高速道路と高速鉄道が当たり前になる時代まで上がり続けます。
 
-- 機能: 速達性で旅客の経験値を増やす
+- 機能: 速達性で町の経験値を増やす
 
-バニラでは、トラムとライトレールが非常に優遇されていて、鉄道が不利になりがちです。そこで特急料金は鉄道を対象にし、トラムとライトレールは外しました。自家用車が速くなるほど特急の基準は上がって届きにくくなるので、特急の率も時代とともに上げました。超特急の基準は停車込みの平均で 150 km/h とし、駅の間を長く取れる広いマップで高速鉄道を走らせてやっと届く、鉄道の最後の目標に位置づけました。
+バニラでは、トラムとライトレールが非常に優遇されていて、鉄道が不利になりがちです。そこで特急料金は鉄道を対象にし、トラムとライトレールは外しました。速さは、停車時間を数えずに測ります。マップの縮尺のために駅の間は史実よりずっと短く、停車を含めて測ると、車両の速さより乗り降りにかかる時間で認定が決まってしまうからです。急行の基準は、ふつうの車両の速さが頭打ちになる1960年代から横ばいにしました。特急の基準は、その時代の速い車両を走らせるだけでは届かないよう年代ごとに上げ、そのぶん特急の率も時代とともに上げました。超特急の基準は 150 km/h です。高速鉄道に大きく投資し、駅の配置を綿密に計画してやっと届く、鉄道の最後の目標に位置づけました。
 
 - 機能: 特急料金（速い路線の割増）
 
@@ -132,7 +132,7 @@ Transport Fever 3 は、住民一人ひとりが家から目的地まで移動�
 
 - 機能: 産業の自動拡張の速さ
 
-ゲームをやりこむほど、バニラの公害のバランスに理不尽な思いをした人は多いのではないでしょうか。その元凶は、町の中のすべての産業の公害を足し合わせて評価し、プレイヤーには「使わない」以外にほとんど手を出せない仕組みにある、と私は考えました。そこでこの MOD では、産業の公害対策を、貨物を供給し続けることで効くアップグレードとして作りました。町と同じく産業にも貨物を届け続ける必要があるので、産業を保つには、より高度な流通網を整えることになります。
+バニラでは、町の中のすべての産業の公害を合算して評価するのに、プレイヤーには、その産業を「使わない」以外にほとんど打つ手がありませんでした。そこでこの MOD では、産業の公害対策を、貨物を供給し続けることで効くアップグレードとして作りました。町と同じく産業にも貨物を届け続ける必要があるので、産業を保つには、より高度な流通網を整えることになります。
 
 - 機能: 産業のアップグレード（公害対策・増産・在庫）、公害の係数（緑化の効果を無効化）
 
@@ -158,7 +158,7 @@ Transport Fever 3 は、住民一人ひとりが家から目的地まで移動�
 
 町の成長は、人の数ではなく、欲しい貨物がどれだけ安定して届くかで決まるものと考えました。人口が伸びなくても、欲しい貨物が届き続ければ町は育ち続けます。
 
-- 機能: 豊かさで終盤の経験値を増やす
+- 機能: 豊かさで終盤の町の経験値を増やす
 
 #### 経済
 
@@ -166,7 +166,7 @@ Transport Fever 3 は、住民一人ひとりが家から目的地まで移動�
 
 - 機能: 物価指数と人件費指数、ランクによる運賃補正をなくす
 
-どちらも理解しがたいゲームデザインなので、この MOD では、世間一般で言う「インフレ」の文字どおり、お金の値打ちが下がる仕組みにしました。運賃も、建物・線路・道路の費用も、車両の値段も、物価指数（インフレ「普通」で年1.5%）に合わせて同じ割合で上がります。車両ごとの乗務員の費用は、人件費指数（同じく年2.5%）に合わせて上がります。
+そこでこの MOD では、世間一般で言う「インフレ」と同じように、お金の値打ちが下がる仕組みにしました。運賃も、建物・線路・道路の費用も、車両の値段も、物価指数（インフレ「普通」で年1.5%）に合わせて同じ割合で上がります。車両ごとの乗務員の費用は、人件費指数（同じく年2.5%）に合わせて上がります。
 
 また史実では、運輸会社どうしの競争で運賃が下がる一方、運送にかかるコストは上がり続けて採算は悪くなる一方となり、今日の運送会社は極限の効率を求められるようになりました。この MOD でも、時代が進むと人件費が物価より速く上がり、以前は少ない乗客でも採算が取れた路線が、次第に採算割れになっていきます。
 

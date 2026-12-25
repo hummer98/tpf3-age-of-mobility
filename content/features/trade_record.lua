@@ -17,8 +17,8 @@ local F = {}
 F.id = "trade_record"
 F.name = { ja = "産業の取引実績", en = "Industry trade record" }
 F.description = {
-	ja = "毎月1回、すべての産業の出荷の評価（バニラの「生産の評価 × 出荷量 ÷ 生産量（上限1）」）を読み、閾値を超えた月の数を直近の期間で記録する。ゲームの動きは何も変えない。産業のアップグレードの増産の条件には使わない（そちらは取引量）。",
-	en = "Once a month every industry's shipping is read (vanilla's \"production rating x shipped / output, at most 1\") and the months above a threshold in a recent window are recorded. Nothing in the game changes; the industry upgrades' boost does not use it (it uses the trade volume instead).",
+	ja = "毎月1回、すべての産業の出荷の評価（バニラの「生産の評価 × 出荷量 ÷ 生産量（上限1）」）を読み、閾値以上の月の数を直近の期間で記録する。ゲームの動きは何も変えない。産業のアップグレードの増産の条件には使わない（そちらは取引量）。",
+	en = "Once a month every industry's shipping is read (vanilla's \"production rating x shipped / output, at most 1\") and the months at or above a threshold in a recent window are recorded. Nothing in the game changes; the industry upgrades' boost does not use it (it uses the trade volume instead).",
 }
 F.defaultEnabled = true
 

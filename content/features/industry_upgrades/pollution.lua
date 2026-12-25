@@ -5,6 +5,7 @@
 -- fitting and the upkeep only, and when the cargo runs out the industry is
 -- back to its vanilla pollution, nothing worse (D-20261115-29). Any measure
 -- of the era's technology can be fitted at any time (no gate, D-20261115-28),
+-- one level up at a time from the first (D-20261201-11),
 -- and the later the era, the more cargo types a measure takes (a design
 -- rule): one, one, two, two, three, three and four (D-20261117-54), four at
 -- most so an industry of four stocks still takes the seventh step within
@@ -33,12 +34,30 @@ M.ID = "pollution"
 -- trading-record gate (D-20261115-28)
 M.NEEDS_INPUT = true
 M.NEEDS_FACTORS = true
--- only the era's newest measure can be fitted (D-20261116-80): an older one
--- is never worth building; one already fitted keeps working as the years pass
-M.LATEST_ONLY = true
--- steps named by technology and start year, "(1925-)" (D-20261116-80)
-M.DATED = true
+-- from the first level, one level up at a time to the newest out by the
+-- year, one level down or out at no cost (D-20261201-11, replacing
+-- D-20261116-80's newest measure only: that made a jump in money and
+-- cargo at the turn of each era, and left no way back to one cargo when a
+-- second ran short); named by level as the boost and storage are
+M.ONE_STEP = true
 M.GATED = false
+-- a cargo never asks less than at a lower level (recipe.needs, as the
+-- boost, D-20261207-09: 「産業と同じように下の段を減らさないようにしたい」):
+-- the step that adds a slot raises the reference weight, which would
+-- shrink what the slots before it asked (clay 4.0% -> 2.7% at step 3).
+-- Compared cargo by cargo, so a slot that takes another candidate
+-- (M.select) asks its own amount. The shares and REFERENCE_WEIGHTS stay;
+-- step 7's larger share (D-20261117-51) is untouched.
+M.KEEPS_LOWER = true
+-- the steps that add no slot (2, 4 and 6) ask this many times what the
+-- step below asked of the newest slot's cargo (recipe.needs,
+-- D-20261209-02: 「はい、段ごとに増やしたいです。」 -> 「rec」): a pair of
+-- steps shares its share and reference weight, so the second asked what
+-- the first did and only the factor moved (clay 4.0% at steps 1 and 2).
+-- Only the newest slot: the older ones went up at their own step, and
+-- KEEPS_LOWER carries every raise up. Provisional, to be tuned in a test
+-- game.
+M.STEP_UP = 1.5
 -- construction param (all mods share one params table): the step, 1-based
 -- like every construction param (value 1 = none, see M.step)
 M.PARAM_KEY = "hummer_aom_upg_pollution"
@@ -110,7 +129,11 @@ M.ROLES = {
 -- industry, a works passing nothing over, asks with the orders as they
 -- are (clay 16; + chemicals 8; + plastic 4; + sheet metal 8). An amount
 -- is the step's share / this x the cargo's weight x the production, so
--- the reference industry asks the share it asked before. Kept as numbers,
+-- the reference industry asks the share it asked before (by the share
+-- alone: M.KEEPS_LOWER then lifts a lower step's cargo back to its amount
+-- there, D-20261207-09, and M.STEP_UP raises the newest slot at steps 2,
+-- 4 and 6, D-20261209-02: so the reference asks 4.0, 6.0, 7.3, 8.0, 8.6,
+-- 8.9 and 12.7%). Kept as numbers,
 -- not summed from the orders: a changed order is not to change the
 -- money of every industry by itself (a test says when they part).
 M.REFERENCE_WEIGHTS = { 16, 16, 24, 24, 28, 28, 36 }
@@ -201,37 +224,46 @@ M.GROUP_KEY = "hummer_aom_upg_group"
 -- exhaust and chemicals named the cargo of before), and every rawName
 -- (mines, quarries, wells, farms, forests and fisheries alike: no mine
 -- words). The other steps' names stay.
+-- A step's cost is what that level up costs (D-20261201-11, 「段は差額で
+-- OK」): the step up to it pays it, so the sum up to a step is the fitting
+-- a step cost when it was fitted outright (20, 40, 80, 150, 250, 400 and
+-- 800 x 10,000).
 M.STEPS = {
-	{ key = "stacks", year = 1900, f = 0.8,
+	-- The factors and the first two years (D-20261215-01): the steps that
+	-- add a cargo type (1, 3, 5, 7) take much more away than the ones that
+	-- only ask more of it (2, 4, 6); level 1 from 1910 and level 2 from 1930,
+	-- as the towns' early sensitivity (exposure.lua, 25-30%) hardly asks for
+	-- more before.
+	{ key = "stacks", year = 1910, f = 0.7,
 		name = { ja = "沈殿・ろ過設備", en = "Settling tanks and filters" },
 		rawName = { ja = "沈殿池", en = "Settling ponds" },
 		cost = 200000, upkeep = 5000 },
-	{ key = "cyclone", year = 1920, f = 0.65,
+	{ key = "cyclone", year = 1930, f = 0.6,
 		name = { ja = "サイクロン集塵機", en = "Cyclone dust collectors" },
 		rawName = { ja = "散水による防じん", en = "Dust-suppression sprays" },
-		cost = 400000, upkeep = 10000 },
-	{ key = "esp", year = 1950, f = 0.5,
+		cost = 200000, upkeep = 10000 },
+	{ key = "esp", year = 1950, f = 0.4,
 		name = { ja = "電気集塵機", en = "Electrostatic precipitators" },
 		rawName = { ja = "土留め・緑化", en = "Retaining walls and planting" },
-		cost = 800000, upkeep = 20000 },
-	{ key = "fgd", year = 1970, f = 0.35,
+		cost = 400000, upkeep = 20000 },
+	{ key = "fgd", year = 1970, f = 0.36,
 		name = { ja = "排煙脱硫装置", en = "Flue-gas desulphurisation" },
 		rawName = { ja = "表土の保全と復元", en = "Topsoil conservation and restoration" },
-		cost = 1500000, upkeep = 35000 },
-	{ key = "denox", year = 1990, f = 0.25,
+		cost = 700000, upkeep = 35000 },
+	{ key = "denox", year = 1990, f = 0.18,
 		name = { ja = "脱硝・触媒装置", en = "DeNOx and catalysts" },
 		rawName = { ja = "排水処理設備", en = "Waste-water treatment plant" },
-		cost = 2500000, upkeep = 55000 },
-	{ key = "advanced", year = 2010, f = 0.15,
+		cost = 1000000, upkeep = 55000 },
+	{ key = "advanced", year = 2010, f = 0.12,
 		name = { ja = "高度処理", en = "Advanced treatment" },
 		rawName = { ja = "排水の高度処理", en = "Advanced waste-water treatment" },
-		cost = 4000000, upkeep = 80000 },
+		cost = 1500000, upkeep = 80000 },
 	-- the endgame (D-20261117-51, provisional): three times the sixth's
 	-- amount (share), twice its upkeep
 	{ key = "zero", year = 2030, f = 0.03, share = 0.12,
 		name = { ja = "ゼロエミッション設備", en = "Zero-emission plant" },
 		rawName = { ja = "流出防止の完備", en = "Full spill containment" },
-		cost = 8000000, upkeep = 160000 },
+		cost = 4000000, upkeep = 160000 },
 }
 for i, s in ipairs(M.STEPS) do
 	s.cargo = {}
@@ -279,6 +311,23 @@ function M.unlocked(year)
 	return n
 end
 
+-- What a read from outside sees of one industry's pollution control
+-- (D-20261130-15: a remote tool's read-only eval,
+-- docs/industry_upgrades_ingame.md 2b), so a test play can be asked
+-- "which level, up to which, and for how much" without changing the
+-- game. params: the construction's (world.params); year: the game's;
+-- index: the price index (nil: 1, the money before it). Returns { step
+-- (fitted, 0 none), top (the highest level out by the year), next (step
+-- + 1, nil past the last), nextYear, nextOut (next is out by the year:
+-- the card offers it), nextCost (next's money x index) }
+function M.readout(params, year, index)
+	local step = M.step(params)
+	local nxt = M.STEPS[step + 1] and step + 1 or nil
+	local top = M.unlocked(year)
+	return { step = step, top = top, next = nxt, nextYear = nxt and M.STEPS[nxt].year or nil,
+		nextOut = nxt ~= nil and nxt <= top, nextCost = nxt and M.cost(nxt, index) or nil }
+end
+
 -- the yearly cargo of a step against the production capacity (recipe.needs):
 -- the step's own share, else recipe's SHARE (0.04)
 function M.share(step)
@@ -299,6 +348,7 @@ local function scaled(amount, index)
 	return math.floor(amount * index + 0.5)
 end
 
+-- the money of the level up to step (a level down or out costs nothing)
 function M.cost(step, index)
 	local s = M.STEPS[tonumber(step) or 0]
 	return s and scaled(s.cost, index) or 0
@@ -307,9 +357,11 @@ end
 -- The upkeep a month (D-20261116-74, item 5): the step's price per unit of
 -- pollution taken away a year x the industry's pollution x (1 - f) / 12.
 -- The price is set so an industry of pollution 250 pays the step's earlier
--- flat upkeep (s.upkeep): 1,200 a unit and year for the first step up to
--- about 4,500 for the last (the cleaning plant's 1,000 a unit is the
--- yardstick, a measure at the source and of a later era costs more). The
+-- flat upkeep (s.upkeep): with D-20261215-01's factors 800 a unit and year
+-- for the first step, about 4,400 for the sixth and 7,900 for the seventh
+-- (the cleaning plant's 1,000 a unit is the yardstick, a measure at the
+-- source and of a later era costs more). The factors moved the price, not
+-- the upkeep: (1 - f) cancels out, the money at 250 is s.upkeep still. The
 -- extra step the output boost lifts (250 -> 500) is not added
 -- (D-20261116-74, item 6): the resource's producing value is used.
 function M.unitPrice(step)
@@ -531,7 +583,7 @@ function M.fromYear(c)
 	-- a candidate of a pollution control slot is asked from the year of
 	-- the step that adds the slot, whichever one a map's industry is
 	-- fitted with, in either table (so chemicals is a substitute from
-	-- 1900, for the boost too: a saw mill's first level takes chemicals)
+	-- 1910, the first step's year since D-20261215-01)
 	for _, t in pairs(M.TABLES) do
 		for _, slot in ipairs(t) do
 			local y = M.STEPS[slot.from] and M.STEPS[slot.from].year

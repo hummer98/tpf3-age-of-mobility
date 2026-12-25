@@ -22,9 +22,12 @@
 -- Its boostFactor is tiny (0 asserts "slr.boostFactor > .0f", Industry
 -- Upgrades): production x 1.011. But any running booster sets vanilla's
 -- boostFromRule, which lifts the emission index by one (emissions.script:
--- producing and boostFromRule -> +1, e.g. 250 -> 500), so the game script
--- takes that step back out of the factor (M.compensation) whenever ours is
--- the only booster that runs. The small boostFactor (M.BOOST) also tells our
+-- producing and boostFromRule -> +1, e.g. a works' 250 -> 375 pollution and
+-- 20 -> 40 noise from build 40459), so where ours is the only booster that
+-- runs, emission_factors hides that step from the vanilla update
+-- (emission_factors/swap.lua) and the factor is f itself; where that cannot
+-- work, the factor takes the step back out by a ratio of the levels
+-- (M.factor, the stricter of pollution's and noise's). The small boostFactor (M.BOOST) also tells our
 -- rule apart: vanilla boosters have 0.5 and more, Industry Upgrades' order
 -- booster 0.001.
 -- The output boost (boost.lua) uses the same stocks and rule with its own
@@ -103,6 +106,34 @@ function M.productionPerYear(rules)
 	return best
 end
 
+-- A construction resource's rules (world.resource: the .con's
+-- stockListConfig.rules, which carry no consumptionFactor) as vanilla's
+-- industryutil builds them for these params: every production rule with
+-- consumptionFactor = params.sizeFactor, the boosters none. The card plans
+-- (M.plan) from the resource, the rebuild (M.apply) from the built rules:
+-- without this a smaller industry's card promised the full size's cargo
+-- (sizeFactor 0.538: 52 a year shown, 28 built; e2e 2026-12-09). When the
+-- params have no sizeFactor, the rules as they are. An industry whose own
+-- updateFn does not use industryutil may build no consumptionFactor even
+-- with a sizeFactor in its params: there the card may still differ from
+-- the rebuild. Copies: the resource's rules are cached (world.resource)
+-- and shared.
+function M.sizedRules(rules, params)
+	local f = type(params) == "table" and tonumber(params.sizeFactor) or nil
+	local out = {}
+	for i, r in ipairs(type(rules) == "table" and rules or {}) do
+		if f and type(r) == "table" then
+			local c = {}
+			for k, v in pairs(r) do c[k] = v end
+			c.consumptionFactor = (not c.booster) and f or nil
+			out[i] = c
+		else
+			out[i] = r
+		end
+	end
+	return out
+end
+
 -- The weight of the reference cargo of a kind's step (D-20261120-26 item
 -- 5): the step's share is what that reference asks in all, so the step's
 -- unit is share / this, and a cargo asks unit x its weight (groups.lua:
@@ -137,14 +168,39 @@ end
 -- "or": any one of it feeds the rule, each need marked any), referenceWeight
 -- (in place of the kind's), workers (the level sets the person capacity
 -- too, recipe.apply), perYear (function(cargo): the year's amount itself,
--- not by the production: a raw industry's food, raw_boost.foodPerYear) };
--- returned as the second value.
+-- not by the production: a raw industry's food, raw_boost.foodPerYear),
+-- shares ({ [short name] = share }: a cargo's own yearly share of the
+-- production, in place of the unit x its weight, M.yearly; the boost's
+-- level 5, D-20261210-12) }; returned as the second value.
 -- With perYear and the food's own rules (an "or" under raw_boost.FOOD_OR
 -- "rules", M.oneRuleEach) a need is one unit a cycle, perYear cycles a
 -- year (D-20261126-26: 「消費は1個ずつ」); with one rule of sets the
 -- cycles are M.RATE, and the lot the year's amount over them.
 function M.oneRuleEach(opts)
 	return type(opts) == "table" and opts.any == true and rawBoost.FOOD_OR == "rules"
+end
+
+-- the year's amount of every cargo of a step's list by the production
+-- (M.needs), before any factor and the lot: { [i] = perYear }
+function M.yearly(k, step, list, opts, rules)
+	local share = k.share and k.share(step) or M.SHARE
+	local ref = tonumber(type(opts) == "table" and opts.referenceWeight) or M.referenceWeight(k, step)
+	local production = M.productionPerYear(rules)
+	local shares = type(opts) == "table" and type(opts.shares) == "table" and opts.shares or nil
+	local out = {}
+	for i, c in ipairs(list) do
+		-- a level that sets a cargo's amount itself (D-20261210-12): the
+		-- formula's weights would ask fewer tools than the level before
+		local own = shares and tonumber(shares[groups.short(c)]) or nil
+		if own then
+			out[i] = own * production
+		elseif ref then
+			out[i] = share / ref * (groups.weight(c) or M.UNKNOWN_WEIGHT) * production
+		else
+			out[i] = share * production / #list
+		end
+	end
+	return out
 end
 
 function M.needs(step, stocks, rules, kind, params, ctx)
@@ -164,16 +220,61 @@ function M.needs(step, stocks, rules, kind, params, ctx)
 		end
 		return out, opts
 	end
-	local share = k.share and k.share(step) or M.SHARE
-	local ref = tonumber(opts.referenceWeight) or M.referenceWeight(k, step)
-	local production = M.productionPerYear(rules)
-	for i, c in ipairs(list) do
-		local perYear
-		if ref then
-			perYear = share / ref * (groups.weight(c) or M.UNKNOWN_WEIGHT) * production
-		else
-			perYear = share * production / n
+	local years = M.yearly(k, step, list, opts, rules)
+	-- a kind with KEEPS_LOWER (the boost, D-20261128-04; pollution control,
+	-- D-20261207-09): a cargo never asks less than it did at a lower level
+	-- of the same industry. A level that adds a cargo (the boost's coal from
+	-- level 3, pollution control's second slot from step 3) raises the
+	-- reference weight, which would shrink the cargo the lower levels asked
+	-- (planks 8% -> 2.7%, clay 4% -> 2.7%); the new cargo keeps its own
+	-- amount, so the whole grows. Compared a year, before the lot: the
+	-- rounding below keeps the order.
+	-- A kind with STEP_UP (pollution control, D-20261209-02): a step that
+	-- adds no slot (k.slots) asks STEP_UP times what the step below asked of
+	-- the newest slot's cargo - the cargo not asked before the step that
+	-- added that slot - so every step asks more, not only every other one.
+	-- Cargo by cargo as KEEPS_LOWER, which carries the raise up; so the
+	-- steps are walked from the first, each as it is asked.
+	local up = tonumber(k.STEP_UP)
+	if up and not (up > 0 and up < math.huge) then up = nil end
+	if k.KEEPS_LOWER or up then
+		local top = math.floor(tonumber(step) or 0)
+		-- (a kind without slots adds none it can tell: STEP_UP does nothing there)
+		local function addsSlot(s)
+			return type(k.slots) ~= "function" or (tonumber(k.slots(s)) or 0) > (tonumber(k.slots(s - 1)) or 0)
 		end
+		-- lower: the most a step below asked of a cargo; before: what the
+		-- step below asked; older: the cargo asked before the newest slot
+		local lower, before, asked, older = {}, {}, {}, {}
+		for s = 1, top do
+			local l, y = list, years
+			if s < top then
+				local o
+				l, _, o = k.cargoFor(s, stocks, params, ctx)
+				o = type(o) == "table" and o or {}
+				-- (a raw industry's food asks by its own year, never by the share)
+				y = nil
+				if type(l) == "table" and type(o.perYear) ~= "function" then y = M.yearly(k, s, l, o, rules) end
+			end
+			if up and addsSlot(s) then older = asked end
+			local now, set = {}, {}
+			for i, c in ipairs(type(l) == "table" and l or {}) do
+				set[c] = true
+				if y then
+					local v = y[i]
+					if k.KEEPS_LOWER and lower[c] and lower[c] > v then v = lower[c] end
+					if up and not addsSlot(s) and not older[c] and before[c] and before[c] * up > v then v = before[c] * up end
+					y[i], now[c] = v, v
+				end
+			end
+			for c, v in pairs(now) do
+				if v > (lower[c] or 0) then lower[c] = v end
+			end
+			before, asked = now, set
+		end
+	end
+	for i, c in ipairs(list) do
+		local perYear = years[i]
 		-- a replaced cargo (pollution control's substitutes): its share of
 		-- the original's amount (what a plant makes of each, D-20261117-49)
 		local f = type(factors) == "table" and tonumber(factors[i]) or 1
@@ -412,7 +513,13 @@ function M.live(rules, histories, now)
 		-- the boost's first: a raw industry's food (raw_boost.FOOD_FACTOR,
 		-- 0.01137) is in pollution control's range too
 		if boost.isOurs(r) then
-			local run = M.running(histories and histories[i], now)
+			-- a food's rule with its grace (raw_boost.foodRunning, as the
+			-- workers script asks it: the card's "applied" and the bonus
+			-- the script sets do not part), every other booster vanilla's
+			local food = math.abs((tonumber(r.boostFactor) or 0) - rawBoost.FOOD_FACTOR) < 1e-5
+			local run
+			if food then run = rawBoost.foodRunning(histories and histories[i], now)
+			else run = M.running(histories and histories[i], now) end
 			if not out.boost then
 				out.boost = i
 				out.boostRunning = run
@@ -420,7 +527,7 @@ function M.live(rules, histories, now)
 				-- a booster of before: billed and counted as its old level
 				out.boostLegacy = boost.legacyLevel(r.boostFactor)
 				-- a raw industry's food: its boost is the workers script's
-				out.boostFood = math.abs((tonumber(r.boostFactor) or 0) - rawBoost.FOOD_FACTOR) < 1e-5 or nil
+				out.boostFood = food or nil
 			else
 				-- one rule a food (raw_boost.FOOD_OR "rules"): any running
 				-- is the boost running, every rule's stocks its stocks
@@ -485,19 +592,43 @@ function M.compensation(levels, info)
 	return math.min(1, without / with)
 end
 
+-- the step ratio of one kind of levels: E(index without our step) /
+-- E(index with it), never above 1 (a mod's industry whose levels fall with
+-- the index), 1 when it cannot be told
+local function stepBack(lv, base, scale, vanilla)
+	local with = M.emissionAt(lv, (base + 1) * scale)
+	local without = M.emissionAt(lv, (base + (vanilla and 1 or 0)) * scale)
+	if with and without and with > 0 and without >= 0 then return math.min(1, without / with) end
+	return 1
+end
+
 -- The factor handed to emission_factors for one industry (D-20261117-51),
 -- nil (vanilla) while none of ours runs. step: pollution control's,
--- boostStep: the boost's level (nil or 0: none).
+-- boostStep: the boost's level (nil or 0: none); levels, noise: the
+-- industry's main emission levels (pollution, noise; idle first).
 -- Any running booster lifts vanilla's emission one step, however many run
--- (emissions.script: producing and boostFromRule -> +1). Ours take that
--- step back out (P without it / P with it) unless a booster of the
--- industry's own (a raw industry's tools) runs too, whose step it is; then
--- the boost's level sets the whole pollution against that (boost.pollution:
--- x1.75 .. x12 of producing without a booster), and pollution control's f
--- applies to all of it, the boost's share included (the measure cleans the
--- works' exhaust whatever it makes). info.vanilla: a booster not ours runs
--- (older callers: other without the boost running).
-function M.factor(step, levels, info, boostStep)
+-- (emissions.script: producing and boostFromRule -> +1). The boost's level
+-- sets the whole pollution against producing without a booster
+-- (boost.pollution: x1.75 .. x12), and pollution control's f applies to
+-- all of it, the boost's share included (the measure cleans the works'
+-- exhaust whatever it makes): f = the level's x B. Returns three values:
+--   1. the factor where the step stays: f x the step taken back out
+--      (E without it / E with it), the stricter of pollution's and noise's
+--      (from build 40459 the step lifts pollution x1.5 and noise x2, and
+--      one factor scales both: noise never above the aim, pollution then
+--      below it; with no noise levels, pollution's alone) - unless a
+--      booster of the industry's own (a raw industry's tools) runs too,
+--      whose step it is: then nothing is taken out;
+--   2. f itself, for where emission_factors hides our step from the update
+--      (factors.SWAP_KEY, swap.lua);
+--   3. whether that is so: ours runs and no booster of the industry's own.
+-- info.vanilla: a booster not ours runs (older callers: other without the
+-- boost running). A raw industry's boost (info.boostFood) pollutes by the
+-- share of the level its workers give the production: B' = 1 + (B - 1) x
+-- raw_boost.workersShare(info.boostArrived, boostStep), none at 10
+-- arrivals, B at the level's full number (D-20261215-05); B where the
+-- arrivals are not in the info (older callers).
+function M.factor(step, levels, info, boostStep, noise)
 	if type(info) ~= "table" then return nil end
 	local pol = (tonumber(step) or 0) > 0 and info.running == true
 	local bst = (tonumber(boostStep) or 0) > 0 and info.boostRunning == true
@@ -523,12 +654,13 @@ function M.factor(step, levels, info, boostStep)
 	local lv = (type(levels) == "table" and #levels >= 2) and levels or M.DEFAULT_LEVELS
 	local base = 2 + (info.workers and 1 or 0)
 	local scale = info.full and 0.5 or 1
-	local with = M.emissionAt(lv, (base + 1) * scale)
-	local without = M.emissionAt(lv, (base + (vanilla and 1 or 0)) * scale)
-	local ratio = 1
-	-- never above 1 (a mod's industry whose levels fall with the index)
-	if with and without and with > 0 and without >= 0 then ratio = math.min(1, without / with) end
-	return (pol and pollution.factor(step) or 1) * (bst and boost.pollution(boostStep) or 1) * ratio
+	local ratio = stepBack(lv, base, scale, vanilla)
+	if type(noise) == "table" and #noise >= 2 then ratio = math.min(ratio, stepBack(noise, base, scale, vanilla)) end
+	local bp = bst and boost.pollution(boostStep) or 1
+	local arrived = tonumber(info.boostArrived)
+	if bst and info.boostFood and arrived then bp = 1 + (bp - 1) * rawBoost.workersShare(arrived, boostStep) end
+	local f = (pol and pollution.factor(step) or 1) * bp
+	return f * ratio, f, not vanilla
 end
 
 return M

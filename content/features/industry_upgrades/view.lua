@@ -15,6 +15,7 @@ local kinds = require "hummer_age_of_mobility::/features/industry_upgrades/kinds
 local groups = require "hummer_age_of_mobility::/features/industry_upgrades/groups.lua"
 local rawBoost = require "hummer_age_of_mobility::/features/industry_upgrades/raw_boost.lua"
 local cardUi = require "hummer_age_of_mobility::/features/aom_window/card_ui.lua"
+local number = require "hummer_age_of_mobility::/core/number.lua"
 
 local M = {}
 
@@ -46,14 +47,16 @@ M.STRINGS = {
 	upkeep = { ja = "{1}/年", en = "{1}/year" },
 	upkeep_tip = { ja = "維持費", en = "Upkeep" },
 	buy = { ja = "購入できるアップグレード", en = "Upgrades to buy" },
-	buy_latest = { ja = "購入できるアップグレード（この時代の最新の技術）", en = "Upgrades to buy (the era's newest technology)" },
 	install = { ja = "{1} で導入", en = "Install for {1}" },
 	remove = { ja = "撤去", en = "Remove" },
 	remove_tip = { ja = "撤去はいつでもできます（設置費は戻りません）", en = "It can be removed at any time (the fitting cost is not refunded)." },
+	-- a kind that spends trade volume (the boost but a raw industry's):
+	-- going down or removing gives none of it back, so a level taken again
+	-- has to be saved for again (T3)
+	remove_tip_gate = { ja = "撤去はいつでもできます。設置費も、使った取引量も戻りません。入れ直すときは、また取引量を使います。", en = "It can be removed at any time. Neither the fitting cost nor the trade volume spent is refunded. Fitting it again spends the trade volume once more." },
+	level_down_tip_gate = { ja = "下げても、使った取引量は戻りません。上げ直すときは、また取引量を使います。", en = "Lowering it does not give back the trade volume spent. Raising it again spends the trade volume once more." },
 	-- the next step of a later year: its name and the year (UI 05)
 	next_locked = { ja = "次の技術: {1}（{2}年から）", en = "Next technology: {1} (from {2})" },
-	-- a measure is named by its technology and the year it starts (D-20261116-80)
-	tech = { ja = "{1}（{2}-）", en = "{1} ({2}-)" },
 	none_yet = { ja = "公害対策は{1}年から導入できます。", en = "Pollution control can be fitted from {1}." },
 	-- why a fitted upgrade does not work now (its booster row greys out)
 	short_cargo = { ja = "{1}が届いていないため、効いていません。", en = "Not working: no {1} delivered." },
@@ -61,7 +64,7 @@ M.STRINGS = {
 	list_sep = { ja = "、", en = ", " },
 	-- the effects' tooltips (the icon and % say the rest)
 	pollution_tip = { ja = "公害・騒音", en = "Pollution and noise" },
-	pollution_tip_max = { ja = "公害・騒音（最大稼働時: {1}）", en = "Pollution and noise (when working: {1})" },
+	pollution_tip_max = { ja = "公害・騒音（対策が効いたとき: {1}）", en = "Pollution and noise (when the control works: {1})" },
 	boost_tip = { ja = "生産速度増加", en = "Production Speed Boost" },
 	-- the level's whole pollution (boost.pollution, D-20261117-51)
 	boost_tip_pollution = { ja = "{1}（公害 ×{2}）", en = "{1} (pollution x{2})" },
@@ -85,7 +88,8 @@ M.STRINGS = {
 	gate_short_tip = { ja = "取引量が足りません（あと {1}）", en = "Not enough trade volume ({1} more)" },
 	gate_short_tip_years = { ja = "取引量が足りません（あと {1}年分）", en = "Not enough trade volume ({1} years more)" },
 	rebuilding = { ja = "建て替えの最中です", en = "The industry is being rebuilt" },
-	-- the boost or storage one level down (one at a time, no money: UI 05)
+	-- an upgrade one level down (one at a time, no money: UI 05; pollution
+	-- control too since D-20261201-11)
 	level_down = { ja = "レベル{1} に下げる", en = "Down to level {1}" },
 	-- the boost's and storage's cards' "how it works", short (UI 05; as the
 	-- code does it: boost.lua a vanilla booster, whose running lifts the
@@ -98,30 +102,39 @@ M.STRINGS = {
 	-- food_rule's alone since D-20261126-26: it shows only on a card that
 	-- has this line too, and only where more than one food is listed), and
 	-- the how's line on its workers, where a works' card has the trade
-	-- volume's (gated_how_gate)
-	gated_how_boost_raw = { ja = "増産: 定員が増えます。増えた分の生産は、食料を消費し、労働者が足りている間だけ効き、公害も増えます。取引量は要りません。", en = "Output boost: more workers are taken. The extra output comes only while the industry consumes food and has enough workers, and pollution rises too. No trade volume is needed." },
-	gated_how_workers = { ja = "労働者: 直近2年のうちに路線で着いた人数が定員の半分に届かないと、増産もバニラの労働者のボーナスも効きません。", en = "Workers: unless the workers who arrived by line in the last two years reach half the capacity, neither the boost nor vanilla's worker bonus works." },
-	-- U6's card lines for a raw industry: a level's workers needed, white
-	-- while the arrivals reach it, yellow when short (2026-11-23: no word of
-	-- vanilla's bonus, only that the workers are too few; the arrivals
-	-- themselves are vanilla's workers row in Boosters), the food's
-	-- rule (any one is enough, every one delivered is eaten, e2e), no food
-	-- at all, and an older save's boost on the bridge's cargo (raw_boost.mode)
-	workers_level = { ja = "このレベルには労働者が {1}人要ります。", en = "This level needs {1} workers." },
-	workers_short_level = { ja = "労働者が足りません（このレベルには {1}人が要ります）。", en = "Not enough workers ({1} needed at this level)." },
+	-- volume's (gated_how_gate). The workers by the head since
+	-- D-20261214-05 (raw_boost.productivity: vanilla's bonus from 10, the
+	-- boost by the workers over 10); provisional words of aom-design's
+	-- plan, aom-text sets them after the display is decided
+	gated_how_boost_raw = { ja = "増産: 定員が増えます。増えた分の生産は、食料を消費している間、労働者の人数に応じて効き、公害も増えます。取引量は要りません。", en = "Output boost: more workers are taken. The extra output comes while the industry consumes food, by the number of its workers, and pollution rises too. No trade volume is needed." },
+	gated_how_workers = { ja = "労働者: 10人いればバニラのボーナスが付き、10人を超えた人数に応じて増産が効きます。", en = "Workers: with 10 of them vanilla's worker bonus is given, and the boost grows with the number over 10." },
+	-- U6's card lines for a raw industry: a level's workers, one white line
+	-- whatever the arrivals now ({1} raw_boost.FOOD_FREE_WORKERS, {2} the
+	-- level's full number, raw_boost.fullWorkers; D-20261214-05: fewer
+	-- only take a share, so no level is "short" any more; provisional
+	-- words), the food's rule (any one is enough, every one delivered is
+	-- eaten, e2e), no food at all, and an older save's boost on the
+	-- bridge's cargo (raw_boost.mode)
+	workers_level = { ja = "労働者が{1}人を超えた分だけ効き、{2}人で最大になります。", en = "The boost grows with each worker over {1} and is full at {2}." },
 	food_rule = { ja = "食料はどれか1種類で足ります。2種類以上を届けると、どれもそれぞれの量ずつ消費されますが、増産の効果は1種類分のままです。労働者が足りない間も、食料は消費されます。", en = "Any one food is enough. Deliver two or more and each is consumed at its own rate, but the boost is no bigger than with one. Delivered food is consumed even while workers are short." },
 	short_food = { ja = "食料が届いていないため、効いていません（{1}のどれか1種類）。", en = "Not working: no food delivered (any one of {1})." },
-	-- a raw industry's boost without enough workers (D-20261120-26, the
+	-- a raw industry's boost without vanilla's bonus (D-20261120-26, the
 	-- addition of 2026-11-21: shown on the fitted boost; the arrivals are
-	-- vanilla's workers row, 2026-11-23)
-	workers_short = { ja = "労働者が足りないため、効いていません（{1}人が要ります）。", en = "Not working: not enough workers ({1} needed)." },
+	-- vanilla's workers row, 2026-11-23): fewer than {1}
+	-- (raw_boost.FOOD_FREE_WORKERS) arrived, D-20261214-05; provisional words
+	workers_short = { ja = "労働者が{1}人に足りないため、効いていません。", en = "Not working: fewer than {1} workers." },
+	-- the workers' gauge in vanilla's "Boosters" card (workers_gauge.lua):
+	-- {1}/{2} the arrivals of the capacity, {3} raw_boost.FOOD_FREE_WORKERS,
+	-- {4} the level's full number; the mock's provisional lines, aom-text
+	-- sets the words
+	workers_gauge_tip = { ja = "労働者 {1}/{2}\nバニラのボーナス: {3}人から\n増産の満額: {4}人", en = "Workers {1}/{2}\nVanilla bonus: from {3} workers\nBoost in full: {4} workers" },
 	-- workers and food there, the bonus not multiplied: AoM's workers
 	-- script not running (another mod's, world.live boostApplied;
 	-- aom-text's wording)
 	boost_not_applied = { ja = "労働者も食料も足りていますが、効いていません（ほかの MOD が労働者の数え方を置き換えているかもしれません）。", en = "Not working, though workers and food are there (another mod may have replaced how workers are counted)." },
 	raw_bridge = { ja = "以前の方式（貨物を消費する）の増産です。レベルを変えると、労働者と食料で増産するしくみに替わります（定員と要る到着が増えます）。", en = "An output boost of the earlier kind (it consumes cargo). Changing its level moves it to the boost through workers and food (more workers needed)." },
 	gated_how_storage = { ja = "在庫の増強: 貨物も取引量も要りません。お金は設置費（そのレベルの維持費の2年分）と毎月の維持費です。", en = "Storage: neither cargo nor trade volume is needed. The money is a fitting cost (two years of the level's upkeep) and the monthly upkeep." },
-	gated_how_gate = { ja = "取引量: 運び出した産物の個数でたまり、1レベルずつ上げられます。たまるのは次のレベルが出てからです。", en = "Trade volume: it builds up with the items shipped from the industry, once the next level is out; levels go up one at a time." },
+	gated_how_gate = { ja = "取引量: 出荷した産物の個数でたまり、1レベルずつ上げられます。たまるのは次のレベルが出てからです。", en = "Trade volume: it builds up with the items shipped from the industry, once the next level is out; levels go up one at a time." },
 	-- under the last of the boost's and storage's cards while
 	-- industry_auto_extend_off's speed is "Stop" (D-20261118-23; at the
 	-- other speeds the extension happens, as the vanilla window says):
@@ -130,8 +143,8 @@ M.STRINGS = {
 	no_auto_extend = { ja = "この MOD の設定で、産業の自動拡張を止めています。育てるのは増産と在庫の増強です。", en = "This mod's settings stop industries from extending on their own; they grow through the output boost and storage." },
 	-- the canvas' "how it works" of pollution control (Main board)
 	how = {
-		ja = "導入できるのは、その時代の最新の技術だけです。要る貨物は、産業の種類と、そのマップにある産業で、導入するときに決まり、レベルを上げても変わりません（その貨物を作る産業がマップから無くなったときだけ、ほかの候補に替わります）。入れた対策は時代が進んでも効き続け、新しい技術が出ると入れ替えられます。貨物を消費している間だけ効き、途切れたときは対策のない状態に戻るだけで、産業にペナルティは付きません。撤去はいつでもできます（設置費は戻りません）。",
-		en = "Only the era's newest technology can be fitted. The cargo is chosen when the measure is fitted, from the kind of industry and the industries on the map, and stays as the levels go up, unless no industry on the map makes it any more and another candidate is made. A fitted measure keeps working as the years pass, and can be replaced when a newer one comes. It works only while its cargo is consumed; when the cargo runs out, the industry is back to how it was without the measure, nothing worse. It can be removed at any time (the fitting cost is not refunded).",
+		ja = "レベル1から入れ、その年までに出たレベルまで、1レベルずつ上げられます。要る貨物は、産業の種類と、そのマップにある産業で決まり、レベル3・5・7で1種類ずつ増えます。どの貨物も、そのレベルに上げるときに決まり、その後は変わりません（その貨物を作る産業がマップから無くなったときだけ、ほかの候補に替わります）。入れた対策は時代が進んでも効き続けます。そのレベルの貨物をすべて消費している間だけ効き、1つでも途切れたときは対策のない状態に戻るだけで、産業にペナルティは付きません。貨物の種類が増えるレベルに上げると、新しい貨物が届くまでは、下のレベルの分も効きません。上げる前に、新しい貨物を届けられるようにしてください。レベルを下げるのも撤去するのも、いつでもできます（設置費は戻りません）。",
+		en = "Pollution control is fitted at level 1 and raised one level at a time, up to the highest level out by the current year. Its cargo depends on the kind of industry and the industries on the map, and levels 3, 5 and 7 each add one more type. Each cargo is chosen when its level is reached and then stays, unless no industry on the map makes it any more and another candidate is made. A fitted measure keeps working as the years pass. It works only while all of its level's cargo is consumed; when any of it runs out, the industry is back to how it was without the measure, nothing worse. Raising it to a level that adds a cargo type leaves the whole measure, lower levels included, not working until the new cargo arrives, so set up that delivery first. It can be lowered or removed at any time (the fitting cost is not refunded).",
 	},
 	why_factors_off = { ja = "「公害の係数」がオフ（対策は公害の係数で効くため）", en = "\"Pollution factors\" is off (measures work through those factors)" },
 	-- the rebuild did not build the step in: no upkeep is billed then
@@ -149,8 +162,8 @@ M.STRINGS = {
 	boost_next_locked = { ja = "次のレベル: {1}（{2}年から）", en = "Next upgrade level: {1} (from {2})" },
 	boost_none_yet = { ja = "増産は{1}年から導入できます。", en = "The output boost can be fitted from {1}." },
 	boost_how = {
-		ja = "バニラのブースターと同じく、貨物を消費している間だけ生産が上がり、公害も増えます（レベル1で ×{1} からレベル7で ×{2}。公害対策を付けていれば、その係数は増えた分にも掛かります）。要る貨物は、工場の種類と、そのマップにある産業で、導入するときに決まり、レベルを上げても変わりません（その貨物を作る産業がマップから無くなったときだけ、ほかの候補に替わります）。動力はレベル3・4 が石炭、レベル5 からは燃料です。工場が自分で扱う貨物は求めません。途切れたときは増産のない状態に戻るだけで、産業にペナルティは付きません。取引量で1レベルずつ受け付けます。維持費はこの産業の生産能力に比例します（増えた産物を2 km運んだときの運賃の4割。原料の運び込みと、増えた公害の分は含めません）。設置費も生産能力に比例します。撤去はいつでもできます（設置費は戻りません）。",
-		en = "Like a vanilla booster, production rises only while the cargo is consumed, and pollution rises too (x{1} at level 1 up to x{2} at level 7; a fitted pollution control measure also applies to what it adds). The cargo is chosen when it is fitted, from the kind of works and the industries on the map, and stays as the levels go up (it changes only if no industry on the map makes it any more and another candidate is made). For power, levels 3 and 4 take coal and from level 5 on, fuel. A works is never asked for a cargo it already uses or makes. When the cargo runs out, the output is back to how it was without the boost, nothing worse. Taken one level at a time from the trade volume. The upkeep follows this industry's capacity (40% of the fare of the extra output carried 2 km; the inputs carried in and the extra pollution are not counted), and so does the fitting cost. It can be removed at any time (the fitting cost is not refunded).",
+		ja = "バニラのブースターと同じく、貨物を消費している間だけ生産が上がり、公害も増えます（レベル1で ×{1} からレベル7で ×{2}。公害対策を付けていれば、その係数は増えた分にも掛かります）。要る貨物は、工場の種類と、そのマップにある産業で、導入するときに決まり、レベルを上げても変わりません（その貨物を作る産業がマップから無くなったときだけ、ほかの候補に替わります）。動力はレベル3・4 が石炭、レベル5 からは燃料です。工場が自分で扱う貨物は求めません。途切れたときは増産のない状態に戻るだけで、産業にペナルティは付きません。取引量で1レベルずつ受け付けます。維持費はこの産業の生産能力に比例します（増えた産物を2 km運んだときのバニラの運賃の4割。原料の運び込みと、増えた公害の分は含めません）。設置費も生産能力に比例します。撤去はいつでもできます（設置費は戻りません）。",
+		en = "Like a vanilla booster, production rises only while the cargo is consumed, and pollution rises too (x{1} at level 1 up to x{2} at level 7; a fitted pollution control measure also applies to what it adds). The cargo is chosen when it is fitted, from the kind of works and the industries on the map, and stays as the levels go up (it changes only if no industry on the map makes it any more and another candidate is made). For power, levels 3 and 4 take coal and from level 5 on, fuel. A works is never asked for a cargo it already uses or makes. When the cargo runs out, the output is back to how it was without the boost, nothing worse. Taken one level at a time from the trade volume. The upkeep follows this industry's capacity (40% of vanilla's fare of the extra output carried 2 km; the inputs carried in and the extra pollution are not counted), and so does the fitting cost. It can be removed at any time (the fitting cost is not refunded).",
 	},
 	-- the boost's tooltip at a raw industry (M.boostHowKey; U6,
 	-- raw_boost.lua): aom-text's wording of the boost through workers and
@@ -161,10 +174,12 @@ M.STRINGS = {
 	-- after aom-text's M.u6. Filled with {1} {2} the
 	-- first and last level's capacity, {3} vanilla's, {4} {5} the pollution
 	-- factors, {6} {7} the arrivals vanilla's and level 1's capacity want
-	-- (industry_upgrades.lua texts).
+	-- (industry_upgrades.lua texts): since D-20261214-05 the arrivals of
+	-- vanilla's bonus at every level and level 1's full boost (provisional
+	-- words, as the card's lines).
 	boost_how_raw = {
-		ja = "原料産業の増産は、労働者の定員を増やします（レベル1の{1}人からレベル7の{2}人。バニラは{3}人）。増えた分の生産が効くのは、食料（そのマップの気候で手に入り、この産業が作らないもののどれか1種類）を消費していて、直近2年のうちに路線で着いた労働者が定員の半分に届いている間だけです。そのとき、バニラの労働者のボーナス（産業ごとに生産 +50〜150%）に、加工産業と同じ増産の倍率が掛かり、公害も加工産業と同じく増えます（レベル1で ×{4} からレベル7で ×{5}）。食料だけが途切れたときは、バニラの労働者のボーナスだけが残ります。労働者が足りないときは、増産もバニラの労働者のボーナスも効きません。定員が増えた分、要る人数も増えます（バニラの{6}人に対して、レベル1で{7}人）。足りないとバニラの労働者のボーナスも消えるので、旅客の路線で町から十分に通わせないと、増産の前より生産が減ることもあります。取引量は要りません。原料産業がもともと持つバニラのブースター（炭鉱の道具など）も、そのまま効きます。お金は設置費と毎月の維持費で、加工産業と同じく生産能力に比例します。撤去はいつでもできます（設置費は戻りません）。",
-		en = "At a raw industry the boost raises the number of workers it takes ({1} at level 1 up to {2} at level 7; vanilla {3}). The extra output comes only while it consumes food (any one of the foods the map's climate has that it does not make) and the workers who arrived by line in the last two years reach half the capacity; then vanilla's worker bonus (production +50% to +150%, by industry) is multiplied by the same boost as at a processing industry, and pollution rises as at a processing industry too (x{4} at level 1 up to x{5} at level 7). When only the food runs out, vanilla's worker bonus is all that stays. When workers are short, neither the boost nor vanilla's worker bonus works. A larger capacity needs more of them (from {7} at level 1, against vanilla's {6}); short of them vanilla's worker bonus goes too, so without passenger lines bringing enough from the towns, output can fall below what it was before the boost. No trade volume is needed. The vanilla boosters raw industries are built with (tools at a coal mine and the like) work as before. The money is a fitting cost and a monthly upkeep, following the capacity as at a processing industry. It can be removed at any time (the fitting cost is not refunded).",
+		ja = "原料産業の増産は、労働者の定員を増やします（レベル1の{1}人からレベル7の{2}人。バニラは{3}人）。増えた分の生産が効くのは、食料（そのマップの気候で手に入り、この産業が作らないもののどれか1種類）を消費している間だけです。直近2年のうちに路線で着いた労働者が{6}人いればバニラの労働者のボーナス（産業ごとに生産 +50〜150%）が付き、{6}人を超えた人数に応じて、加工産業と同じ増産の倍率が掛かります。最大になる人数はレベルが上がるほど増えます（レベル1で{7}人）。公害も同じく人数に応じて増え、最大になる人数で ×{4}（レベル1）〜×{5}（レベル7）になります。食料だけが途切れたときは、バニラの労働者のボーナスだけが残ります。労働者が{6}人に足りないときは、増産もバニラの労働者のボーナスも効きません。取引量は要りません。原料産業がもともと持つバニラのブースター（炭鉱の道具など）も、そのまま効きます。お金は設置費と毎月の維持費で、加工産業と同じく生産能力に比例します。撤去はいつでもできます（設置費は戻りません）。",
+		en = "At a raw industry the boost raises the number of workers it takes ({1} at level 1 up to {2} at level 7; vanilla {3}). The extra output comes only while it consumes food (any one of the foods the map's climate has that it does not make). With {6} workers arrived by line in the last two years, vanilla's worker bonus (production +50% to +150%, by industry) is given, and the same boost as at a processing industry grows with the number over {6}; the number for the full boost grows with the level ({7} at level 1). Pollution grows with the workers the same way, up to x{4} at level 1 and x{5} at level 7 at the number for the full boost, as at a processing industry. When only the food runs out, vanilla's worker bonus is all that stays. With fewer than {6} workers, neither the boost nor vanilla's worker bonus works. No trade volume is needed. The vanilla boosters raw industries are built with (tools at a coal mine and the like) work as before. The money is a fitting cost and a monthly upkeep, following the capacity as at a processing industry. It can be removed at any time (the fitting cost is not refunded).",
 	},
 
 
@@ -178,8 +193,8 @@ M.STRINGS = {
 	storage_no_cargo = { ja = "貨物は要りません", en = "No cargo needed" },
 	storage_none_yet = { ja = "在庫の増強は{1}年から導入できます。", en = "Storage can be fitted from {1}." },
 	storage_how = {
-		ja = "産業のすべての在庫を、レベルごとに ×1.5、×2、×2.5 にします。貨物も取引量も要りません。お金は設置費と毎月の維持費です（維持費は生産能力に比例: レベルごとに能力の5%分の産物を2 km運ぶ運賃の4割。設置費はそのレベルの維持費の2年分）。1回に1レベルずつ上げられます。建て替えのとき在庫の中身が残るかは未確認です。撤去はいつでもできます（設置費は戻りません）。",
-		en = "All of the industry's stocks x1.5, x2 or x2.5 by level. Neither cargo nor trade volume is needed; the money is a fitting cost and the monthly upkeep (the upkeep in proportion to the capacity: 40% of the fare of 5% of it carried 2 km, a level; the fitting two years of the level's upkeep). Levels go up one at a time. Whether a rebuild keeps what is in the stocks is not confirmed yet. It can be removed at any time (the fitting cost is not refunded).",
+		ja = "産業のすべての在庫を、レベルごとに ×1.5、×2、×2.5 にします。貨物も取引量も要りません。お金は設置費と毎月の維持費です（維持費は生産能力に比例: レベルごとに能力の5%分の産物を2 km運ぶバニラの運賃の4割。設置費はそのレベルの維持費の2年分）。1回に1レベルずつ上げられます。建て替えのとき在庫の中身が残るかは未確認です。撤去はいつでもできます（設置費は戻りません）。",
+		en = "All of the industry's stocks x1.5, x2 or x2.5 by level. Neither cargo nor trade volume is needed; the money is a fitting cost and the monthly upkeep (the upkeep in proportion to the capacity: 40% of vanilla's fare of 5% of it carried 2 km, a level; the fitting two years of the level's upkeep). Levels go up one at a time. Whether a rebuild keeps what is in the stocks is not confirmed yet. It can be removed at any time (the fitting cost is not refunded).",
 	},
 	-- the shipping gate (D-20261116-69), the boost's only (D-20261118-15): a
 	-- stock bar with "{have}/{need}" beside it, as items (years x the
@@ -189,10 +204,14 @@ M.STRINGS = {
 	gate_years = { ja = "{1}/{2}年分", en = "{1}/{2} years" },
 	gate_short = { ja = "必要取引量まであと {1}年分", en = "{1} years short of the required trade volume" },
 	gate_short_n = { ja = "必要取引量まであと {1}", en = "{1} more to the required volume" },
+	-- the tooltip of the whole field (its heading, bar, number and "N more"):
+	-- what the number counts, and that it stops at the next level's need,
+	-- why a full bar does not grow (T1)
+	gate_tip = { ja = "取引量は、この産業から出荷した産物の数で、月に1回たまります。たまるのは、次のレベルに要る量（必要取引量）までです。", en = "Trade volume is the number of items shipped from this industry, added once a month, up to what the next level needs (the required trade volume)." },
 	-- the next level not out yet: nothing is saved until its year
 	-- (D-20261119-11), grey (a wait, nothing to act on). Provisional text
 	gate_from = { ja = "次のレベルが出る{1}年から、取引量がたまります。", en = "Trade volume builds up from {1}, when the next level comes out." },
-	gate_how = { ja = "取引量（増産のレベル）: 運び出した産物・製品を数え、バニラの生産能力の何年分かの個数で表します（増産の貨物と、増産で増えた分は数えません）。増産の次のレベルに要る量（必要取引量）までたまり、超えた分は数えません。次のレベルが出る年までは、たまりません。レベルを上げると使い、下げても戻りません。", en = "Trade volume (the boost's levels): the cargo shipped from the industry, counted as a number of items, each level needing so many years of its vanilla production capacity (the boost's cargo and the output it adds do not count). It builds up to what the boost's next level needs (the required trade volume) and no further, and not at all before the year the next level comes. A level up spends it, a level down gives nothing back." },
+	gate_how = { ja = "取引量（増産のレベル）: 出荷した産物の個数です。レベルごとに、バニラの生産能力の何年分かが要ります。増産の次のレベルに要る量（必要取引量）までたまり、超えた分は数えません。次のレベルが出る年までは、たまりません。レベルを上げると使い、下げても戻りません。", en = "Trade volume (the boost's levels): the number of items shipped from the industry, each level needing so many years of its vanilla production capacity. It builds up to what the boost's next level needs (the required trade volume) and no further, and not at all before the year the next level comes. A level up spends it, a level down gives nothing back." },
 }
 
 -- the string keys of each kind's section (pollution control's are the
@@ -262,35 +281,32 @@ M.fill = fill
 -- shown a year at a time as vanilla shows running costs ($x/year); still billed monthly
 function M.yearly(monthly) return (tonumber(monthly) or 0) * 12 end
 
-function M.money(v)
-	v = math.floor((tonumber(v) or 0) + 0.5)
-	local s = tostring(math.abs(v))
-	local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
-	if out:sub(1, 1) == "," then out = out:sub(2) end
-	return (v < 0 and "-" or "") .. "$" .. out
+-- (the $ in front in every language, as vanilla's own amounts). lang nil:
+-- the logs'
+function M.money(v, lang)
+	local s = number.whole(v, lang)
+	if s:sub(1, 1) == "-" then return "-$" .. s:sub(2) end
+	return "$" .. s
 end
-
--- a whole number with separators (M.money without the $)
-local function count(v) return (M.money(v):gsub("^%$", "")) end
 
 -- years of shipping as the card shows them: 0.5, 1.25, 3 (two decimals at
 -- most, never below 0)
 -- (saved: rounded down, missing: rounded up, so "0.5 / needs 0.5" is
 -- never shown for a bank just short of it)
-function M.years(v, up)
+function M.years(v, up, lang)
 	v = math.max(0, tonumber(v) or 0)
 	local r = up and math.ceil(v * 100 - 1e-6) or math.floor(v * 100 + 1e-6)
-	return M.number(r / 100)
+	return M.number(r / 100, lang)
 end
 
 -- the bank shown as cargo: years x the capacity, a whole number with
 -- separators (saved rounded down, missing rounded up, as M.years); nil
 -- when the capacity cannot be read (the card then shows years)
-function M.volume(v, capacity, up)
+function M.volume(v, capacity, up, lang)
 	local c = tonumber(capacity)
 	if not c or c ~= c or c <= 0 or c == math.huge then return nil end
 	v = math.max(0, tonumber(v) or 0) * c
-	return count(up and math.ceil(v - 1e-6) or math.floor(v + 1e-6))
+	return number.whole(up and math.ceil(v - 1e-6) or math.floor(v + 1e-6), lang)
 end
 
 -- vanilla's own translation of a base string (the GUI's _), else nil
@@ -298,7 +314,10 @@ end
 -- "{cost}/year" must keep its {cost}, else it is not used
 function M.vanilla(key, fallback)
 	local tr = _
-	if type(tr) == "function" then
+	-- not a type check: in a Lua state where the game itself defines _ it
+	-- may be a callable engine value whose type() is not "function" (as
+	-- api's calls are); false (base/init.lua) or nil is none. Called in pcall
+	if tr then
 		local ok, v = pcall(tr, key)
 		-- a game without the translation hands the key back: not a translation
 		if ok and type(v) == "string" and v ~= "" and v ~= key and (not key:find("{cost}", 1, true) or v:find("{cost}", 1, true)) then return v end
@@ -307,17 +326,16 @@ function M.vanilla(key, fallback)
 end
 
 -- 0.65, not 0.65000000000000002
-function M.number(v)
-	return (string.format("%.2f", tonumber(v) or 0):gsub("0+$", ""):gsub("%.$", ""))
+function M.number(v, lang)
+	return number.short(v, 2, lang)
 end
 
 -- a share as base's percent labels ("+" .. api.util.toStringPercent):
 -- whole percents with the sign given; an ASCII minus, as the game's font
 -- is not known to carry U+2212
-function M.percent(v, sign)
+function M.percent(v, sign, lang)
 	local n = math.floor(math.abs(tonumber(v) or 0) * 100 + 0.5)
-	if n == 0 then return "0%" end
-	return (sign or "") .. tostring(n) .. "%"
+	return (n == 0 and "" or sign or "") .. number.percent(n, lang)
 end
 
 -- vanilla's icons (gui/entity_window/icons, aom_card_spec.md 5)
@@ -341,20 +359,20 @@ M.UPKEEP_ICON = M.ICONS.upkeep
 -- fitted, on: the fitted step, working or not
 -- noLevels: pollution factors are off, so the boost's level does not set
 -- its pollution (vanilla's step does): no multiplier in the tooltip
-local function effectOf(kind, step, tr, fitted, on, noLevels)
+local function effectOf(kind, step, tr, fitted, on, noLevels, lang)
 	if kind.ID == pollution.ID then
 		-- one icon as on the canvas (the tooltip names the noise too)
 		local icons = { M.ICONS.pollution }
-		local full = M.percent(1 - (tonumber(kind.effect(step)) or 1), "-")
+		local full = M.percent(1 - (tonumber(kind.effect(step)) or 1), "-", lang)
 		-- fitted and not working: what it does now (nothing), what it does
 		-- while working in the tooltip (aom_card_spec.md 3)
-		if fitted and not on then return { icons = icons, label = "0%", tip = fill(tr("pollution_tip_max"), full) } end
+		if fitted and not on then return { icons = icons, label = number.percent(0, lang), tip = fill(tr("pollution_tip_max"), full) } end
 		return { icons = icons, label = full, tip = tr("pollution_tip") }
 	end
-	local label = "+" .. M.percent((tonumber(kind.effect(step)) or 1) - 1)
+	local label = "+" .. M.percent((tonumber(kind.effect(step)) or 1) - 1, nil, lang)
 	if kind.ID == "storage" then return { icons = { M.ICONS.cargo }, label = label, tip = tr("storage_tip") } end
 	local tip = M.vanilla("Production Speed Boost", tr("boost_tip"))
-	if not noLevels then tip = fill(tr("boost_tip_pollution"), tip, M.number(kind.pollution and kind.pollution(step) or 1)) end
+	if not noLevels then tip = fill(tr("boost_tip_pollution"), tip, M.number(kind.pollution and kind.pollution(step) or 1, lang)) end
 	return { icons = { M.ICONS.industry }, label = label, tip = tip }
 end
 
@@ -385,14 +403,16 @@ end
 --     bridge   a raw industry's boost of an earlier version (the bridge's
 --              cargo) until its level changes
 --     workers  a raw industry's boost card: { capacity, visitors, need }
---              (vanilla's worker bonus: need arrivals of the capacity);
+--              (need: half the capacity, the boost's full number; short
+--              is fewer than raw_boost.FOOD_FREE_WORKERS, D-20261214-05);
 --              options' capacity: a level's person capacity
 --     gate     gated kinds (the boost): { ok, have, need (the next step),
 --              last, capacity (a year's output, nil when unknown), from
 --              (the next step's year while it is not out: nothing saved) }
 -- d.noAutoExtend: industry_auto_extend_off is on with the speed "Stop" (a
 -- line at the end of the last of the boost's and storage's cards)
--- tr(key): the translated F.strings text.
+-- tr(key): the translated F.strings text. lang: the language its figures are
+-- written in (core/number.lua).
 -- Returns { cards = { { id, title, howLink, parts = { { block... } },
 -- how = { text } } } }: a card's parts are split by base's card separator;
 -- a block is one of
@@ -404,8 +424,10 @@ end
 --     fill } }, effect, annualTip }   base's booster rows (effect on the first)
 --   { t = "effect", on, effect }      the effect and tick alone (storage)
 --   { t = "upkeep", text, tip }       the dollar-and-gear icon and "$x/year"
---   { t = "gate", label, value, text, short, later }  the trade volume bar
---                                     (later: grey, saved only from a year)
+--   { t = "gate", label, value, text, short, later, tip }  the trade volume
+--                                     bar (later: grey, saved only from a
+--                                     year; tip: on the label, bar, number
+--                                     and short alike)
 --   { t = "buy", heading, items = { { name, effect, needs = { { icon, name,
 --     perYear } }, noCargo, dropped, workers = { text, warn }, food,
 --     upkeep = { text, tip }, button } },
@@ -416,10 +438,12 @@ end
 -- enabled, tip, primary }. While a rebuild waits every button is disabled;
 -- a step up of the boost only with the shipping it needs (o.open; a step
 -- down or removing always).
-function M.model(d, tr)
+function M.model(d, tr, lang)
 	local out = { cards = {} }
+	-- a whole number with separators
+	local function count(v) return number.whole(v, lang) end
 	local function perYear(monthly)
-		local cost = M.money(M.yearly(monthly))
+		local cost = M.money(M.yearly(monthly), lang)
 		local v = M.vanilla("{cost}/year")
 		if v then return (v:gsub("{cost}", function() return cost end)) end
 		return fill(tr("upkeep"), cost)
@@ -449,9 +473,19 @@ function M.model(d, tr)
 		return { label = label, kind = kind.ID, step = step, construction = d.construction,
 			enabled = why == nil, tip = why or tip, primary = step > 0 }
 	end
-	-- storage has a fitting cost too now (D-20261118-15): not refunded, as the others'
+	-- whether a kind spends this industry's trade volume (the industry
+	-- script's gatedFor): the gated kinds, but a raw industry's boost while
+	-- raw_boost.GATED is off (d.raw by the boost's lists, else the group)
+	local raw = d.raw
+	if raw == nil then raw = d.group == groups.RAW end
+	local function spends(kind)
+		if not kind.GATED then return false end
+		return not raw or rawBoost.gated(groups.RAW)
+	end
+	-- storage has a fitting cost too now (D-20261118-15): not refunded, as
+	-- the others'; a kind that spends trade volume says that is not either (T3)
 	local function removeButton(kind)
-		return button(tr(M.KEYS[kind.ID].remove), kind, 0, nil, tr("remove_tip"))
+		return button(tr(M.KEYS[kind.ID].remove), kind, 0, nil, tr(spends(kind) and "remove_tip_gate" or "remove_tip"))
 	end
 
 	-- how much trade volume a level up still needs, rounded as the bar
@@ -464,7 +498,7 @@ function M.model(d, tr)
 			local h = have >= need and nd or math.max(0, math.min(math.floor(have * c + 1e-6), nd - 1))
 			return fill(tr("gate_short_tip"), count(math.max(0, nd - h)))
 		end
-		return fill(tr("gate_short_tip_years"), M.years(math.max(0, need - have), true))
+		return fill(tr("gate_short_tip_years"), M.years(math.max(0, need - have), true, lang))
 	end
 
 	-- one kind's blocks
@@ -472,8 +506,9 @@ function M.model(d, tr)
 		local K = M.KEYS[kind.ID]
 		local blocks = {}
 		local function add(b) blocks[#blocks + 1] = b end
-		-- by level for the boost and storage (one level at a time), by
-		-- technology and year for pollution control
+		-- by level, every kind one level at a time: "<technology> (level n)"
+		-- (pollution control since D-20261201-11; the year stays on the
+		-- line of the next level not out yet, next_locked)
 		local function stepName(i)
 			local s = kind.STEPS[i]
 			if not s then return "" end
@@ -481,7 +516,6 @@ function M.model(d, tr)
 				local name = kind.ID == "storage" and tr("storage_name") or tr(M.stepKey(i, kind, d.group))
 				return fill(tr("level"), name, i)
 			end
-			if kind.DATED then return fill(tr("tech"), tr(M.stepKey(i, kind, d.group)), s.year) end
 			return tr(M.stepKey(i, kind, d.group))
 		end
 		local function fittedText(i)
@@ -505,9 +539,11 @@ function M.model(d, tr)
 			local live = sec.live or {}
 			local on = live.running == true and not live.missing
 			-- a raw industry's boost works only with its workers too (U6):
-			-- short of them (as read: unreadable is not short), it does not
+			-- fewer than vanilla's bonus wants at any level (as read:
+			-- unreadable is not short), it does not; from them on it works,
+			-- by the head (raw_boost.productivity, D-20261214-05)
 			local w = type(sec.workers) == "table" and sec.workers or nil
-			local workersShort = sec.any and w and tonumber(w.visitors) and tonumber(w.need) and tonumber(w.visitors) < tonumber(w.need) or false
+			local workersShort = sec.any and w and tonumber(w.visitors) and tonumber(w.visitors) < rawBoost.FOOD_FREE_WORKERS or false
 			if workersShort then on = false end
 			-- workers and food there, but the bonus not multiplied (another
 			-- mod runs the workers script; or just before AoM's looks again)
@@ -542,7 +578,7 @@ function M.model(d, tr)
 					-- D-20261117-42)
 					add({ t = "text", text = tr("boost_not_applied"), class = "ann", muted = true })
 				elseif workersShort then
-					add({ t = "warn", text = fill(tr("workers_short"), count(w.need)) })
+					add({ t = "warn", text = fill(tr("workers_short"), count(rawBoost.FOOD_FREE_WORKERS)) })
 					if noFood then add({ t = "warn", text = fill(tr("short_food"), table.concat(short, tr("list_sep"))) }) end
 				elseif noFood then
 					add({ t = "warn", text = fill(tr("short_food"), table.concat(short, tr("list_sep"))) })
@@ -555,18 +591,21 @@ function M.model(d, tr)
 					add({ t = "warn", text = tr("idle") })
 				end
 			end
-			-- the boost and storage go down one level at a time, beside remove
+			-- every kind goes down one level at a time, beside remove (pollution
+			-- control too since D-20261201-11)
 			local down
 			if kind.ONE_STEP and step > 1 then
 				for _, o in ipairs(sec.options or {}) do
 					-- (not to a level left with no cargo: it cannot be built)
-					if o.step == step - 1 and not o.noCargo then down = button(fill(tr("level_down"), step - 1), kind, step - 1) end
+					if o.step == step - 1 and not o.noCargo then
+						down = button(fill(tr("level_down"), step - 1), kind, step - 1, nil, spends(kind) and tr("level_down_tip_gate") or nil)
+					end
 				end
 				if down then down.primary = false end
 			end
 			add({ t = "fitted", text = fittedText(step), button = removeButton(kind), down = down })
 			if not live.missing then
-				local effect = effectOf(kind, step, tr, true, on, d.factorsOn == false)
+				local effect = effectOf(kind, step, tr, true, on, d.factorsOn == false, lang)
 				if #stocks > 0 then
 					for _, s in ipairs(stocks) do s.lot = nil end
 					add({ t = "boosters", on = on, rows = stocks, effect = effect, annualTip = annualTip })
@@ -589,8 +628,6 @@ function M.model(d, tr)
 		else
 			add({ t = "text", text = tr(K.none) })
 		end
-		-- the workers arrived now (U6; unreadable: no level is called short)
-		local visitors = type(sec.workers) == "table" and tonumber(sec.workers.visitors) or nil
 		-- buy: the steps up that can be fitted now (a level down is the
 		-- fitted row's button)
 		local items = {}
@@ -603,7 +640,7 @@ function M.model(d, tr)
 				end
 				-- every reason that holds, in the button's tooltip
 				local reasons = {}
-				if not enough(o.cost) then reasons[#reasons + 1] = fill(tr("poor"), M.money((tonumber(o.cost) or 0) - d.balance)) end
+				if not enough(o.cost) then reasons[#reasons + 1] = fill(tr("poor"), M.money((tonumber(o.cost) or 0) - d.balance, lang)) end
 				local unmadeNames = {}
 				for _, n in ipairs(type(o.unmade) == "table" and o.unmade or {}) do unmadeNames[#unmadeNames + 1] = tostring(n) end
 				if #unmadeNames > 0 then reasons[#reasons + 1] = fill(tr("no_maker"), table.concat(unmadeNames, tr("list_sep"))) end
@@ -611,31 +648,40 @@ function M.model(d, tr)
 				if o.noCargo then reasons[#reasons + 1] = tr("no_cargo_left") end
 				local droppedNames = {}
 				for _, n in ipairs(type(o.dropped) == "table" and o.dropped or {}) do droppedNames[#droppedNames + 1] = tostring(n) end
-				-- a raw industry's level (U6): the workers it needs, a warning
-				-- when fewer arrive now (the button stays: buying ahead is fine),
-				-- and the food's rule
+				-- a raw industry's level (U6): from how many workers it works and
+				-- at how many it is full, white whatever arrives now (fewer only
+				-- take a share, D-20261214-05; buying ahead is fine), and the
+				-- food's rule
 				local workers, food
 				local need = tonumber(o.capacity) and rawBoost.workersNeeded(o.capacity)
 				if need then
-					local short = visitors ~= nil and visitors < need
-					workers = { text = fill(tr(short and "workers_short_level" or "workers_level"), count(need)), warn = short or nil }
+					workers = { text = fill(tr("workers_level"), count(rawBoost.FOOD_FREE_WORKERS), count(need)) }
 				end
 				if o.any and #needs > 1 then food = tr("food_rule") end
-				items[#items + 1] = { name = stepName(o.step), effect = effectOf(kind, o.step, tr, false, nil, d.factorsOn == false), needs = needs,
+				items[#items + 1] = { name = stepName(o.step), effect = effectOf(kind, o.step, tr, false, nil, d.factorsOn == false, lang), needs = needs,
 					workers = workers, food = food,
 					dropped = #droppedNames > 0 and fill(tr("dropped"), table.concat(droppedNames, tr("list_sep"))) or nil,
 					-- storage takes no cargo: said where the boost lists it (UI 05)
 					noCargo = kind.ID == "storage" and tr("storage_no_cargo") or nil,
 					upkeep = { text = perYear(o.upkeep), tip = upkeepTip },
-					button = button(fill(tr(K.install), M.money(o.cost or 0)), kind, o.step, reasons) }
+					button = button(fill(tr(K.install), M.money(o.cost or 0, lang)), kind, o.step, reasons) }
 			end
 		end
 		if #items > 0 then
-			add({ t = "buy", heading = tr(kind.LATEST_ONLY and "buy_latest" or "buy"), items = items, annualTip = annualTip })
+			add({ t = "buy", heading = tr("buy"), items = items, annualTip = annualTip })
 		end
 		if sec.locked then
 			local s = kind.STEPS[sec.locked]
-			if s then
+			-- the year only for a level the card can still reach one at a
+			-- time: the next level up is offered (greyed too) or is itself
+			-- the one not out yet. A next level left out (too many stocks, a
+			-- hidden cargo: silent, as any misfit) would make the year of a
+			-- later one a promise it cannot keep
+			local reachable = sec.locked == step + 1
+			for _, o in ipairs(sec.options or {}) do
+				if o.step == step + 1 then reachable = true end
+			end
+			if s and reachable then
 				if step == 0 and #items == 0 then
 					add({ t = "text", text = fill(tr(K.none_yet), s.year), muted = true })
 				else
@@ -677,7 +723,7 @@ function M.model(d, tr)
 		need = offeredNeed or need
 		local saved = have
 		have = math.min(have, need)
-		local b = { t = "gate", label = tr("gate_label") }
+		local b = { t = "gate", label = tr("gate_label"), tip = tr("gate_tip") }
 		local c = tonumber(capacity)
 		if M.volume(have, c) then
 			-- as cargo (D-20261116-82); the missing part is the difference
@@ -694,9 +740,9 @@ function M.model(d, tr)
 				if sh < sd then b.short = fill(tr("gate_short_n"), count(sd - sh)) end
 			end
 		else
-			b.text = fill(tr("gate_years"), M.years(have), M.years(need))
+			b.text = fill(tr("gate_years"), M.years(have, nil, lang), M.years(need, nil, lang))
 			b.value = need > 0 and math.min(1, have / need) or 1
-			if shortNeed and saved + 1e-9 < shortNeed then b.short = fill(tr("gate_short"), M.years(shortNeed - saved, true)) end
+			if shortNeed and saved + 1e-9 < shortNeed then b.short = fill(tr("gate_short"), M.years(shortNeed - saved, true, lang)) end
 		end
 		-- the bar stays at what is saved (0 for a bank saved since the last
 		-- level up), the need the next level's; the line says why it waits
@@ -723,8 +769,6 @@ function M.model(d, tr)
 					-- volume (M.boostCardHow: a raw industry's workers and food, U6;
 					-- d.raw by the boost's lists, else the group)
 					card.how = {}
-					local raw = d.raw
-					if raw == nil then raw = d.group == groups.RAW end
 					for _, k in ipairs(M.boostCardHow(raw)) do card.how[#card.how + 1] = tr(k) end
 				else
 					card.how = { tr("gated_how_" .. kind.ID) }
@@ -854,7 +898,8 @@ local function partsOf(b, parts)
 	local fit = b.type.ImageViewScaling and b.type.ImageViewScaling.AutoFit or nil
 	return {
 		ProgressDisplay = parts.ProgressDisplay or function(p)
-			return b.BoxLayout{ orientation = V, children = { b.ProgressBar{ meta = { class = "extra-progress" }, value = p.extraValue or 0 }, b.ProgressBar{ value = p.value or 0 } } }
+			-- the tooltip on both bars, as base's recipe puts it
+			return b.BoxLayout{ orientation = V, children = { b.ProgressBar{ meta = { class = "extra-progress", tooltip = p.tooltip }, value = p.extraValue or 0 }, b.ProgressBar{ meta = { tooltip = p.tooltip }, value = p.value or 0 } } }
 		end,
 		IconLabelIndicator = parts.IconLabelIndicator or function(p)
 			local icons = {}
@@ -889,7 +934,7 @@ function M.cards(b, model, ui, parts)
 	local P = partsOf(b, parts)
 	local H, V = b.type.Orientation.Horizontal, b.type.Orientation.Vertical
 	local fit = b.type.ImageViewScaling and b.type.ImageViewScaling.AutoFit or nil
-	local function text(s, class) return b.TextView{ meta = { class = class or "font-scale-body" }, text = tostring(s or "") } end
+	local function text(s, class, tip) return b.TextView{ meta = { class = class or "font-scale-body", tooltip = tip }, text = tostring(s or "") } end
 	local function box(children, orientation) return b.BoxLayout{ orientation = orientation or V, children = children } end
 	local function comp(class, children, orientation) return b.Component{ meta = { class = class }, layout = box(children, orientation) } end
 	local function empty() return b.Component{ layout = box({}, H) } end
@@ -908,12 +953,14 @@ function M.cards(b, model, ui, parts)
 		end
 		return b.Component{ meta = { class = class }, layout = b.TableLayout{ rows = rs, columnWeights = weights } }
 	end
+	-- btn.enabled: the model's (M.model: false only with its reasons in
+	-- btn.tip); a greyed one stays enabled for its tooltip and a press of
+	-- it applies nothing (card_ui.button)
 	local function button(btn)
-		return b.Button{
-			meta = { class = btn.primary and "primary" or "secondary", enabled = btn.enabled ~= false, tooltip = btn.tip, forceFocusable = true },
-			content = text(btn.label),
-			onClick = function() if btn.enabled ~= false and ui.onApply then ui.onApply(btn) end end,
-		}
+		local on = btn.enabled ~= false
+		return cardUi.button(b, { class = btn.primary and "primary" or "secondary", text = btn.label,
+			enabled = on, why = not on and btn.tip or nil, tooltip = btn.tip, focusable = true,
+			onClick = function() if ui.onApply then ui.onApply(btn) end end })
 	end
 	local function indicator(e, class)
 		return P.IconLabelIndicator{ meta = class and { class = class } or nil, iconPath = #e.icons == 1 and e.icons[1] or e.icons, label = e.label, tooltip = e.tip }
@@ -975,10 +1022,12 @@ function M.cards(b, model, ui, parts)
 		elseif bl.t == "gate" then
 			local children = {
 				-- the label and its note apart, as the design spaces them
-				comp("aom-upg-gate-head", { text(bl.label) }, H),
-				grid({ { comp("aom-upg-gate-bar", { P.ProgressDisplay{ value = bl.value or 0 } }, H), text(bl.text, "font-scale-headline") } }, { 50, -1 }, "aom-upg-row", true),
+				-- one tooltip on the four (T1): the heading, the bar, the number and
+				-- the warning line
+				comp("aom-upg-gate-head", { text(bl.label, nil, bl.tip) }, H),
+				grid({ { comp("aom-upg-gate-bar", { P.ProgressDisplay{ value = bl.value or 0, tooltip = bl.tip } }, H), text(bl.text, "font-scale-headline", bl.tip) } }, { 50, -1 }, "aom-upg-row", true),
 			}
-			if bl.short then children[#children + 1] = text(bl.short, "font-scale-annotation, warning") end
+			if bl.short then children[#children + 1] = text(bl.short, "font-scale-annotation, warning", bl.tip) end
 			if bl.later then children[#children + 1] = text(bl.later, "font-scale-annotation, aom-note, aom-upg-wrap") end
 			return box(children)
 		elseif bl.t == "buy" then

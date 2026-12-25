@@ -10,6 +10,7 @@ local pollution = require "hummer_age_of_mobility::/features/industry_upgrades/p
 local kinds = require "hummer_age_of_mobility::/features/industry_upgrades/kinds.lua"
 local recipe = require "hummer_age_of_mobility::/features/industry_upgrades/recipe.lua"
 local wrap = require "hummer_age_of_mobility::/features/industry_upgrades/wrap.lua"
+local rawBoost = require "hummer_age_of_mobility::/features/industry_upgrades/raw_boost.lua"
 
 local M = {}
 
@@ -78,16 +79,22 @@ local function plainRules(list)
 	return out
 end
 
-local function pollutionLevels(cfg)
+-- one kind (pollution, noise) of an emissionConfig's main levels (or of
+-- a list of levels), idle first; nil when an entry lacks it
+local function emissionLevels(cfg, kind)
 	if type(cfg) ~= "table" then return nil end
 	local list = cfg.main or cfg
 	local out = {}
 	for i, e in ipairs(type(list) == "table" and list or {}) do
-		local p = type(e) == "table" and tonumber(e.pollution) or nil
+		local p = type(e) == "table" and tonumber(e[kind]) or nil
 		if p == nil then return nil end
 		out[i] = p
 	end
 	return #out >= 2 and out or nil
+end
+
+local function pollutionLevels(cfg)
+	return emissionLevels(cfg, "pollution")
 end
 
 -- A cargo as the running stock list has it: the construction resource
@@ -134,6 +141,9 @@ function M.resource(fileName)
 			stocks = stocks,
 			rules = plainRules(slc and slc.rules),
 			levels = pollutionLevels(p and p.emissionConfig),
+			-- the noise of the same levels: the booster step's ratio is
+			-- not pollution's since build 40459 (recipe.factor)
+			noiseLevels = emissionLevels(p and p.emissionConfig, "noise"),
 			-- its person capacities as the original reads them
 			-- (industryutil: the params' or these, commercial first; M.personCapacity)
 			commercialCapacity = slc and tonumber(slc.commercialCapacity) or nil,
@@ -197,14 +207,21 @@ function M.live(industry, now)
 	if info.workersOn == nil then info.workersOn = info.workers end
 	-- a raw industry's boost (the food's booster, recipe.live boostFood)
 	-- works only with AoM's workers script multiplying the bonus: above
-	-- vanilla's own bonus. Not so (another mod's workers script, Industry
-	-- Upgrades' own, or not looked at yet) is no boost: no pollution of it,
-	-- the card says so
+	-- vanilla's own bonus, or at it with exactly the 10 arrivals where the
+	-- boost's share is 0 (raw_boost.applied, D-20261214-05). Not so
+	-- (another mod's workers script, Industry Upgrades' own, or not looked
+	-- at yet) is no boost: no pollution of it, the card says so.
+	-- boostArrived: the arrivals the workers script counts (lastVisitors),
+	-- for recipe.factor to grow the boost's pollution with the same share
+	-- of the level as the production (D-20261215-05)
 	if info.boostFood then
 		pcall(function()
+			local w = M.workers(industry)
+			info.boostArrived = w and w.visitors
 			local potential = M.potential(industry)
 			local p = tonumber(sl.modifiers.productivity)
-			if potential and p then info.boostApplied = p > potential + 1e-6 end
+			local v = rawBoost.applied(p, potential, w and w.visitors, info.boostRunning == true)
+			if v ~= nil then info.boostApplied = v end
 		end)
 	end
 	info.stocks = {}
@@ -289,6 +306,17 @@ function M.read(industry)
 		wrapped = res ~= nil and res.wrapped or false, inputOff = wrap.inputOff(params),
 		params = params, resource = res,
 	}
+end
+
+-- pollution control's readout (pollution.readout) of an industry by its
+-- entity, in the game's year, with its names; nil when it is gone. For
+-- a remote tool's read-only eval (D-20261130-15): it only reads
+function M.readout(industry, index)
+	local r = M.read(industry)
+	if not r then return nil end
+	local out = pollution.readout(r.params, M.year(), index)
+	out.industry, out.construction, out.name = r.industry, r.construction, r.name
+	return out
 end
 
 -- the same, from the construction
@@ -414,7 +442,8 @@ end
 -- (PERSON_CAPACITY), visitors (the arrivals by line it keeps, the workers
 -- script's lastVisitors: industry_productivity_util.getVisitors) }, a field
 -- nil when it cannot be read; nil for none. For the raw industries' boost
--- card (raw_boost.lua: the bonus wants half the capacity).
+-- card and its applied verdict (raw_boost.lua: the bonus from 10, the
+-- boost by the workers over 10, full at half the capacity).
 function M.workers(industry)
 	local out = {}
 	pcall(function()

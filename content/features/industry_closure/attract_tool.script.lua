@@ -1,5 +1,6 @@
 -- The attraction tool of the build menu's perks (attract_tool.lua: the
--- slots, the definitions, the two clicks, the tooltip's lines; this file:
+-- slots, the definitions, the dialog's contents, the tooltip's lines;
+-- dialog.lua: the confirmation's window; this file:
 -- the engine and react around them). The slot resources
 -- (slots/attract_NN.res.lua) point here: isDisabled hides a slot without
 -- a type (and all of them while the feature is off or in the map
@@ -8,24 +9,26 @@
 -- On the map: vanilla's selector helper for town tools
 -- (construction_react_util.RegisterCustomSelectorBasedActionRecipe, as
 -- the marketing campaign and the prospection use): the town under the
--- mouse is lit, its tooltip is ours (one line per reason, D-20261117-45),
--- a click goes to onSelect. The first click picks the town, the second on
--- the same town within attract_tool.CONFIRM_SECONDS sends the request;
--- another town or the time running out forgets the first. Right click or
--- Esc leave the tool, as in vanilla. The helper puts a new tooltip up
--- only on a hover, so the tooltip itself looks at the first click every
--- step (it carries the lines of both).
+-- mouse is lit, its tooltip is ours (the town's name, and one line per
+-- reason when it cannot be attracted to, D-20261117-45), a click goes to
+-- onSelect, which opens the confirmation (dialog.lua); its attracting
+-- button sends the request and leaves the tool, Cancel leaves the tool
+-- on. Right click or Esc leave the tool, as in vanilla.
 --
 -- No game API in a render: the quote comes from the GUI script
 -- (api.gui.fireGuiScriptEvent, industry_closure gui.handleEvent) in the
 -- hover and the click, which run in react's callbacks, and the request
 -- goes to the game script as a command from enqueueJoin (as the cards
 -- do). The game script checks everything again and bills.
--- One exception: an item's "no demand" grey (D-20261119-10) is read by
--- the menu inside its step (attract_tool.definition), so world.demand
--- reads the engine there, a walk over the towns and industries once a
--- calendar month (api.engine only, which react's deferred phase allows),
--- otherwise its cached snapshot.
+-- One exception: an item's grey (no demand, D-20261119-10; one under way
+-- or the next attraction's condition, D-20261128-07; not unlocked yet,
+-- D-20261129-22, from the same status answer) is read by the menu
+-- inside its step (attract_tool.definition), so world.demand reads the
+-- engine there, a walk over the towns and industries once a calendar
+-- month (api.engine only, which react's deferred phase allows), otherwise
+-- its cached snapshot; the map-wide reasons are asked of the GUI script
+-- from a join (main thread), at most once every A.STATUS_SECONDS, and the
+-- step reads the answer kept.
 local react = ug_require "::/gui/main/react.lua"
 local guard = require "hummer_age_of_mobility::/core/plugin_guard.lua"
 local registry = require "hummer_age_of_mobility::/core/registry.lua"
@@ -34,11 +37,11 @@ local text = require "hummer_age_of_mobility::/core/text.lua"
 local builtin = guard.builder(ug_require "::/gui/main/builtin.lua")
 local A = require "hummer_age_of_mobility::/features/industry_closure/attract_tool.lua"
 local world = require "hummer_age_of_mobility::/features/industry_closure/world.lua"
-local cooldown = require "hummer_age_of_mobility::/features/industry_closure/cooldown.lua"
+local dialog = require "hummer_age_of_mobility::/features/industry_closure/dialog.lua"
 
 local UI_ID = "hummer_age_of_mobility"
 local FEATURE = "industry_closure"
-local EV = { quote = "industry_closure.quote_tool", attract = "industry_closure.attract" }
+local EV = { quote = "industry_closure.quote_tool", status = "industry_closure.attract_status" }
 local NAME = "AoM_AttractTool"
 
 local said = {}
@@ -59,7 +62,6 @@ end
 
 local cru = base("::/gui/construction/construction_react_util.tl")
 local gru = base("::/gui/main/gui_react_util.tl")
-local eru = base("::/gui/main/engine_react_util.tl")
 
 -- the real seconds of the GUI's clock (core/clock.lua), whole seconds
 -- of os.time where it cannot be read
@@ -124,10 +126,6 @@ end
 -- the map
 ------------------------------------------------------------------------
 
--- the first click (attract_tool.lua: arm) and the request sent, for the
--- whole GUI: one tool is active at a time; expiryQueued: a join to look
--- at the first click's time is on its way (expireLater)
-local st = { arm = nil, sent = nil, expiryQueued = nil }
 -- quotes kept for A.QUOTE_SECONDS while the mouse moves, by town and type
 local quotes = {}
 
@@ -146,13 +144,55 @@ local function quote(town, tag, fresh)
 	return q
 end
 
-local function send(town, tag)
-	react.enqueueJoin(function()
-		local ok, err = pcall(function()
-			api.cmd.sendCommand(api.cmd.makeScriptingSendEventCmd("", UI_ID, EV.attract, { town = town, type = tag }))
-		end)
-		if not ok then say("send", EV.attract .. " not sent: " .. tostring(err)) end
-	end, EV.attract)
+-- The map-wide reasons (one under way, the next attraction's condition)
+-- for the build menu's grey: kept in status.reasons (a new table only
+-- when they change, so the items make their text again only then), asked
+-- from a join at most once every A.STATUS_SECONDS (queued from the menu's
+-- step, one at a time; a join dropped before it ran is queued again by a
+-- step A.STATUS_SECONDS later).
+-- status.locked: the types not unlocked yet, each with the name of the
+-- cargo that opens it or true (D-20261129-22/23, the GUI script's
+-- attract.lockedTypes), kept the same way (a new table only when
+-- the set changes); kept as it was when the answer fails.
+local status = { reasons = nil, locked = nil, at = nil, queued = nil, queuedAt = nil }
+
+local function sameList(a, b)
+	if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+	if #a ~= #b then return false end
+	for i = 1, #a do if a[i] ~= b[i] then return false end end
+	return true
+end
+
+-- the same keys with the same values (a type's cargo name)
+local function sameSet(a, b)
+	if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+	for k, v in pairs(a) do if b[k] ~= v then return false end end
+	for k, v in pairs(b) do if a[k] ~= v then return false end end
+	return true
+end
+
+local function askStatus()
+	status.queued = nil
+	local t = now()
+	if status.at and t >= status.at and t - status.at < A.STATUS_SECONDS then return end
+	status.at = t
+	local ok, r = pcall(api.gui.fireGuiScriptEvent, UI_ID, EV.status, {})
+	local list = ok and type(r) == "table" and type(r.reasons) == "table" and r.reasons or nil
+	if not ok then say("status", EV.status .. " failed: " .. tostring(r)) end
+	if not sameList(list, status.reasons) then status.reasons = list end
+	if ok then
+		local locked = type(r) == "table" and type(r.locked) == "table" and r.locked or nil
+		if not sameSet(locked, status.locked) then status.locked = locked end
+	end
+end
+
+local steps = 0
+local function statusLater()
+	steps = steps + 1
+	-- (no clock in a step: a lost join is told by the steps gone by)
+	if status.queued and steps - status.queuedAt < 600 then return end
+	status.queued, status.queuedAt = true, steps
+	react.enqueueJoin(askStatus, NAME .. ".status")
 end
 
 local function townAt(entity)
@@ -173,38 +213,11 @@ local function empty()
 	return builtin.BoxLayout{ orientation = builtin.type.Orientation.Vertical, children = {} }
 end
 
--- The first click's time, looked at from react's join (the main thread,
--- core/clock.lua) while the tooltip stands: with the mouse still no hover
--- comes, and the armed lines must still go when the time runs out. Queued
--- once at a time from the tooltip's step (base's construction menu
--- queues a join from a step too, its onStepTimer). A new first click
--- clears the flag: base runs the joins without pcall, so one that raised
--- before ours may drop it, and the flag would else stay set for good.
-local function expireLater()
-	if st.arm == nil or st.expiryQueued then return end
-	st.expiryQueued = true
-	react.enqueueJoin(function()
-		st.expiryQueued = nil
-		A.expire(st, now())
-	end, NAME .. ".expire")
-end
-
--- The tooltip: the lines of a hover, or of the first click while it holds
--- for this town and type (looked at every step: the helper renews the
--- tooltip only on a hover). p = { town, tag, hover, armed }.
--- No clock here: the step state's function runs in the render too
--- (useStateLazy), on react's worker threads; it reads st.arm only, which
--- the hover, the click and the join above change on the main thread.
+-- The tooltip: the lines of the hover. p = { town, tag, hover }.
 local Tooltip = react.RegisterRecipe(NAME .. "Tooltip", guard.render(NAME .. "Tooltip", "map", function(p)
 	p = type(p) == "table" and p or {}
-	local armed = false
-	if eru then
-		armed = eru.useStepState(function() return A.armedFor(st.arm, p.town, p.tag) end):old() == true
-		react.onStep(expireLater)
-	end
-	local lines = armed and p.armed or p.hover
 	local children = {}
-	for _, l in ipairs(type(lines) == "table" and lines or {}) do
+	for _, l in ipairs(type(p.hover) == "table" and p.hover or {}) do
 		children[#children + 1] = builtin.TextView{ meta = { class = A.CLASSES[l.kind] or A.CLASSES.info }, text = tostring(l.text) }
 	end
 	return builtin.BoxLayout{ orientation = builtin.type.Orientation.Vertical, children = children }
@@ -213,49 +226,29 @@ end, empty))
 local onHover = guard.callback(NAME, "map", "-", "hover", function(params, entity)
 	local tag = type(params) == "table" and type(params.customParam) == "table" and params.customParam.tag or nil
 	local town = townAt(entity)
-	A.hover(st, town, tag, now())
 	local q = quote(town, tag, false)
-	local t = now()
-	-- a request sent long ago whose outcome was never seen (another
-	-- result came after it, or the tool was left): not waited for
-	if st.sent and not A.sentOpen(st.sent, t) then st.sent = nil end
-	-- the request sent from here: built, the tool closes (the wait has
-	-- begun); any other outcome leaves it open for another town. Only the
-	-- tool that sent it is closed: one left and opened again (another
-	-- abort) stays open
-	local out = A.outcome(st.sent, q)
-	if out then
-		local abort = st.sent.abort
-		local mine = type(params) == "table" and params.abort == abort
-		st.sent = nil
-		if out == "close" and mine and type(abort) == "function" then
-			react.enqueueJoin(function() pcall(abort) end, NAME .. ".close")
-		end
-	end
 	if q == nil then return nil end
-	if st.sent then q = A.withPending(q) end
 	return {
-		param = { recipe = Tooltip, param = { town = town, tag = tag, hover = A.lines(q, town and "hover" or "none"), armed = A.lines(q, "armed") } },
+		param = { recipe = Tooltip, param = { town = town, tag = tag, hover = A.lines(q, town and "hover" or "none") } },
 		mouseCursor = cursor(),
 	}
 end)
 
+-- a click on a town: the confirmation, asked afresh (the money, the
+-- condition or the year may have changed); its attracting button leaves
+-- the tool (params.abort, from a join as base's tools leave)
 local onSelect = guard.callback(NAME, "map", "-", "select", function(params, entity)
 	local tag = type(params) == "table" and type(params.customParam) == "table" and params.customParam.tag or nil
 	local town = townAt(entity)
 	if town == nil or tag == nil then return end
-	-- asked afresh: the money, the wait or the year may have changed
 	local q = quote(town, tag, true)
-	local t = now()
-	if st.sent and A.sentOpen(st.sent, t) and A.outcome(st.sent, q) == nil then q = A.withPending(q) end
-	local act = A.click(st, town, tag, t, q)
-	if act == "armed" then st.expiryQueued = nil end
-	if act == "send" then
-		send(town, tag)
-		st.sent = { town = town, tag = tag, seq = q.seq, abort = params.abort, at = t }
-		-- the next hover asks again (it shows "being processed", tip_pending)
+	if q == nil then return end
+	local abort = params.abort
+	dialog.open(react, q, function()
 		quotes = {}
-	end
+		status.at = nil
+		if type(abort) == "function" then react.enqueueJoin(function() pcall(abort) end, NAME .. ".close") end
+	end)
 end)
 
 local Action = nil
@@ -281,34 +274,38 @@ local function getDefinition(resName, _repository, params)
 	local entry = i and slots()[i] or nil
 	if entry == nil or Action == nil then return nil end
 	local t = labels(text.language())
-	local o = options() or {}
-	local len = cooldown.length(o.attract_cooldown)
-	local cd = len > 0 and cooldown.text(len, world.calendarSpans(), t) or nil
 	-- greyed while the map has no demand or use for it (D-20261119-10)
 	-- the menu reads it twice an item every frame: the reason is made
 	-- again only when the snapshot (a table per month) changes
-	local lastSnap, lastWhy, made = nil, nil, false
+	-- (and the map-wide reasons, kept in status: the same table until
+	-- they change)
+	-- not unlocked yet (D-20261129-22): that reason alone, in place of the
+	-- demand's (D-20261129-23)
+	local lastSnap, lastStatus, lastLocked, lastWhy, made = nil, nil, nil, nil, false
 	local function why()
-		local snap = world.demand()
-		if made and snap == lastSnap then return lastWhy end
-		lastSnap, lastWhy, made = snap, A.demandReason(entry, snap, t), true
+		statusLater()
+		local snap, map, locked = world.demand(), status.reasons, status.locked
+		if made and snap == lastSnap and map == lastStatus and locked == lastLocked then return lastWhy end
+		lastSnap, lastStatus, lastLocked, made = snap, map, locked, true
+		lastWhy = A.menuReason(A.ownReason(entry, locked, snap, t), map)
 		reasonsMade = reasonsMade + 1
 		return lastWhy
 	end
-	return A.definition(resName, i, entry, t, Action, api.type.ComponentType.TOWN, cd, why)
+	return A.definition(resName, i, entry, t, Action, api.type.ComponentType.TOWN, why)
 end
 
 local exports = { getDefinition = getDefinition, isDisabled = isDisabled }
--- for the tests: the state of the two clicks and the map's callbacks
-exports._st = st
+-- for the tests: the map's callbacks and the status kept
+exports._status = status
 exports._onHover = onHover
 exports._onSelect = onSelect
 exports._Tooltip = Tooltip
 exports._self = exports
 exports._reasonsMade = function() return reasonsMade end
 exports._reset = function()
-	st.arm, st.sent, st.expiryQueued = nil, nil, nil
 	quotes = {}
+	status.reasons, status.locked, status.at, status.queued, status.queuedAt = nil, nil, nil, nil, nil
+	dialog._reset()
 	slotsCache = nil
 end
 

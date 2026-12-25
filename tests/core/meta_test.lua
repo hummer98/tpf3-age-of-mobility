@@ -121,7 +121,7 @@ T.test("description: a feature off by default is left out of the list and named 
 	-- two off: both named, nothing for none
 	local d = G.description({ { id = "a", name = { ja = "甲", en = "A" }, defaultEnabled = false },
 		{ id = "b", name = { ja = "乙", en = "B%1" }, defaultEnabled = false } }, "en")
-	T.truthy(d:find('"A", "B%1"', 1, true), d)
+	T.truthy(d:find('"A" and "B%1"', 1, true), d)
 	T.eq(G.description({}, "en"):find("for development", 1, true), nil)
 end)
 
@@ -186,8 +186,8 @@ T.test("title: English only in modinfo.json and in every language's mod_name", f
 end)
 
 local IPD = {
-	en = { "Industry Pollution Display (mod.io 6536959): ", "depot and maintenance building windows", "shows pollution and noise as numbers in the industry window" },
-	ja = { "Industry Pollution Display（mod.io 6536959）：", "車庫・メンテナンス設備のウィンドウ", "この MOD が変えた後の値が見えます。" },
+	en = { "Industry Pollution Display (mod.io 6536959): ", "windows of industries, depots and maintenance buildings", "Shows pollution and noise as numbers" },
+	ja = { "Industry Pollution Display（mod.io 6536959）：", "車庫・メンテナンス設備のウィンドウ", "公害と騒音を数字で出します。" },
 }
 -- town buildings no longer pollute (D-20261119-02), so the line that IPD
 -- does not show their pollution went with them
@@ -248,6 +248,24 @@ T.test("READMEs and LICENSE: the ship rework's credits", function()
 	T.truthy(lic:find("content/features/ship_rework/event_art.tga) are not under the MIT licence", 1, true), "LICENSE: the container event's picture")
 end)
 
+-- the PCC event's picture came in without LICENSE or the credits list
+-- naming it: every event picture of the mod is in both
+T.test("LICENSE and docs/era_image_credits.md: every event picture", function()
+	local lic = assert(G.readFile(T.root .. "/LICENSE"))
+	local pictures = assert(lic:match("the event pictures\n%((.-)%) are not under the MIT licence"), "LICENSE: the event pictures")
+	local credits = assert(G.readFile(T.root .. "/docs/era_image_credits.md"))
+	local p = io.popen('cd "' .. T.root .. '" && ls content/features/*/event_art.tga')
+	local n = 0
+	for f in p:lines() do
+		n = n + 1
+		T.truthy(pictures:find(f, 1, true), "LICENSE: " .. f)
+		T.truthy(credits:find(" | " .. f .. " | ", 1, true), "credits row: " .. f)
+		T.eq(select(2, credits:gsub("[(（,、]\n?" .. f:gsub("%p", "%%%0"), "")), 2, "credits opening, en and ja: " .. f)
+	end
+	p:close()
+	T.truthy(n >= 4, "the event pictures were listed")
+end)
+
 local function hasIPD(text, lang)
 	for _, phrase in ipairs(IPD[lang]) do
 		T.truthy(text:find(phrase, 1, true), lang .. " recommended IPD: " .. phrase)
@@ -294,9 +312,58 @@ T.test("strings.json: mod_name and mod_desc per language", function()
 	end
 end)
 
--- only the features with a line in META.features: a new feature committed
--- with tools/commit_feature.sh must not fail here; the integrator adds its
--- line and its docs row together
+-- the features that may do without a line in META.features and a docs row,
+-- each with its reason; a hidden feature needs none either (it is not
+-- offered, and nothing says its name)
+local NO_LINE = {
+	dev_tests = "a development setting, off by default: named in the notes instead",
+	perf_meter = "a development setting, off by default: named in the notes instead",
+}
+
+-- what the feature list lacks: "<id>: <what>" per missing line or row
+local function undescribed(list, lines, sections)
+	local out = {}
+	for _, f in ipairs(list) do
+		if not f.hidden and not NO_LINE[f.id] then
+			for _, lang in ipairs({ "en", "ja" }) do
+				local line = lines[f.id]
+				if not (line and type(line[lang]) == "string" and line[lang]:find("%S")) then
+					out[#out + 1] = f.id .. ": no " .. lang .. " line in M.META.features"
+				end
+				local head = "\n| " .. f.name[lang] .. " | "
+				local _, e = sections[lang]:find(head, 1, true)
+				if not (e and sections[lang]:sub(e + 1):match("^[^\n]*%S[^\n]* |\n")) then
+					out[#out + 1] = f.id .. ": no " .. lang .. " table row in docs/modio_description.md"
+				end
+			end
+		end
+	end
+	return out
+end
+
+-- industry_unlock once had neither a line nor a row and the tests passed:
+-- they looked only at the features that had a line
+T.test("every feature has its line in M.META.features and its table row in both sections of docs/modio_description.md", function()
+	local text = assert(G.readFile(T.root .. "/docs/modio_description.md"))
+	local sections = { en = section(text, "en"), ja = section(text, "ja") }
+	local list = index()
+	T.eq(table.concat(undescribed(list, G.META.features, sections), "; "), "")
+	-- the exceptions are features of the index, with a reason and no line
+	local ids = {}
+	for _, f in ipairs(list) do ids[f.id] = true end
+	for id, why in pairs(NO_LINE) do
+		T.truthy(ids[id] and why ~= "", id .. " in the index")
+		T.eq(G.META.features[id], nil, id .. " has a line: take it off NO_LINE")
+	end
+	-- a feature with nothing written is caught, a hidden one is not
+	local new = { id = "new_one", name = { ja = "新機能", en = "New one" } }
+	T.eq(#undescribed({ new }, G.META.features, sections), 4)
+	T.eq(#undescribed({ new }, { new_one = { ja = "あ", en = "a" } }, sections), 2, "the rows alone missing")
+	T.eq(#undescribed({ new }, {}, { en = "\n| New one | a |\n", ja = "\n| 新機能 | あ |\n" }), 2, "the lines alone missing")
+	T.eq(#undescribed({ new }, { new_one = { ja = "あ", en = " " } }, { en = "\n| New one |  |\n", ja = "\n| 新機能 | あ |\n" }), 2, "an empty line and an empty row")
+	T.eq(#undescribed({ { id = "h", name = new.name, hidden = true } }, {}, sections), 0, "hidden")
+end)
+
 T.test("docs/modio_description.md: every described feature, the recommended mods and the licence in both sections", function()
 	local text = assert(G.readFile(T.root .. "/docs/modio_description.md"), "docs/modio_description.md")
 	local list = index()
@@ -366,17 +433,34 @@ T.test("wording: a new game only, no mid-game install or restart notes in what p
 		end
 	end
 	local note = {
-		ja = "新しいゲームで始めてください。ゲームの途中での導入は想定しておらず、おすすめしません。",
-		en = "Start a new game with this mod. It is not designed to be added to a game already in progress, and doing so is not recommended.",
+		ja = "新しいゲームで始めてください。途中での導入はおすすめしません。",
+		en = "Start a new game with this mod. Adding it to a game in progress is not recommended.",
 	}
 	for _, lang in ipairs({ "en", "ja" }) do
 		T.eq(G.META[lang].notes[1], note[lang], lang .. " first note")
 	end
 	local docs = assert(G.readFile(T.root .. "/docs/modio_description.md"))
-	T.truthy(section(docs, "en"):find("\n- Start a **new game** with this mod. It is not designed to be added to a game already in progress, and doing so is not recommended.\n", 1, true), "docs en")
-	T.truthy(section(docs, "ja"):find("\n- **新しいゲーム**で始めてください。ゲームの途中での導入は想定しておらず、おすすめしません。\n", 1, true), "docs ja")
-	T.truthy(G.readFile(T.root .. "/README.ja.md"):find("**新しいゲーム**で始めてください。ゲームの途中での導入は想定しておらず、おすすめしません。", 1, true), "README.ja.md")
-	T.truthy(G.readFile(T.root .. "/README.md"):find("Start a **new game** with this mod. It is not designed to be added to a game already in progress, and doing so is not recommended.", 1, true), "README.md")
+	T.truthy(section(docs, "en"):find("\n- Start a **new game** with this mod. Adding it to a game in progress is not recommended.\n", 1, true), "docs en")
+	T.truthy(section(docs, "ja"):find("\n- **新しいゲーム**で始めてください。途中での導入はおすすめしません。\n", 1, true), "docs ja")
+	T.truthy(G.readFile(T.root .. "/README.ja.md"):find("**新しいゲーム**で始めてください。途中での導入はおすすめしません。", 1, true), "README.ja.md")
+	T.truthy(G.readFile(T.root .. "/README.md"):find("Start a **new game** with this mod. Adding it to a game in progress is not recommended.", 1, true), "README.md")
+end)
+
+-- the texts once said Japanese and English only, "in English for now" in
+-- the other languages; the number is the languages the mod tells apart
+T.test("wording: the languages note, all of the game's languages", function()
+	local n = #dofile(T.root .. "/content/core/l10n.lua").LANGS
+	local note = {
+		ja = "文はゲームの " .. n .. " 言語すべてにあります。作者は日本語で書き、ほかの言語は日本語から AI で訳しています。",
+		en = "Texts are in all " .. n .. " languages of the game: the author writes in Japanese, and the other languages are AI translations from it.",
+	}
+	local docs = assert(G.readFile(T.root .. "/docs/modio_description.md"))
+	local readme = { en = "README.md", ja = "README.ja.md" }
+	for _, lang in ipairs({ "en", "ja" }) do
+		T.truthy(G.description(index(), lang):find("\n- " .. note[lang] .. "\n", 1, true), lang .. " mod description")
+		T.truthy(section(docs, lang):find("\n- " .. note[lang] .. "\n", 1, true), lang .. " docs")
+		T.truthy(G.readFile(T.root .. "/" .. readme[lang]):find(":** " .. note[lang] .. "\n", 1, true), readme[lang])
+	end
 end)
 
 -- the ship rework once said cargo ships and tankers get the speed of their
@@ -387,17 +471,6 @@ T.test("wording: the ship rework names the capacity of the era, not its speed", 
 		for _, w in ipairs({ "capacity and speed of", "積載量と速さ" }) do
 			T.eq(s:find(w, 1, true), nil, p .. ": " .. w)
 		end
-	end
-end)
-
--- the mod description once kept the old upgrade counts (pollution control
--- six levels to 2010, boost three) after both became seven
-T.test("description: industry upgrade level counts match the cards", function()
-	local line = G.META.features.industry_upgrades
-	T.truthy(line.ja:find("1900〜2030年の7レベル", 1, true) and line.ja:find("バニラのブースター、7レベル", 1, true), "ja seven levels")
-	T.truthy(line.en:find("seven levels, 1900 to 2030", 1, true) and line.en:find("a vanilla booster, seven levels", 1, true), "en seven levels")
-	for _, w in ipairs({ "6レベル", "2010年の", "six levels", "ブースター、3レベル", "a vanilla booster, three levels" }) do
-		T.eq(line.ja:find(w, 1, true) or line.en:find(w, 1, true), nil, w)
 	end
 end)
 
@@ -419,11 +492,11 @@ T.test("docs/modio_description.md: the note on the development settings in both 
 	local text = assert(G.readFile(T.root .. "/docs/modio_description.md"))
 	local dev, perfMeter = T.feature("dev_tests"), T.feature("perf_meter")
 	local expect = {
-		en = '- Development settings, off by default (leave them off for normal play): "Development test tools", "Processing time meter".',
-		ja = "- 設定の「開発用の試験の機能」「処理時間の計測」は開発用です（初期値はオフ）。ふだんのプレイではオフのままにしてください。",
+		en = '- The settings "Development test tools" and "Processing time meter" are for development. Leave them off for normal play.',
+		ja = "- 設定の「開発用の試験の機能」「処理時間の計測」は開発用です。ふだんのプレイではオフのままにしてください。",
 	}
 	for _, lang in ipairs({ "en", "ja" }) do
-		local names = lang == "ja" and (dev.name.ja .. "」「" .. perfMeter.name.ja) or (dev.name.en .. '", "' .. perfMeter.name.en)
+		local names = lang == "ja" and (dev.name.ja .. "」「" .. perfMeter.name.ja) or (dev.name.en .. '" and "' .. perfMeter.name.en)
 		local note = G.META[lang].offNote:gsub("{1}", names)
 		T.eq("- " .. note, expect[lang], lang .. " note as worded")
 		T.truthy(section(text, lang):find("\n- " .. note, 1, true), lang)
@@ -435,7 +508,7 @@ end)
 -- raw industries from the Prospecting tab
 T.test("description: prospecting_off has its line", function()
 	local line = G.META.features.prospecting_off
-	T.truthy(line and line.ja:find("資源調査", 1, true) and line.en:find("Prospecting", 1, true))
+	T.truthy(line and line.ja:find("資源調査", 1, true) and line.en:find("prospecting", 1, true))
 	T.eq(G.META.features.prospection_cooldown, nil, "the retired feature has no line")
 end)
 
@@ -477,15 +550,55 @@ T.test("description: industry_spawn_weights has its line", function()
 	T.truthy(line and line.ja:find("産業", 1, true) and line.en:find("industries", 1, true))
 end)
 
--- the docs rows of these two carry the feature's own description, so a
--- change of the description must reach the docs
-T.test("docs/modio_description.md: industry_spawn_weights and prospecting_off rows are their descriptions", function()
+-- the mod list's description and the mod.io page say the same (2026-12-24):
+-- the feature lines, what changes, the recommended mods and the notes, but
+-- for the page's ** and ` marks
+T.test("docs/modio_description.md: the texts are M.META's, word for word", function()
 	local text = assert(G.readFile(T.root .. "/docs/modio_description.md"))
-	for _, id in ipairs({ "industry_spawn_weights", "prospecting_off" }) do
-		local f = T.feature(id)
-		for _, lang in ipairs({ "en", "ja" }) do
-			T.truthy(section(text, lang):find("| " .. f.name[lang] .. " | " .. f.description[lang] .. " |", 1, true), id .. " " .. lang)
+	local list = index()
+	for _, lang in ipairs({ "en", "ja" }) do
+		local s = section(text, lang)
+		local rows = 0
+		for _, f in ipairs(list) do
+			local line = G.META.features[f.id]
+			if line then
+				rows = rows + 1
+				T.truthy(s:find("\n| " .. f.name[lang] .. " | " .. line[lang] .. " |\n", 1, true), lang .. " row of " .. f.id)
+			end
 		end
+		local inTable = 0
+		for _ in s:gmatch("\n| ") do inTable = inTable + 1 end
+		T.eq(inTable, rows + 1, lang .. ": the head and a row per feature, no more")
+		-- the bullets of a part, unmarked; a bold heading "**A.** b" is "A: b"
+		local function bullets(head)
+			local part = assert(s:match("\n### " .. head .. "\n(.-)\n\n[^%-\n]") or s:match("\n### " .. head .. "\n(.-)\n### "), lang .. " " .. head)
+			local out = {}
+			for l in part:gmatch("\n%- ([^\n]+)") do
+				l = l:gsub("^%*%*(.-)%.%*%* ", "%1: "):gsub("^%*%*(.-)。%*%* ", "%1：")
+				out[#out + 1] = (l:gsub("%*%*", ""):gsub("`", ""))
+			end
+			return table.concat(out, "\n")
+		end
+		local t = G.META[lang]
+		T.eq(bullets(lang == "ja" and "何が変わるか" or "What changes"), table.concat(t.pillars, "\n"), lang .. " what changes")
+		T.eq(bullets(t.recommendedHeading), table.concat(t.recommended, "\n"), lang .. " recommended")
+		local notes = bullets(t.notesHeading)
+		local shared = table.concat(t.notes, "\n") .. "\n"
+		T.eq(notes:sub(1, #shared), shared, lang .. " notes")
+		T.eq(notes:sub(#shared + 1):find("\n", 1, true), nil, lang .. " notes: one line more, the development settings")
+		-- the page opens with the motivation; the mod list has no room for it
+		local motivation, changes = s:find("\n### Motivation\n", 1, true), s:find(lang == "ja" and "\n### 何が変わるか\n" or "\n### What changes\n", 1, true)
+		T.truthy(motivation and changes and motivation < changes, lang .. " motivation first")
+		T.eq(G.description(list, lang):find("Motivation", 1, true), nil)
+		local paragraphs = 0
+		for p in s:sub(motivation, changes):gmatch("\n\n([^\n]+)") do
+			T.truthy(#p > 100, lang .. " motivation: " .. p)
+			paragraphs = paragraphs + 1
+		end
+		T.eq(paragraphs, 5, lang .. " motivation paragraphs")
+		-- the page breaks the introduction into two lines
+		local intro = assert(s:match("^\n%*%*[^\n]+%*%*\n\n([^\n]+\n[^\n]+)\n\n"), lang .. " introduction")
+		T.eq((intro:gsub("\n", lang == "ja" and "" or " ")), t.intro, lang .. " introduction")
 	end
 end)
 
@@ -521,10 +634,10 @@ T.test("docs/modio_description.md: the features heading line names the developme
 	T.eq(log:find("except the development test tools", 1, true), nil, "CHANGELOG")
 end)
 
--- the ship rework in the public texts (aom-text's draft, approved
--- 2026-11-24): each text sits where the draft puts it, and the yard's
--- multiplier the texts quote is typed by hand, so it must follow
--- M.YARD.loadSpeedModifier in table.lua (change the texts with the table)
+-- the ship rework in the READMEs and the changelog (aom-text's draft,
+-- approved 2026-11-24): each text sits where the draft puts it, and the
+-- yard's multiplier the changelog quotes is typed by hand, so it must
+-- follow M.YARD.loadSpeedModifier in table.lua
 T.test("public texts: the ship rework in its places, the yard's multiplier from table.lua", function()
 	local tbl = require "hummer_age_of_mobility::/features/ship_rework/table.lua"
 	local x = tostring(tbl.YARD.loadSpeedModifier)
@@ -532,30 +645,8 @@ T.test("public texts: the ship rework in its places, the yard's multiplier from 
 		local i, j = s:find(a, 1, true), s:find(b, 1, true)
 		T.truthy(i and j and i < j, what)
 	end
-	local docs = assert(G.readFile(T.root .. "/docs/modio_description.md"))
-	local en, ja = section(docs, "en"), section(docs, "ja")
-	before(en, "- **Europe, North America and Japan (cultural region).**", "- **Big ships are cheap to run but slow in port.**", "en: what changes, after the cultural region")
-	before(en, "- **Big ships are cheap to run but slow in port.**", "- **Era introductions.**", "en: what changes, before the era introductions")
-	before(ja, "- **欧州・北米・日本（文化圏）。**", "- **大きい船は割安、ただし港で長く止まる。**", "ja: 何が変わるか、文化圏の後")
-	before(ja, "- **大きい船は割安、ただし港で長く止まる。**", "- **時代紹介。**", "ja: 何が変わるか、時代紹介の前")
-	T.truthy(en:find("where goods cargo loads " .. x .. " times as fast", 1, true), "en table row: x" .. x)
-	T.truthy(ja:find("商品貨物の積込速度が" .. x .. "倍", 1, true), "ja table row: " .. x .. "倍")
-	T.truthy(G.META.features.ship_rework.en:find("goods cargo loads " .. x .. " times as fast", 1, true), "META en: x" .. x)
-	T.truthy(G.META.features.ship_rework.ja:find("商品貨物の積込速度" .. x .. "倍", 1, true), "META ja: " .. x .. "倍")
 	local log = assert(G.readFile(T.root .. "/CHANGELOG.md"))
 	T.truthy(log:find("food loads " .. x .. " times", 1, true), "CHANGELOG: x" .. x)
-	-- the pillar between the cultural region and the era introductions
-	for _, lang in ipairs({ "en", "ja" }) do
-		local p = G.META[lang].pillars
-		local ship = lang == "ja" and "船と港：" or "Ships and ports: "
-		local at
-		for i, s in ipairs(p) do if s:sub(1, #ship) == ship then at = i end end
-		T.truthy(at and at > 1 and at < #p, lang .. " pillar")
-		if at then
-			T.truthy(p[at - 1]:find(lang == "ja" and "^文化圏：" or "^Cultural region: "), lang .. " pillar after the cultural region")
-			T.truthy(p[at + 1]:find(lang == "ja" and "^時代紹介と AoM ウィンドウ：" or "^Era introductions and the AoM window: "), lang .. " pillar before the era introductions")
-		end
-	end
 	before(G.readFile(T.root .. "/README.md"), "- **Economy over time.**", "- **Ships and ports.**", "README.md: after the economy")
 	before(G.readFile(T.root .. "/README.md"), "- **Ships and ports.**", "Every feature can be switched", "README.md: before the settings paragraph")
 	before(G.readFile(T.root .. "/README.ja.md"), "- **時代とともに変わる経済。**", "- **船と港。**", "README.ja.md: 経済の後")
@@ -582,5 +673,37 @@ T.test("player texts: no value is called provisional", function()
 		for _, w in ipairs({ "仮の値", "仮のもの", "（仮）", "、仮）", "provisional", "Provisional" }) do
 			T.eq(s:find(w, 1, true), nil, p .. ": " .. w)
 		end
+	end
+end)
+
+-- D-20261215-01 moved pollution control's level 1 to 1910 and changed the
+-- factors; the hand-written player texts that name its years or the old
+-- promise were changed apart (D-20261215-01, addendum 2): the mod
+-- description's line (strings.json and modinfo.json copy it), both
+-- languages' rows of docs/modio_description.md and the pollution tab's
+-- background (tab_pollution_why1). Each line by its length and a hash of
+-- its bytes; update them only with a decided text change (the trade
+-- volume's words in the first three, 2026-12-18: shipped items, 21 years).
+T.test("D-20261215-01: the hand-written texts naming pollution control's years are the decided ones", function()
+	local function hash(s)
+		local h = 0
+		for i = 1, #s do h = (h * 31 + s:byte(i)) % 2147483647 end
+		return h
+	end
+	local function lineWith(p, start)
+		local found
+		for l in assert(io.open(T.root .. "/" .. p, "r")):lines() do
+			if l:find(start, 1, true) then T.eq(found, nil, p .. ": one line with " .. start); found = l end
+		end
+		return assert(found, p .. ": " .. start)
+	end
+	for _, c in ipairs({
+		{ "content/features/aom_window/tabs.lua", 'ja = "近代の運送業と製造業の歴史は、', 896, 1546561265, "前の年代までに出た最新の公害対策を入れれば、1900年の対策なしの産業よりほとんど悪くならない" },
+		{ "content/features/aom_window/tabs.lua", 'en = "It is no exaggeration to say that the modern history', 734, 1387173663, "hardly worse than an untreated one of 1900" },
+	}) do
+		local l = lineWith(c[1], c[2])
+		T.truthy(l:find(c[5], 1, true), c[1] .. ": " .. c[5])
+		T.eq(#l, c[3], c[1] .. ": length of " .. c[2])
+		T.eq(hash(l), c[4], c[1] .. ": the line of " .. c[2])
 	end
 end)

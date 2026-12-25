@@ -59,7 +59,9 @@ end
 M._resOf = resOf
 function M._resetForTests()
 	resCache = {}
+	if M._resetPoints then M._resetPoints() end
 	if M._resetDemand then M._resetDemand() end
+	if M._resetChains then M._resetChains() end
 end
 
 -- An industry the player may close: { industry, construction, level, tag,
@@ -186,16 +188,6 @@ function M.standing(construction, fileName)
 	return true
 end
 
--- vanilla's closure notes each closed industry type in the journal's log
--- ("industry_closed_<tag>", industries.script); the same here, so a
--- closure bought is counted like one of vanilla's. True when sent.
-function M.journalClosed(tag)
-	if type(tag) ~= "string" or tag == "" then return false end
-	return (pcall(function()
-		api.cmd.sendCommand(api.cmd.makeJournalLogEntryCmd(api.engine.util.getWorld(), { { "industry_closed_" .. tag, 1, true } }))
-	end))
-end
-
 -- Sends the removal of the road pieces that still exist; the number sent
 -- (0: nothing to do or it failed, err says which)
 function M.sendSegmentsRemove(segments)
@@ -229,6 +221,83 @@ function M.types()
 	end)
 	table.sort(out)
 	return out
+end
+
+-- The climate's chains: its economy's cargoRequiredIndustries (cargo
+-- category -> { industry type = weight }, what vanilla spawns for a cargo
+-- new on the map), as { [category] = { type, ... } } with the types
+-- sorted. For the attraction's "unlocked" test (D-20261129-22,
+-- attract_tool.lockedTypes). nil when the table cannot be read or is
+-- empty (then nothing is locked). Read once per Lua state: the economy
+-- does not change in a game (an unreadable one is asked again).
+local chainsCache, cargoCache = nil, nil
+function M.chains()
+	if chainsCache then return chainsCache end
+	local cri = try(function()
+		local eco = api.res.economyRep.get(api.res.economyRep.find(api.res.getBaseConfig().economyId))
+		return eco.cargoRequiredIndustries
+	end)
+	if cri == nil then return nil end
+	local out, any = {}, false
+	-- a walk cut short is not taken: a type whose open chain was not read
+	-- would be greyed by mistake
+	local ok = pcall(function()
+		for cargo, inds in pairs(cri) do
+			if type(cargo) == "string" and cargo ~= "" then
+				local tags = {}
+				for tag in pairs(inds) do
+					if type(tag) == "string" and tag ~= "" then tags[#tags + 1] = tag end
+				end
+				table.sort(tags)
+				out[cargo] = tags
+				any = true
+			end
+		end
+	end)
+	if not ok or not any then return nil end
+	chainsCache = out
+	return out
+end
+function M._resetChains() chainsCache = nil; cargoCache = nil end
+
+-- The cargo by category, for the attraction's unlock reason
+-- (D-20261129-23): { [category] = { name, demandable } }. name: the
+-- cargo's name in the game's language (the first by id); demandable: the
+-- category has a land use in the map's economy (what towns can demand:
+-- industry_unlock unlocks only those, readCatalog's own test), nil when
+-- the economy's categories cannot be read. {} when the repository cannot
+-- be read (then no name and no test: the plain reason). Read once per Lua
+-- state; a read without the repository or the economy's categories is not
+-- kept (asked again: a demandable left unknown would let dyes be named).
+-- The second value: true when the read was whole (kept).
+function M.cargoCategories()
+	if cargoCache then return cargoCache, true end
+	local rep = try(function() return api.res.cargoTypeRep end)
+	local all = rep and try(function() return rep.getAll() end)
+	if type(all) ~= "table" then return {}, false end
+	local cats = try(function()
+		return api.res.economyRep.get(api.res.economyRep.find(api.res.getBaseConfig().economyId)).cargoCategories
+	end)
+	local ids = {}
+	for id in pairs(all) do if tonumber(id) then ids[#ids + 1] = tonumber(id) end end
+	table.sort(ids)
+	local out = {}
+	for _, id in ipairs(ids) do
+		local c = try(function() return rep.get(id) end)
+		local cat = c and try(function() return c.category end)
+		if type(cat) == "string" and cat ~= "" and out[cat] == nil then
+			local name = try(function() return c.name end)
+			local demandable = nil
+			if cats ~= nil then
+				local lus = try(function() return cats[cat].landUses end)
+				demandable = #engine.vec(lus) > 0
+			end
+			out[cat] = { name = type(name) == "string" and name ~= "" and name or nil, demandable = demandable }
+		end
+	end
+	if cats == nil then return out, false end
+	cargoCache = out
+	return out, true
 end
 
 function M.isType(tag)
@@ -561,5 +630,149 @@ function M.sendBuild(p)
 		api.cmd.sendCommand(api.cmd.makeWorldBuildProposalCmd(p, nil, false, false))
 	end)
 end
+
+-- metres between the spawn proposal's spot and the new industry that
+-- still count as the same (the construction is placed where proposed)
+M.MATCH_METRES = 50
+
+-- The industry a build sent at (x, y) made: a new industry of the type
+-- (not in before, the type's ids when it was sent: a vanilla closure in
+-- the same days must not hide it), at the spot. Vanilla may place one of
+-- the same type by itself meanwhile (a demanded cargo without supplier),
+-- which must not be taken for ours. When either position cannot be read,
+-- the first new one is taken (second value true: the log says so); a
+-- vanilla spawn of the type in those days would then count as ours, a
+-- rare mix-up left as it is. nil while there is none.
+function M.newIndustry(tag, before, x, y)
+	local known = {}
+	for _, id in ipairs(type(before) == "table" and before or {}) do known[id] = true end
+	local first = nil
+	for _, id in ipairs(M.idsOfType(tag)) do
+		if not known[id] then
+			local ix, iy = M.positionOf(id)
+			if x and y and ix then
+				if math.abs(ix - x) <= M.MATCH_METRES and math.abs(iy - y) <= M.MATCH_METRES then return id, false end
+			elseif not first then
+				first = id
+			end
+		end
+	end
+	if first then return first, true end
+	return nil
+end
+
+-- The seed of an industry's construction (its params.seed, which
+-- vanilla gives a construction once and a rebuild keeps: how the
+-- upgrades' trade volume follows an industry), nil when unreadable
+function M.seedOf(industry)
+	local ind = engine.getComp(industry, CT("INDUSTRY"))
+	local c = ind and constructionOf(industry, ind)
+	local con = c and engine.getComp(c, CT("CONSTRUCTION"))
+	if not con then return nil end
+	local seed = try(function() return con.params_native:asTable().seed end)
+	if seed == nil then seed = try(function() return con.params.seed end) end
+	return seed
+end
+
+-- The industry a record follows (pace.lua: { industry, seed, tag }) now:
+-- its id, or nil and "gone" (none of the type carries its seed) or
+-- "unread" (the industries could not be walked: not taken for gone).
+-- Without a seed, the id alone.
+function M.track(prev)
+	if type(prev) ~= "table" then return nil, "gone" end
+	local id = tonumber(prev.industry)
+	local there = id and engine.exists(id) and engine.getComp(id, CT("INDUSTRY")) ~= nil
+	if prev.seed == nil then
+		if there then return id end
+		return nil, "gone"
+	end
+	if there and M.seedOf(id) == prev.seed then return id end
+	local ok, ids = pcall(M.idsOfType, prev.tag)
+	if not ok then return nil, "unread" end
+	for _, e in ipairs(ids) do
+		if M.seedOf(e) == prev.seed then return e end
+	end
+	return nil, "gone"
+end
+
+-- the industry upgrades' engine module (its shipment and capacity
+-- readings are the ones the trade volume uses), nil when it cannot load
+local upWorld = nil
+local function upgradesWorld()
+	if upWorld == nil then
+		local ok, m = pcall(require, "hummer_age_of_mobility::/features/industry_upgrades/world.lua")
+		upWorld = ok and type(m) == "table" and m or false
+	end
+	return upWorld or nil
+end
+
+-- the items an industry ships a year (vanilla's shipment figure, every
+-- output cargo), nil when unreadable
+function M.shippedOf(industry)
+	local u = upgradesWorld()
+	return u and u.shipped and u.shipped(industry) or nil
+end
+
+-- its production capacity a year as built (the production rules, the
+-- boosters left out), nil when unreadable
+function M.capacityOf(industry)
+	local u = upgradesWorld()
+	local n = u and u.capacity and u.capacity(industry) or nil
+	n = tonumber(n)
+	if n and n > 0 then return n end
+	return nil
+end
+
+-- The towns' buildings as points for the band (band.lua): { [town] = {
+-- { x, y }, ... } }, each building's bounding box middle (as base's
+-- entity_util.getPosition). One walk over the towns, then the engine's
+-- town -> buildings map (getTown2BuildingMap, as the exposure rating read
+-- it); a town whose buildings cannot be read gets its own middle. Read
+-- once a search round (job.lua), never inside a walk.
+local function middle(e)
+	local ok, x, y = pcall(function()
+		local bb = api.engine.getComponent(e, CT("BOUNDING_VOLUME")).bbox
+		return (bb.min.x + bb.max.x) / 2, (bb.min.y + bb.max.y) / 2
+	end)
+	if ok and tonumber(x) and tonumber(y) then return tonumber(x), tonumber(y) end
+	return nil
+end
+function M.townPoints()
+	local towns = {}
+	pcall(function() towns = engine.entitiesWith(CT("TOWN")) end)
+	table.sort(towns)
+	local okM, map = pcall(function() return api.engine.system.townBuildingSystem.getTown2BuildingMap() end)
+	if not okM then map = nil end
+	local out, n = {}, 0
+	for _, town in ipairs(towns) do
+		local pts = {}
+		local list = map ~= nil and try(function() return map[town] end) or nil
+		for _, b in ipairs(engine.vec(list)) do
+			local x, y = middle(b)
+			if x then pts[#pts + 1] = { x = x, y = y } end
+		end
+		if #pts == 0 then
+			local x, y = middle(town)
+			if x then pts[1] = { x = x, y = y } end
+		end
+		n = n + #pts
+		out[town] = pts
+	end
+	return out, n
+end
+
+-- M.townPoints, read once a search round (a walk over every town
+-- building; a round's 20 days hardly move a town), kept per Lua state by
+-- key (the job and its round): after a load the round reads them again
+local pointsCache = { key = nil, points = nil, n = 0 }
+function M.pointsFor(key)
+	if pointsCache.key ~= key then
+		local pts, n = M.townPoints()
+		pointsCache = { key = key, points = pts, n = n }
+	end
+	return pointsCache.points, pointsCache.n
+end
+function M.pointsCount() return pointsCache.n or 0 end
+function M._resetPoints() pointsCache = { key = nil, points = nil, n = 0 } end
 
 return M

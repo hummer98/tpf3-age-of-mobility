@@ -1,4 +1,4 @@
--- An original 3D model made for Age of Mobility (meshes, materials, textures and icons in this folder). Changed for ship_rework: availability -1/-1 (store years from 1930 come from ship_rework's table when on), name and description from ship_rework's string keys, loadSpeed 20, comfortFactor 0.6, availPower 600 kW, seatProvider: a second seat (sitting, on the forward cushion) besides the helm.
+-- An original 3D model made for Age of Mobility (meshes, materials, textures and icons in this folder). Changed for ship_rework: availability -1/-1 (store years from 1930 come from ship_rework's table when on), name and description from ship_rework's string keys, loadSpeed 20, comfortFactor 0.6, availPower 600 kW, weightEmpty 30 t (D-20261202-09: at 8 t the store's power per ton, 600 kW over 12.8 t loaded, was 46.9 kW/t, nearly three times vanilla's fastest ships' 15-18; 30 t gives 17.2), seatProvider: a second seat (sitting, on the forward cushion) besides the helm.
 function data()
 return { 
 		boundingInfo = { 
@@ -150,7 +150,7 @@ return {
 					{ -5.79, 1.08, },
 					{ -5.79, 0, },
 				},
-				weightEmpty = 8000,
+				weightEmpty = 30000,
 				weightMaxPayload = 4800,
 			},
 		},

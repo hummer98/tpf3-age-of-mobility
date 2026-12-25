@@ -195,3 +195,65 @@ T.test("deferred: the tests' builtin refuses a widget left unmade in its params 
 	ok = pcall(guard.build, b.BoxLayout{ children = { { b.TextView{ text = "deep" } } } })
 	T.eq(ok, false, "not made two deep: caught in the tests, not only in the game")
 end)
+
+-- The game's base/init.lua replaces table.unpack with one that takes the
+-- table alone (i and j are dropped) and returns t[1] .. t[#t]; there is no
+-- global unpack. With a nil in the middle #t may be any border: the fake
+-- takes the first one (also what base does for userdata), so a value after
+-- a nil is lost whenever the guard leans on table.unpack. The guard is
+-- read again under the fake: a version that kept table.unpack in a local
+-- when loaded would otherwise hold LuaJIT's real one and pass.
+local function underGameUnpack(fn)
+	local savedT, savedG = table.unpack, unpack
+	table.unpack = function(t)
+		local n = 0
+		while t[n + 1] ~= nil do n = n + 1 end
+		return savedT(t, 1, n)
+	end
+	unpack = nil
+	local path = "hummer_age_of_mobility::/core/plugin_guard.lua"
+	local savedMod = package.loaded[path]
+	package.loaded[path] = nil
+	local ok, err = pcall(function() fn(require(path)) end)
+	package.loaded[path] = savedMod
+	table.unpack, unpack = savedT, savedG
+	if not ok then error(err, 0) end
+end
+
+-- every argument as a string, nils too, and how many there were
+local function seen(...)
+	local out = { select("#", ...) }
+	for i = 1, select("#", ...) do out[#out + 1] = tostring((select(i, ...))) end
+	return table.concat(out, ",")
+end
+
+T.test("game unpack: a callback gets every argument, nils in the middle and at the end too", function()
+	underGameUnpack(function(g)
+		local got
+		local cb = g.callback("P", "town", 1, "click", function(...) got = seen(...); return (select(3, ...)) end)
+		T.eq(cb(nil, "x"), nil); T.eq(got, "2,nil,x")
+		T.eq(cb("a", nil, "b", nil), "b", "the result comes back"); T.eq(got, "4,a,nil,b,nil")
+		cb(nil); T.eq(got, "1,nil")
+		cb(); T.eq(got, "0")
+		-- the callback's result: the first value only (the guard returns one)
+		local cb2 = g.callback("P", "town", 1, "click", function(a, b) return b, a end)
+		T.eq(select("#", cb2(nil, "y")), 1)
+		T.eq(cb2(nil, "y"), "y")
+	end)
+end)
+
+T.test("game unpack: a deferred widget is built with every argument, nils in the middle too", function()
+	underGameUnpack(function(g)
+		local got
+		local B = { W = function(...) got = seen(...); return "node" end }
+		local b = g.builder(B)
+		T.eq(g.build(b.W(nil, "x")), "node"); T.eq(got, "2,nil,x")
+		T.eq(g.build(b.W("a", nil, "b", nil)), "node"); T.eq(got, "4,a,nil,b,nil")
+		-- through render too (a deferred result is built there)
+		local r = g.render("P", "town", function() return b.W(nil, nil, "z") end)
+		T.eq(r({ entityId = 1 }), "node"); T.eq(got, "3,nil,nil,z")
+		-- M.defer of a recipe the same way
+		local d = g.defer(function(...) got = seen(...); return "r" end)
+		T.eq(g.build(d(nil, "x", nil)), "r"); T.eq(got, "3,nil,x,nil")
+	end)
+end)

@@ -54,14 +54,23 @@ local function onLine(tv)
 end
 
 -- { [carrier] = { all, pass, n, np } } and the count of vehicles whose
--- running cost could not be read. crewYear: the crew cost a year in
--- today's money (price_index's fixed cost x the wage index; 0 while
--- price_index is off). The running cost is getRunningCost as it is: it
+-- running cost could not be read. crewYear: { [carrier] = one vehicle's
+-- crew cost a year in today's money } as price_index bills it (its fixed
+-- cost x the wage index x the carrier's crew factor: buses and trucks
+-- half, D-20261216-09; empty while price_index is off), each vehicle
+-- weighed with its own carrier's; a number: the same for every carrier.
+-- The running cost is getRunningCost as it is: it
 -- holds the price index already, price_index writing it into the models'
 -- runningCosts (D-20261124-05); x the index again would weigh it twice
 -- against the crew.
 function M.weights(crewYear)
-	crewYear = tonumber(crewYear) or 0
+	local crewOf
+	if type(crewYear) == "table" then
+		crewOf = function(c) return tonumber(crewYear[c]) or 0 end
+	else
+		local same = tonumber(crewYear) or 0
+		crewOf = function() return same end
+	end
 	local out, rcFail = {}, 0
 	local okP, pid = pcall(function() return api.res.cargoTypeRep.getPassengerCargoTypeId() end)
 	pid = okP and tonumber(pid) or nil
@@ -73,7 +82,7 @@ function M.weights(crewYear)
 		if c then
 			local rc = runningCost(v)
 			if not rc then rcFail = rcFail + 1 end
-			local w = (rc or 0) + crewYear
+			local w = (rc or 0) + crewOf(c)
 			local share = onLine(tv) and M.passengerShare(tv, pid) or 0
 			local o = out[c] or { all = 0, pass = 0, n = 0, np = 0 }
 			o.all, o.n = o.all + w, o.n + 1

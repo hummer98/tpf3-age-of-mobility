@@ -4,11 +4,13 @@
 
 # Age of Mobility Rework
 
-A gameplay design rework for Transport Fever 3
+A large rework that makes speed matter again in Transport Fever 3
 
 > **Status:** the game balance is still being tuned. If something feels off as you play, or does not work as it should, please tell us in a [GitHub issue](https://github.com/hummer98/tpf3-age-of-mobility/issues) or in the mod.io comments. What you tell us goes into the next version.
 
 ## Motivation
+
+Getting there fast has long mattered in the history of transport, as when the tea clippers raced to be first to London with the new season's tea. I think it matters just as much in a transport game.
 
 Transport Fever 3 runs on an engine that sets a very high bar for a transport game. Every resident travels from home to a destination, vehicles really run on the tracks and roads, and towns grow as a result. It looks beautiful, too. Just watching the lines I've built is a pleasure.
 
@@ -16,23 +18,23 @@ The game design built on top of that engine, however, didn't live up to my expec
 
 > **Ignore industry, keep running old trains, and carry only passengers.**
 
-This mod was designed to explore one question: wouldn't the game be more fun if things worked a little differently?
+Played this way, there is no reason to carry anything faster. I made this mod to make speed matter again.
 
 ### What bothered me
 
-1. **Hauling cargo rarely pays off**
-   - A factory starts working once its inputs arrive, and its pollution can rise to about 75 times its idle level. The more you haul, the dirtier the town gets.
-   - The delivery rating depends only on the share of late deliveries, so hauling nothing earns a perfect score. Late deliveries of raw materials to a factory even count against the nearest town.
-   - A town served only by passengers still grows at 80% of the speed it would reach with cargo. To me, hauling cargo looked like taking on the risk of stalling the town in exchange for a small bonus.
-
-2. **Faster delivery is barely rewarded**
+1. **Faster delivery is barely rewarded**
    - Deliveries are judged all-or-nothing: on time earns full marks, late earns zero. The deadline is fixed per cargo type, regardless of distance.
    - Neither fares nor town experience depend on how long the trip took.
    - Whether a route can make the deadline comes down to map luck, and within that range I found little reason to deliver even a little faster.
    - There is little incentive to improve speed or efficiency either. Vehicle running costs scale with speed × capacity, so a faster new model raises costs exactly as much as it raises earnings, and adds pollution on top. In my experience, keeping a cheap 50-year-old steam locomotive is the option that loses the least. Replacing vehicles felt to me like a penalty that only adds cost and pollution.
 
+2. **Hauling cargo rarely pays off**
+   - A factory starts working once its inputs arrive, and its pollution can rise to about 50 times its idle level. The more you haul, the dirtier the town gets.
+   - The delivery rating depends only on the share of late deliveries, so hauling nothing earns a perfect score. Late deliveries of raw materials to a factory even count against the nearest town.
+   - A town served only by passengers still grows at 80% of the speed it would reach with cargo. To me, hauling cargo looked like taking on the risk of stalling the town in exchange for a small bonus.
+
 3. **Few ways to work on industries**
-   - Most of a town's pollution comes from industry, yet there is almost nothing a player can do about an individual industry. Planting trees barely helps: offsetting a single processing plant takes about 7,500 of them.
+   - Most of a town's pollution comes from industry, yet there is almost nothing a player can do about an individual industry. Planting trees barely helps: offsetting a single processing plant takes about 5,000 of them.
    - Both output and pollution are left to the base game, and I never felt I was actually developing an industry.
 
 4. **Little sense of changing eras**
@@ -46,7 +48,7 @@ Lowering pollution sensitivity in the new-game settings does make towns grow mor
 
 ### What this mod aims for
 
-- **Reward speed.** The faster you deliver compared with what the era expects, the more town experience and fare you earn.
+- **Make speed count.** The more you beat the speed the era expects, the more town experience your passengers bring, and fast railway lines earn express fares.
 - **Rework where pollution comes from.** What pollutes and how much (vehicles, stations, industries) is redone. A town's pollution is still rated as in vanilla, by the total over its area.
 - **Industries become something you grow and maintain.** You choose and invest in output and pollution control for each industry. The effects last only while you keep supplying it, and better measures become available as the eras advance.
 - **Expectations rise with the times.** Sensitivity to pollution and expected travel speed both change by decade and cultural region (Europe, North America, Japan). Sticking with old vehicles becomes a handicap, and switching to new technology finally makes sense.
@@ -57,12 +59,13 @@ This mod isn't meant to make the game easier. It's my own proposal: wouldn't the
 ## Main features
 
 - **Expected speed by era.** Residents arriving by public transport from another town are timed from home to destination and compared with the speed people of that era expect; towns served faster grow faster.
-- **Pollution sources and sensitivity.** A town's pollution is rated as in vanilla, by the area's total, and residents grow more sensitive with era and cultural region.
+- **Pollution sources and sensitivity.** A town's pollution is rated as in vanilla, by the area's total, and residents grow more sensitive with era and cultural region. Vehicles' pollution and noise follow their drive and year, and electric trams and combustion buses also differ in noise by model.
 - **Clean depots and maintenance buildings.** From 1970, depots (road, tram, rail, water) and maintenance buildings (road, rail, water) get a clean type with less pollution and noise and a higher upkeep, told apart in the build menu by a green leaf badge on its icon.
 - **Industries you grow.** Pollution control, output boost and storage are fitted per industry and work only while you keep supplying them; at mines, farms and other raw industries the boost runs on workers brought by line and on food.
+- **Industries unlocked as towns grow.** As the town pyramid (the towns ranked by level) rises, new cargo is unlocked one at a time, the least processed first, and its industries appear on the map.
 - **Eras and cultural regions.** Europe, North America and Japan reach the same end at different times; each decade (1900s to 2030s) opens with an introduction to its transport history, and the music follows the era.
-- **The AoM window and rule hints.** The AoM button at the top left opens a getting-started page, the rules and the era introductions so far; at your first rail depot, and your first ship depot, a short hint sums up a rule that differs from vanilla.
-- **Economy over time.** Prices and wages rise with the years, short rides pay a flat fare, fast rail lines earn express fares, and old vehicles grow costly to run.
+- **The AoM window and rule hints.** The AoM button at the top left opens a getting-started page, the rules, the era introductions so far and statistics of the last 12 months; at your first rail depot, and your first ship depot, a short hint sums up a rule that differs from vanilla.
+- **Economy over time.** Prices and wages rise with the years, and every vehicle pays a crew cost (less for buses, trucks and trams). Cargo fares get a base charge per item, short rides pay a flat fare, fast rail lines earn express fares, and old vehicles grow costly to run. The bank lends more to a company with a large income.
 - **Ships and ports.** Cargo ships and tankers carry what the real ships of their era did: big ships cost less per unit carried but stay longer in port. Most general cargo ships, which take almost anything, are slow to load and unload; ships built for one cargo, such as fishing boats, tankers and bulk carriers, are quicker. Two small passenger boats join the fleet. From 1966 a container yard lets large ships load and unload goods cargo (books, clothes, tools, food and the like) faster.
 
 Every feature can be switched on or off in the mod settings. The full list is in [docs/modio_description.md](docs/modio_description.md), and why each rule is as it is in [docs/design.md](docs/design.md).
@@ -71,9 +74,9 @@ Every feature can be switched on or off in the mod settings. The full list is in
 
 - **mod.io:** subscribe to Age of Mobility Rework in the game's mod browser (link to follow).
 - **By hand:** put this repository in your Transport Fever 3 local mods folder as `hummer_age_of_mobility_1` (the folder name is the mod id; on Steam the folder is `userdata/<your Steam ID>/3493540/local/mods/` under the Steam folder), then enable it in the game's mod list.
-- Start a **new game** with this mod. It is not designed to be added to a game already in progress, and doing so is not recommended. See the notes in [docs/modio_description.md](docs/modio_description.md) before removing it.
+- Start a **new game** with this mod. Adding it to a game in progress is not recommended. It is not meant to be used together with other mods that greatly change the economy or industries. See the notes in [docs/modio_description.md](docs/modio_description.md) before removing it.
 - **Recommended with:** Public Roads (mod.io 6460963), Speed Limit Tool (mod.io 6432974) and Industry Pollution Display (mod.io 6536959), which shows the pollution and noise of industries, depots and maintenance buildings as numbers. See [docs/modio_description.md](docs/modio_description.md) for why each.
-- **Languages:** Texts are in Japanese and English: the author writes in Japanese, and the English is an AI translation from it. When TF3 is set to another language, the mod's texts appear in English for now.
+- **Languages:** Texts are in all 13 languages of the game: the author writes in Japanese, and the other languages are AI translations from it.
 
 ## Reporting a problem
 

@@ -141,11 +141,11 @@ function data()
 			},
 			{ -- boosted x1
 				noise = 10.0,
-				pollution = 20.0
+				pollution = 15.0
 			},
 			{ -- boosted x2
 				noise = 15.0,
-				pollution = 30.0
+				pollution = 20.0
 			}
 		},
 		field = {
@@ -159,11 +159,11 @@ function data()
 			},
 			{ -- boosted x1
 				noise = 4.0,
-				pollution = 30.0
+				pollution = 22.5
 			},
 			{ -- boosted x2
 				noise = 8.0,
-				pollution = 45.0
+				pollution = 30.0
 			}
 		}
 	}

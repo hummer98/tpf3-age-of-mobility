@@ -61,17 +61,97 @@ function M.multiplier(share, max, fullAt)
 	return 1 + (max - 1) * share / fullAt
 end
 
--- Whether one more item of a town and cargo type is inside the month's
--- demand: used = items counted this month so far, demand = base's demand
--- figure (nil: could not be read), factor = the setting (0: no cap). An
--- unreadable demand is no cap (if the game cannot tell, so be it); a
--- town with no demand for the type has 0 and gets no reward.
+-- Whether one more item of a town and cargo type is inside the demand:
+-- used = items rewarded in the last WINDOW months so far (this month's
+-- included), demand = base's demand figure (nil: could not be
+-- read), factor = the setting (0: no cap). An unreadable demand is no cap
+-- (if the game cannot tell, so be it); a town with no demand for the type
+-- has 0 and gets no reward.
 function M.inDemand(used, demand, factor)
 	factor = tonumber(factor) or 1
 	if factor <= 0 then return true end
 	demand = tonumber(demand)
 	if demand == nil then return true end
 	return (tonumber(used) or 0) < demand * factor
+end
+
+-- The months the cap counts over (D-20261129-16): base's demand is a
+-- year's items (measured: 12 months of deliveries came to 1.0-1.6 times
+-- it), so a monthly count against it let 12 times the demand earn. The
+-- count is a ring of months, the month being judged and the 11 before it;
+-- before 12 months have passed it is what has gathered, not scaled up.
+-- Only items that got a reward count (a surcharge or experience): late
+-- items using up the cap would leave a line made faster unrewarded for
+-- up to 11 months, against what the bonus is for.
+M.WINDOW = 12
+
+-- a saved count as a number: nan, inf and negatives (a broken save) and
+-- anything not a number count nothing
+function M.count(v)
+	v = tonumber(v)
+	if not v or v ~= v or v <= 0 or v == math.huge then return 0 end
+	return v
+end
+local count = M.count
+
+-- items[town][cargo] of the closed months in hist inside the window of
+-- month (month - WINDOW < m <= month: the month itself only when it is
+-- closed already, as for a worker still on it; hist never holds the open
+-- month, so that is never counted twice). hist is the saved list { { m = month, paid = { [town]
+-- = { [cargo] = n } } }, ... }; anything else in it is skipped.
+function M.windowCounts(hist, month)
+	local out = {}
+	month = tonumber(month)
+	if type(hist) ~= "table" or not month then return out end
+	for _, e in ipairs(hist) do
+		local m = type(e) == "table" and tonumber(e.m) or nil
+		if m and m <= month and m > month - M.WINDOW and type(e.paid) == "table" then
+			for t, list in pairs(e.paid) do
+				if type(list) == "table" then
+					for c, n in pairs(list) do
+						local k = count(n)
+						if k > 0 then
+							out[t] = out[t] or {}
+							out[t][c] = (out[t][c] or 0) + k
+						end
+					end
+				end
+			end
+		end
+	end
+	return out
+end
+
+-- hist with month m's counts (paid) put in, keeping only the months that
+-- can still count for month now and later (now - WINDOW < m' < now; a
+-- month at or after now, from a clock that went back, is dropped as well).
+-- A new list; entries that are not { m = number, paid = table } go.
+function M.pushMonth(hist, m, paid, now)
+	now = tonumber(now)
+	local out = {}
+	local function keep(x) return x and now and x < now and x > now - M.WINDOW end
+	for _, e in ipairs(type(hist) == "table" and hist or {}) do
+		local em = type(e) == "table" and tonumber(e.m) or nil
+		if keep(em) and em ~= tonumber(m) and type(e.paid) == "table" then out[#out + 1] = e end
+	end
+	m = tonumber(m)
+	if keep(m) then
+		local clean = {}
+		for t, list in pairs(type(paid) == "table" and paid or {}) do
+			if type(list) == "table" then
+				for c, n in pairs(list) do
+					local k = count(n)
+					if k > 0 then
+						clean[t] = clean[t] or {}
+						clean[t][c] = k
+					end
+				end
+			end
+		end
+		if next(clean) ~= nil then out[#out + 1] = { m = m, paid = clean } end
+	end
+	table.sort(out, function(a, b) return a.m < b.m end)
+	return out
 end
 
 -- base's experience for one cargo item before the town factor:

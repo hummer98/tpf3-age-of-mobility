@@ -36,14 +36,12 @@ end
 -- PAY: the paying button, the card's width wide (panel.css.lua; UI
 -- design 05, 2026-11-17)
 -- reasons: why it cannot be pressed (card_ui.why: greyed, every reason
--- in its tooltip, D-20261117-45); none or nil: it can
+-- in its tooltip, D-20261117-45); none or nil: it can. A greyed one keeps
+-- its tooltip and a press of it does nothing (card_ui.button)
 local function button(b, label, onClick, enabled, kind, reasons)
 	local why = cardUi.why(reasons)
-	return b.Button{
-		meta = { class = kind or "secondary", enabled = enabled ~= false and why == nil, tooltip = why },
-		content = text(b, label),
-		onClick = onClick,
-	}
+	return cardUi.button(b, { class = kind or "secondary", text = label,
+		enabled = enabled ~= false and why == nil, why = why, onClick = onClick })
 end
 
 local PAY = "primary, aom-pay-button"

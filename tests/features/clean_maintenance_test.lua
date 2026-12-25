@@ -269,6 +269,15 @@ T.test("build menu: every kind gets one clean item per era, after the standard o
 		local cfg = d.updateScript.params[logic.MARKER]
 		T.eq(cfg.original, SCRIPT[kind] .. "@updateFn", kind)
 		T.eq(cfg.emissions, 0.3); T.eq(cfg.maintenance, 3)
+		-- the factors in the player's language; the script's stay numbers
+		T.inLanguage("de", function()
+			local de = apply({}, file, con(kind))
+			local t = de.constructionTemplates[4]
+			for _, x in ipairs({ t.description.description, ourParam(t).tooltip }) do
+				T.truthy(x:find("0,3", 1, true) and not x:find("0.3", 1, true), x)
+			end
+			T.eq(de.updateScript.params[logic.MARKER].emissions, 0.3)
+		end)
 		T.eq(d.createTemplateScript.fileName, kind .. "_maint_station.script@createTemplateFn")
 		deepEq(d.description, original.description, kind .. " description")
 	end

@@ -91,7 +91,7 @@ T.test("table: 400 vehicles, known classes, non-negative numbers, scale", functi
 	T.eq(n, 400)
 	T.eq(#bad, 0, table.concat(bad, "; "))
 	T.truthy(type(tbl.scale) == "table" and tbl.scale.pollution > 0 and tbl.scale.noise > 0)
-	T.eq(tbl.version, 3)
+	T.eq(tbl.version, 4)
 end)
 
 T.test("table: petrol and diesel are one class, the VTOL electric, the Eurodual electric", function()
@@ -158,6 +158,295 @@ T.test("decisions: electric noise steps 1.0 / 0.85 / 0.6 / 0.5", function()
 	T.eq(model.yearFactor("battery", 2019, "noise", "bus"), 0.5)
 end)
 
+------------------------------------------------------------------------
+-- the model's own noise (D-20261129-09 addendum)
+------------------------------------------------------------------------
+
+-- a noiseRef like the table's, small enough to reason about
+local REF = { tram = { [1900] = 10, [1920] = 30 }, bus = { [1950] = 20 }, truck = { [1950] = 40 } }
+
+T.test("model noise: the table's medians by kind and decade (spec 3.3)", function()
+	local r = tbl.noiseRef
+	T.truthy(type(r) == "table" and type(r.tram) == "table" and type(r.bus) == "table")
+	T.eq(r.tram[1900], 11.5); T.eq(r.tram[1920], 22.5); T.eq(r.tram[2030], 85)
+	T.eq(r.bus[1950], 26.845); T.eq(r.bus[1990], 51.76); T.eq(r.bus[2020], nil, "fewer than three buses around 2020")
+	T.eq(r.truck, nil, "trucks left out (spec 8.2)")
+	for k in pairs(r) do T.truthy(model.MODEL_NOISE.kinds[k] ~= nil, "only the kinds that get it: " .. k) end
+end)
+
+T.test("model noise: the ratio above and below the median, clamped at 0.67 and 1.5", function()
+	T.near(model.noiseRatio("tram", "electric", 36, 1920, REF), 1.2, 1e-12, "above")
+	T.near(model.noiseRatio("tram", "electric", 24, 1920, REF), 0.8, 1e-12, "below")
+	T.eq(model.noiseRatio("tram", "electric", 30, 1920, REF), 1, "at the median")
+	T.eq(model.noiseRatio("tram", "electric", 5, 1920, REF), 0.67, "low clamp")
+	T.eq(model.noiseRatio("tram", "electric", 100, 1920, REF), 1.5, "high clamp")
+	-- just inside the clamps
+	T.near(model.noiseRatio("tram", "electric", 30 * 0.68, 1920, REF), 0.68, 1e-12)
+	T.near(model.noiseRatio("tram", "electric", 30 * 1.49, 1920, REF), 1.49, 1e-12)
+	T.near(model.noiseRatio("bus", "combustion", 30, 1950, REF), 1.5, 1e-12)
+	T.eq(model.noiseRatio("truck", "combustion", 30, 1950, REF), 1, "trucks always 1, even with medians (spec 8.2)")
+	T.eq(model.noiseRatio("truck", "combustion", 5, 1950, REF), 1)
+	T.eq(model.MODEL_NOISE.kinds.truck, nil)
+end)
+
+T.test("model noise: after the table's last decade the ratio is at most 1 (spec 8.3)", function()
+	-- REF's tram table ends in 1920, its bus table in 1950
+	T.eq(model.noiseRatio("tram", "electric", 90, 1925, REF), 1, "loud: held at 1")
+	T.eq(model.noiseRatio("tram", "electric", 5, 1925, REF), 0.67, "quiet: the low clamp stays")
+	T.near(model.noiseRatio("tram", "electric", 24, 1925, REF), 0.8, 1e-12, "below 1: as it is")
+	T.eq(model.noiseRatio("tram", "electric", 90, 1920, REF), 1.5, "in the last decade itself: not held")
+	T.eq(model.noiseRatio("bus", "combustion", 100, 1951, REF), 1)
+	T.eq(select(2, model.noiseRefAt(REF, "tram", 1925)), true)
+	T.truthy(not select(2, model.noiseRefAt(REF, "tram", 1920)))
+	T.truthy(not select(2, model.noiseRefAt(REF, "tram", 1850)))
+	-- the table's buses end in 2010: a loud diesel bus of 2015 is not louder than the median
+	local function busAt(score, y) return model.compute(row({ yearFrom = y, noise_score_final = score }), nil, tbl.noiseRef) end
+	T.eq(busAt(100, 2015).factors.modelNoise, 1)
+	T.eq(busAt(10, 2015).factors.modelNoise, 0.67)
+end)
+
+T.test("model noise: the score back from vanilla's values for -1 (spec 8.1)", function()
+	-- base: score 0-100 mapped onto the carrier's range, split into the three
+	T.near(model.scoreFromValues("road", { idle = 0.7 * 60, speed = 0.15 * 60, power = 0.15 * 60 }), 50, 1e-9)
+	T.near(model.scoreFromValues("tram", { idle = 30, speed = 10, power = 20 }), 50, 1e-9)
+	T.near(model.scoreFromValues("rail", { idle = 120, speed = 0, power = 0 }), 50, 1e-9)
+	T.near(model.scoreFromValues("air", { idle = 1250, speed = 0, power = 0 }), 50, 1e-9)
+	T.near(model.scoreFromValues("road", { idle = "12", speed = 0, power = 0 }), 10, 1e-9)
+	-- without the three numbers or a known carrier: none
+	T.eq(model.scoreFromValues("road", { idle = 1, speed = 1 }), nil)
+	T.eq(model.scoreFromValues("road", { idle = 1, speed = 1, power = "x" }), nil)
+	T.eq(model.scoreFromValues("road", { idle = 0 / 0, speed = 1, power = 1 }), nil)
+	T.eq(model.scoreFromValues("road", nil), nil)
+	T.eq(model.scoreFromValues("space", { idle = 1, speed = 1, power = 1 }), nil)
+	T.eq(model.scoreFromValues(nil, { idle = 1, speed = 1, power = 1 }), nil)
+	-- the metadata: a score above 0 wins, else the values
+	T.eq(apply.noiseScore({ emissions = { noise = { score = 30, idle = 120, speed = 0, power = 0 } } }, "road"), 30)
+	T.near(apply.noiseScore({ emissions = { noise = { score = -1, idle = 60, speed = 0, power = 0 } } }, "road"), 50, 1e-9)
+	T.near(apply.noiseScore({ emissions = { noise = { score = -1, idle = 60, speed = 0, power = 0 } } }, "tram"), 50, 1e-9)
+	-- only -1 is read back (spec 8.1): none, 0 or odd scores give none
+	for _, sc in ipairs({ false, 0, -2, "x" }) do
+		T.eq(apply.noiseScore({ emissions = { noise = { score = sc or nil, idle = 60, speed = 0, power = 0 } } }, "road"), nil, tostring(sc))
+	end
+	T.eq(apply.noiseScore({ emissions = { noise = { score = -1 } } }, "road"), nil, "no values: none")
+	T.eq(apply.noiseScore({ emissions = { noise = { score = -1, idle = 1, speed = 1, power = 1 } } }, nil), nil, "no carrier")
+	-- vanillaData's values are base's split of its score 48.52 (road): the same back
+	local md = vanillaData().metadata
+	T.near(apply.noiseScore({ emissions = { noise = { score = -1, idle = md.emissions.noise.idle, speed = md.emissions.noise.speed,
+		power = md.emissions.noise.power } } }, "road"), 48.52, 0.01, "its values are rounded")
+end)
+
+T.test("model noise: the median between decades, before the first and after the last", function()
+	T.eq(model.noiseRefAt(REF, "tram", 1910), 20)
+	T.eq(model.noiseRefAt(REF, "tram", 1905), 15)
+	T.eq(model.noiseRefAt(REF, "tram", 1850), 10)
+	T.eq(model.noiseRefAt(REF, "tram", 2040), 30)
+	T.eq(model.noiseRefAt(REF, "bus", 1900), 20, "one decade only")
+	T.eq(model.noiseRefAt(REF, "tram", nil), 10, "no year: the first")
+	T.eq(model.noiseRefAt(REF, "locomotive", 1950), nil)
+	T.eq(model.noiseRefAt(nil, "tram", 1950), nil)
+	T.eq(model.noiseRefAt({}, "tram", 1950), nil)
+	T.eq(model.noiseRefAt({ tram = {} }, "tram", 1950), nil)
+	T.eq(model.noiseRefAt({ tram = "x" }, "tram", 1950), nil)
+	-- the table's own: Gotha T1's year between 1920 and 1930 (spec 4: 24.5)
+	T.near(model.noiseRefAt(tbl.noiseRef, "tram", 1928), 24.5, 1e-9)
+end)
+
+T.test("model noise: 1 without a score, without medians, and for the kinds and drives that do not get it", function()
+	for _, s in ipairs({ false, 0, -1, -5, "", "x", 0 / 0 }) do
+		T.eq(model.noiseRatio("tram", "electric", s or nil, 1920, REF), 1, "score " .. tostring(s))
+	end
+	T.eq(model.noiseRatio("tram", "electric", nil, 1920, REF), 1)
+	T.eq(model.noiseRatio("tram", "electric", 50, 1920, nil), 1, "no noiseRef")
+	T.eq(model.noiseRatio("tram", "electric", 50, 1920, {}), 1, "empty noiseRef")
+	T.eq(model.noiseRatio("tram", "electric", 50, 1920, { tram = {} }), 1, "no decade")
+	T.eq(model.noiseRatio("tram", "electric", 50, 1920, { tram = { [1920] = 0 } }), 1, "a median of 0")
+	-- other drives of the kinds: steam, horse and combustion trams, battery
+	-- and horse buses
+	for _, c in ipairs({ { "tram", "steam" }, { "tram", "horse" }, { "tram", "combustion" }, { "bus", "battery" }, { "bus", "horse" },
+			{ "truck", "battery" }, { "bus", "electric" } }) do
+		T.eq(model.noiseRatio(c[1], c[2], 100, 1920, REF), 1, c[1] .. " " .. c[2])
+	end
+	-- other kinds, even with medians for them
+	local all = { locomotive = { [1920] = 10 }, railcar = { [1920] = 10 }, ship = { [1920] = 10 }, tram_unpowered = { [1920] = 10 } }
+	for _, c in ipairs({ { "locomotive", "electric" }, { "locomotive", "combustion" }, { "railcar", "electric" }, { "railcar", "combustion" },
+			{ "rail_unpowered", "unpowered" }, { "tram_unpowered", "unpowered" }, { "ship", "ship_diesel" }, { "plane", "jet_late" },
+			{ "helicopter", "gas_turbine" } }) do
+		T.eq(model.noiseRatio(c[1], c[2], 100, 1920, all), 1, c[1] .. " " .. c[2])
+	end
+	-- compute: no noiseRef, or a row without a score, as before
+	local plain = model.compute(row({ carrier = "tram", kind = "tram", drive = "ELECTRIC", yearFrom = 1920 }))
+	local noScore = model.compute(row({ carrier = "tram", kind = "tram", drive = "ELECTRIC", yearFrom = 1920 }), nil, REF)
+	local noRef = model.compute(row({ carrier = "tram", kind = "tram", drive = "ELECTRIC", yearFrom = 1920, noise_score_final = 60 }))
+	for _, c in ipairs(model.COMPONENTS) do
+		T.eq(noScore.noise[c], plain.noise[c]); T.eq(noRef.noise[c], plain.noise[c])
+	end
+	T.eq(plain.factors.modelNoise, 1)
+end)
+
+T.test("model noise: medians from samples (noiseRefOf), nil and empty input", function()
+	local function s(kind, class, year, score) return { kind = kind, class = class, year = year, score = score } end
+	local r = model.noiseRefOf({
+		s("tram", "electric", 1900, 10), s("tram", "electric", 1910, 20), s("tram", "electric", 1915, 40),
+		s("tram", "electric", 1916, 1000), -- 16 years from 1900: not in its window
+		s("tram", "steam", 1900, 90), s("tram", "electric", 1900, 0), s("tram", "electric", 1900, -1), -- other drive, no score
+		s("bus", "combustion", 1950, 10), s("bus", "combustion", 1950, 20), -- two only
+	})
+	T.eq(r.tram[1900], 20, "median of 10, 20, 40")
+	T.eq(r.tram[1910], 30, "median of 10, 20, 40, 1000")
+	T.eq(r.bus, nil, "fewer than three")
+	T.eq(r.truck, nil)
+	for _, input in ipairs({ {}, false, "x" }) do
+		local e = model.noiseRefOf(input or nil)
+		T.eq(next(e), nil, "nothing from " .. tostring(input))
+	end
+	T.eq(next(model.noiseRefOf(nil)), nil)
+	T.eq(model.median({}), nil); T.eq(model.median({ 3, 1, 2 }), 2); T.eq(model.median({ 4, 1, 3, 2 }), 2.5)
+end)
+
+T.test("model noise: combustion engines' noise steps 0.9 / 0.8 / 0.7 on the linear factor, every region", function()
+	local want = { [1900] = 1, [1969] = 1, [1970] = 0.9, [1989] = 0.9, [1990] = 0.8, [2009] = 0.8, [2010] = 0.7, [2030] = 0.7 }
+	for _, k in ipairs({ "bus", "truck", "tram", "locomotive", "railcar" }) do
+		for _, reg in ipairs(model.REGIONS) do
+			for y, v in pairs(want) do
+				T.near(model.yearFactor("combustion", y, "noise", k, reg) / model.linearYearFactor(y, "noise"), v, 1e-12, k .. " " .. reg .. " " .. y)
+			end
+		end
+	end
+	-- not for ships, aircraft, electric or steam, not for pollution
+	T.eq(model.yearFactor("ship_diesel", 2015, "noise", "ship"), model.linearYearFactor(2015, "noise"))
+	T.eq(model.yearFactor("jet_late", 2015, "noise", "plane"), model.linearYearFactor(2015, "noise"))
+	T.eq(model.yearFactor("steam", 1975, "noise", "locomotive"), model.linearYearFactor(1975, "noise"))
+	T.eq(model.yearFactor("electric", 2015, "noise", "tram"), 0.5)
+	T.eq(model.yearFactor("combustion", 1975, "pollution", "bus"), model.linearYearFactor(1975, "pollution"))
+end)
+
+T.test("model noise: in the same era a tram vanilla calls louder is louder; drives and eras keep their order", function()
+	local function tram(score, y)
+		return model.compute(row({ carrier = "tram", kind = "tram", drive = "ELECTRIC", yearFrom = y or 1930, noise_score_final = score }), nil, tbl.noiseRef)
+	end
+	local quiet, loud = tram(15), tram(40)
+	for _, c in ipairs(model.COMPONENTS) do T.truthy(loud.noise[c] > quiet.noise[c], c) end
+	T.near(loud.noise.idle / quiet.noise.idle, 1.5 / 0.67, 1e-2, "both at the clamps around 1930 (median 25)")
+	-- the table: the AEG motor car (1910, score 25) louder than the
+	-- Nuremberg F (1920, score 12), as the purchase window says; standing,
+	-- only the ratios differ (the e2e's 0.67 / 1.5)
+	local aeg, nf = tbl.vehicles["vehicle/tram/halle/halle.mdl"], tbl.vehicles["vehicle/tram/moscow_f/moscow_f.mdl"]
+	T.truthy(aeg.noise.idle > nf.noise.idle and aeg.noise.speed > nf.noise.speed)
+	T.near(nf.noise.idle / aeg.noise.idle, 0.67 / 1.5, 0.005)
+	-- a bus of the same score: quieter in 1990 than in 1960, also at the median
+	local function bus(score, y)
+		return model.compute(row({ yearFrom = y, noise_score_final = score }), nil, tbl.noiseRef)
+	end
+	T.truthy(city(bus(40, 1990).noise, 100) < city(bus(40, 1960).noise, 100), "same score")
+	T.truthy(city(bus(model.noiseRefAt(tbl.noiseRef, "bus", 1990), 1990).noise, 100) < city(bus(model.noiseRefAt(tbl.noiseRef, "bus", 1960), 1960).noise, 100), "at the median")
+	-- the loudest electric tram stays quieter than a median diesel bus of its year
+	for _, y in ipairs({ 1910, 1950, 1990 }) do
+		T.truthy(city(tram(100, y).noise, 100) < city(bus(model.noiseRefAt(tbl.noiseRef, "bus", y), y).noise, 100), "electric quieter " .. y)
+	end
+	-- the drive order holds at the clamps' ends: an electric tram at x1.5
+	-- quieter than a diesel bus of the same year at x0.67
+	for y = 1900, 2030, 5 do
+		local t, b = tram(1000, y), bus(0.1, y)
+		T.eq(t.factors.modelNoise, 1.5, "tram at the top " .. y)
+		T.eq(b.factors.modelNoise, 0.67, "bus at the bottom " .. y)
+		T.truthy(city(t.noise, 100) < city(b.noise, 100), "electric x1.5 quieter than diesel x0.67 " .. y .. ": " .. city(t.noise, 100) .. " vs " .. city(b.noise, 100))
+	end
+end)
+
+T.test("model noise: combustion noise falls with the year (1960, 1975, 1995, 2015)", function()
+	for _, base in ipairs({ { kind = "bus" }, { kind = "truck", capacity_passengers = 0, capacity_cargo = 20 },
+			{ carrier = "rail", kind = "locomotive", capacity_passengers = 0 }, { carrier = "rail", kind = "multiple unit/railcar" } }) do
+		local prev
+		for _, y in ipairs({ 1960, 1975, 1995, 2015 }) do
+			local r = row(base); r.yearFrom = y
+			local n = city(model.compute(r).noise, 100)
+			if prev then T.truthy(n < prev, base.kind .. " " .. y .. ": " .. n .. " vs " .. prev) end
+			prev = n
+		end
+	end
+end)
+
+T.test("model noise: pollution does not change", function()
+	for _, base in ipairs({ { carrier = "tram", kind = "tram", drive = "ELECTRIC" }, { kind = "bus" },
+			{ kind = "truck", capacity_passengers = 0, capacity_cargo = 20 } }) do
+		for _, y in ipairs({ 1910, 1975, 2015 }) do
+			local a = row(base); a.yearFrom = y
+			local b = row(base); b.yearFrom = y; b.noise_score_final = 99
+			local ra, rb = model.compute(a, "japan"), model.compute(b, "japan", tbl.noiseRef)
+			for _, c in ipairs(model.COMPONENTS) do T.eq(rb.pollution[c], ra.pollution[c], base.kind .. " " .. y .. " " .. c) end
+		end
+	end
+end)
+
+T.test("model noise: other mods' models by their own score and the table's medians", function()
+	local name = "somemod::/vehicle/bus/loud/loud.mdl"
+	local function bus(score, emissions)
+		local d = vanillaData()
+		d.metadata.emissions.noise.score = score
+		if emissions ~= nil then d.metadata.emissions = emissions end
+		return d
+	end
+	local base = model.compute(apply.rowFromMetadata(name, bus(nil).metadata))
+	local ref = model.noiseRefAt(tbl.noiseRef, "bus", 1990)
+	local function noiseOf(d) return run({}, name, d).metadata.emissions.noise end
+	local loud, quiet, same = noiseOf(bus(ref * 1.3)), noiseOf(bus(ref * 0.8)), noiseOf(bus(ref))
+	for _, c in ipairs(model.COMPONENTS) do
+		T.near(loud[c], base.noise[c] * 1.3 * tbl.scale.noise, 5e-3, "loud " .. c)
+		T.near(quiet[c], base.noise[c] * 0.8 * tbl.scale.noise, 5e-3, "quiet " .. c)
+		T.near(same[c], base.noise[c] * tbl.scale.noise, 5e-3, "median " .. c)
+	end
+	-- the ratio came from the model's own score (above); the score written
+	-- after it is the one of the values written (D-20261130-14)
+	local loudNoise = run({}, name, bus(ref * 1.3)).metadata.emissions.noise
+	T.near(loudNoise.score, (loudNoise.idle + loudNoise.speed + loudNoise.power) / 120 * 100, 1e-9)
+	-- -1 ("estimate it"): the score back from the values base made
+	-- (vanillaData's are its score 48.52's), spec 8.1; no score or an odd
+	-- one: ratio 1
+	local backRatio = model.noiseRatio("bus", "combustion", 48.52, 1990, tbl.noiseRef)
+	T.truthy(backRatio < 1, "48.52 below the 1990 median")
+	local nm = noiseOf(bus(-1))
+	for _, c in ipairs(model.COMPONENTS) do T.near(nm[c], base.noise[c] * backRatio * tbl.scale.noise, 5e-3, "-1 " .. c) end
+	for _, d in ipairs({ bus(nil), bus("loud"), bus({}) }) do
+		local n = noiseOf(d)
+		for _, c in ipairs(model.COMPONENTS) do T.near(n[c], base.noise[c] * tbl.scale.noise, 1e-9, c) end
+	end
+	-- -1 and no values to read back: ratio 1
+	local none = bus(-1); none.metadata.emissions.noise = { score = -1 }
+	local nn = noiseOf(none)
+	for _, c in ipairs(model.COMPONENTS) do T.near(nn[c], base.noise[c] * tbl.scale.noise, 1e-9, "no values " .. c) end
+	T.eq(apply.noiseScore(nil), nil); T.eq(apply.noiseScore({}), nil); T.eq(apply.noiseScore({ emissions = "x" }), nil)
+	T.eq(apply.noiseScore({ emissions = { noise = 5 } }), nil); T.eq(apply.noiseScore({ emissions = { noise = { score = "12" } } }), 12)
+	-- without an emissions table at all: computed, ratio 1
+	local bare = vanillaData(); bare.metadata.emissions = nil
+	local nb = run({}, name, bare).metadata.emissions.noise
+	for _, c in ipairs(model.COMPONENTS) do T.near(nb[c], base.noise[c] * tbl.scale.noise, 1e-9, "bare " .. c) end
+	-- the DLC's models take the same path (not in the table)
+	local dlc = "urbangames_deluxe_upgrade_pack::/vehicle/bus/x/x.mdl"
+	T.eq(apply.entryOf(dlc), nil)
+	local nd = run({}, dlc, bus(ref * 1.3)).metadata.emissions.noise
+	T.near(nd.idle, base.noise.idle * 1.3 * tbl.scale.noise, 5e-3)
+	-- another mod's electric tram: louder than vanilla's median, louder here
+	local function tramMd(score)
+		return { metadata = { availability = { yearFrom = 1925 }, emissions = { noise = { score = score } },
+			railVehicle = { engines = { { type = "ELECTRIC", power = 100 } }, topSpeed = 14 },
+			transportVehicle = { carrier = "TRAM", compartments = { { loadConfigs = { { cargoEntries = { { type = "PASSENGERS", capacity = 40 } } } } } } } } }
+	end
+	local tname = "somemod::/vehicle/tram/t/t.mdl"
+	local tref = model.noiseRefAt(tbl.noiseRef, "tram", 1925)
+	local tl, tq = run({}, tname, tramMd(tref * 1.4)).metadata.emissions.noise, run({}, tname, tramMd(-1)).metadata.emissions.noise
+	T.near(tl.idle / tq.idle, 1.4, 5e-3, "tram x1.4")
+	-- a truck of another mod: no ratio, whatever its score
+	local truckName = "somemod::/vehicle/truck/t/t.mdl"
+	local function truckMd(score)
+		local d = vanillaData({ transportVehicle = { carrier = "ROAD", capacities = { { type = "COAL", capacity = 20 } } } })
+		d.metadata.emissions.noise.score = score
+		return d
+	end
+	T.eq(run({}, truckName, truckMd(99)).metadata.emissions.noise.idle, run({}, truckName, truckMd(1)).metadata.emissions.noise.idle)
+	-- "As they are": the model's own values, score or not
+	T.eq(run({ vehicle_emissions__other_mods = 2 }, name, bus(ref * 1.3)).metadata.emissions.noise.speed, 8.73)
+end)
+
 T.test("decisions: road combustion steps by region, diesel trains later and smaller", function()
 	local lin = model.linearYearFactor
 	local function step(y, kind, reg) return model.yearFactor("combustion", y, "pollution", kind, reg) / lin(y, "pollution") end
@@ -222,6 +511,127 @@ T.test("decisions: old freight wagons as loud as a locomotive or a little louder
 	local new = model.compute(row({ carrier = "rail", kind = "passenger car/wagon (unpowered)", drive = "", power_kW = 0, yearFrom = 2005,
 		capacity_passengers = 0, capacity_cargo = 40, topSpeed_kmh = 100 }))
 	T.eq(#new.exceptions, 0, "from 2000 no cast-iron brakes")
+end)
+
+-- PCC cars (D-20261130-10): electric trams with "pcc" as a word in a name
+-- or the file, and the Tatra T4 bodies by name, x0.75 noise
+local function tramRow(t)
+	local r = row({ carrier = "tram", kind = "tram", drive = "ELECTRIC", file = "vehicle/tram/x/x.mdl", yearFrom = 1950,
+		power_kW = 120, topSpeed_kmh = 50, capacity_passengers = 80 })
+	for k, v in pairs(t or {}) do r[k] = v end
+	return r
+end
+local function hasEx(r, id)
+	for _, e in ipairs(r.exceptions) do if e == id then return true end end
+	return false
+end
+
+T.test("decisions: PCC trams by a word in the name or file, the Tatra T4 by name", function()
+	local yes = {
+		{ name_en = "Pittsburgh PCC 1643", file = "vehicle/tram/pcc_1643_pittsburgh.zip:pcc_1643_pittsburgh/pcc_1643_pittsburgh.mdl" },
+		{ name_en = "Pittsburgh PCC 1643" }, { name_en = "pcc" }, { name_en = "PCC-Wagen (Bruxelles)" }, { name = "Toronto PCC A-7" },
+		{ file = "6435457/content/vehicle/tram/pcc_a_7_v2/pcc_a_7_v2.mdl" }, { file = "somemod::/vehicle/tram/pcc/pcc.mdl" },
+		{ file = "somemod::/vehicle/tram/x/Boston_PCC.mdl" },
+	}
+	for _, n in ipairs({ "tatra_t4", "tatra_t4_bulk", "tatra_t4_stake", "tatra_t4_tank", "tatra_t4_box" }) do
+		yes[#yes + 1] = { name_en = "Tatra", file = "vehicle/tram/tatra_t4.zip:tatra_t4/" .. n .. ".mdl", yearFrom = 1968 }
+		yes[#yes + 1] = { file = "othermod::/vehicle/tram/t4/" .. n .. ".mdl", yearFrom = 1968 }
+	end
+	for _, t in ipairs(yes) do
+		T.truthy(hasEx(model.compute(tramRow(t)), "pcc"), tostring(t.name_en or t.name) .. " " .. tostring(t.file))
+	end
+	local no = {
+		{ name_en = "KTM 1", file = "6435457/content/vehicle/tram/ktm_1_v2/ktm_1_v2.mdl" },
+		{ name_en = "DUEWAG Motor Car", file = "vehicle/tram/duewag_grossraum.zip:duewag_grossraum/duewag_tw.mdl" },
+		{ name_en = "LM 68", file = "6435457/content/vehicle/tram/lm_68_v2/lm_68_v2.mdl" },
+		{ name_en = "Zurich Be 4/6 Mirage", file = "vehicle/tram/be4_6mirage.zip:be4_6mirage/be4_6mirage.mdl" },
+		-- only part of a word
+		{ name_en = "Pccx 2" }, { name_en = "XPCC" }, { name_en = "PCC2" }, { name_en = "2pcc" }, { file = "vehicle/tram/x/pccar.mdl" },
+		{ file = "vehicle/tram/pcc/x.mdl" }, -- the folder is not the file's name
+		{ file = "vehicle/tram/tatra_t3/tatra_t3.mdl" }, { file = "vehicle/tram/x/tatra_t4x.mdl" }, { name_en = "tatra_t4" },
+		-- names that are not strings
+		{ name_en = 5, name = {} },
+	}
+	for _, t in ipairs(no) do
+		T.truthy(not hasEx(model.compute(tramRow(t)), "pcc"), tostring(t.name_en) .. " " .. tostring(t.file))
+	end
+	-- not an electric tram
+	local others = {
+		tramRow({ name_en = "PCC steam", drive = "STEAM", yearFrom = 1900 }),
+		tramRow({ name_en = "PCC trailer", file = "vehicle/tram/tatra_t4/tatra_t4.mdl", kind = "passenger car/wagon (unpowered)", drive = "", power_kW = 0 }),
+		row({ name_en = "PCC Bus", file = "vehicle/bus/pcc/pcc.mdl" }),
+		row({ name_en = "PCC electric bus", drive = "ELECTRIC", yearFrom = 2015 }),
+		row({ carrier = "rail", kind = "multiple unit/railcar", drive = "ELECTRIC", name_en = "PCC railcar", file = "vehicle/train/tatra_t4/tatra_t4.mdl" }),
+	}
+	for i, r in ipairs(others) do T.truthy(not hasEx(model.compute(r), "pcc"), "other " .. i) end
+	T.eq(model.isPcc({}), false)
+end)
+
+T.test("decisions: a PCC tram's noise is x0.75 on top of year, speed and model noise; pollution as is", function()
+	for _, y in ipairs({ 1925, 1945, 1954, 1968, 1975, 1995 }) do
+		for _, reg in ipairs({ "europe", "north_america", "japan" }) do
+			for _, score in ipairs({ false, 10, 30, 90 }) do
+				local base = { yearFrom = y, topSpeed_kmh = 45 + y % 20, noise_score_final = score or nil }
+				local plain = model.compute(tramRow(base), reg, tbl.noiseRef)
+				local p = tramRow(base); p.name_en = "Pittsburgh PCC 1643"
+				local pcc = model.compute(p, reg, tbl.noiseRef)
+				local tag = y .. " " .. reg .. " " .. tostring(score)
+				T.eq(#plain.exceptions, 0, tag)
+				for _, c in ipairs(model.COMPONENTS) do
+					T.near(pcc.noise[c], plain.noise[c] * 0.75, 1e-3, tag .. " noise " .. c)
+					T.eq(pcc.pollution[c], plain.pollution[c], tag .. " pollution " .. c)
+				end
+				T.eq(pcc.factors.modelNoise, plain.factors.modelNoise, tag)
+			end
+		end
+	end
+end)
+
+T.test("decisions: the table's PCC trams, x0.75 of what the formula gives without the exception", function()
+	-- 35 km/h, 30 % power: D-20261130-10's estimates
+	local function at35(key)
+		local e = tbl.vehicles[key]
+		local vmax = ({ ["vehicle/tram/pcc_1643_pittsburgh/pcc_1643_pittsburgh.mdl"] = 45,
+			["ug_legacy_trams::vehicle/tram/pcc_a_7_v2/pcc_a_7_v2.mdl"] = 50 })[key] or 55
+		return model.emissionAt(e.noise, vmax, 35, 0.3) * tbl.scale.noise
+	end
+	T.near(at35("vehicle/tram/pcc_1643_pittsburgh/pcc_1643_pittsburgh.mdl"), 11.0, 0.05, "Pittsburgh")
+	T.near(at35("ug_legacy_trams::vehicle/tram/pcc_a_7_v2/pcc_a_7_v2.mdl"), 10.7, 0.05, "Toronto")
+	for _, n in ipairs({ "tatra_t4", "tatra_t4_bulk", "tatra_t4_stake", "tatra_t4_tank", "tatra_t4_box" }) do
+		T.near(at35("vehicle/tram/tatra_t4/" .. n .. ".mdl"), 12.15, 0.05, n)
+	end
+end)
+
+T.test("other mods: a PCC tram or a Tatra T4 by its file or the model's name, through the loadModel modifier", function()
+	local function tramMd(name)
+		return { metadata = { availability = { yearFrom = 1950 }, description = name ~= nil and { name = name } or nil,
+			emissions = { noise = { score = 30 } },
+			railVehicle = { engines = { { type = "ELECTRIC", power = 120 } }, topSpeed = 14 },
+			transportVehicle = { carrier = "TRAM", compartments = { { loadConfigs = { { cargoEntries = { { type = "PASSENGERS", capacity = 60 } } } } } } } } }
+	end
+	local function noiseOf(file, name) return run({}, file, tramMd(name)).metadata.emissions.noise end
+	local plain = noiseOf("somemod::/vehicle/tram/t/t.mdl", "Some Tram")
+	for _, case in ipairs({
+		{ "somemod::/vehicle/tram/pcc_boston/pcc_boston.mdl", "Boston" },
+		{ "somemod::/vehicle/tram/t/t.mdl", "Boston PCC" },
+		{ "somemod::/vehicle/tram/t/t.mdl", "ボストン PCC カー" },
+		{ "somemod::/vehicle/tram/tatra/tatra_t4_box.mdl", nil },
+	}) do
+		local n = noiseOf(case[1], case[2])
+		for _, c in ipairs(model.COMPONENTS) do T.near(n[c], plain[c] * 0.75, 5e-3, case[1] .. " " .. tostring(case[2]) .. " " .. c) end
+	end
+	-- the name read from the model, and odd descriptions do not raise
+	T.eq(apply.rowFromMetadata("t.mdl", tramMd("Boston PCC").metadata).name, "Boston PCC")
+	for _, d in ipairs({ "x", 5, { name = 5 }, { name = { "PCC" } } }) do
+		local md = tramMd(nil).metadata; md.description = d
+		T.eq(apply.rowFromMetadata("t.mdl", md).name, nil)
+		local n = run({}, "somemod::/vehicle/tram/t/t.mdl", { metadata = md }).metadata.emissions.noise
+		T.near(n.idle, plain.idle, 1e-9)
+	end
+	-- the table's own models keep the table's values (no double x0.75)
+	local key = "vehicle/tram/pcc_1643_pittsburgh/pcc_1643_pittsburgh.mdl"
+	local t = run({}, "::/" .. key, tramMd("Pittsburgh PCC 1643")).metadata.emissions.noise
+	T.near(t.idle, tbl.vehicles[key].noise.idle * tbl.scale.noise, 1e-6)
 end)
 
 T.test("decisions: locomotive power term follows the rated power, idle does not", function()
@@ -381,14 +791,15 @@ end)
 -- the modifier
 ------------------------------------------------------------------------
 
-T.test("modifier: a table vehicle gets raw x scale x setting, score and unmaintained kept", function()
+T.test("modifier: a table vehicle gets raw x scale x setting, the score of those, unmaintained kept", function()
 	local d = run({}, D40, vanillaData())
 	local e = tbl.vehicles["vehicle/bus/d40/d40.mdl"]
 	local em = d.metadata.emissions
 	for _, m in ipairs(model.METRICS) do
 		for _, c in ipairs(model.COMPONENTS) do T.near(em[m][c], e[m][c] * tbl.scale[m], 1e-9, m .. "." .. c) end
 	end
-	T.eq(em.pollution.score, 70); T.eq(em.noise.unmaintained, 61.8)
+	T.near(em.pollution.score, (em.pollution.idle + em.pollution.speed + em.pollution.power) / 40 * 100, 1e-9)
+	T.eq(em.noise.unmaintained, 61.8)
 	local half = run({ vehicle_emissions__scale = 1 }, D40, vanillaData())
 	T.near(half.metadata.emissions.noise.speed, e.noise.speed * tbl.scale.noise * 0.5, 1e-9)
 	local more = run({ vehicle_emissions__scale = 4 }, D40, vanillaData())
@@ -553,7 +964,8 @@ T.test("modifier: other mods' vehicles computed by default, left alone when set"
 	local d = run({}, "::/vehicle/bus/somebody_bus/somebody_bus.mdl", vanillaData())
 	local r = model.compute(apply.rowFromMetadata("::/vehicle/bus/somebody_bus/somebody_bus.mdl", vanillaData().metadata))
 	T.near(d.metadata.emissions.pollution.idle, r.pollution.idle * tbl.scale.pollution, 1e-9)
-	T.eq(d.metadata.emissions.pollution.score, 70, "score kept")
+	local dp = d.metadata.emissions.pollution
+	T.near(dp.score, (dp.idle + dp.speed + dp.power) / 40 * 100, 1e-9, "the score of the values written")
 	local kept = run({ vehicle_emissions__other_mods = 2 }, "::/vehicle/bus/somebody_bus/somebody_bus.mdl", vanillaData())
 	T.eq(kept.metadata.emissions.pollution.idle, 19.6)
 	T.eq(kept.metadata.emissions.noise.speed, 8.73)
@@ -606,9 +1018,10 @@ end)
 
 T.test("era lines: only in the step decades of the region, both languages", function()
 	local WANT = {
-		europe = { [1970] = { "electric" }, [1990] = { "road", "electric", "dust" }, [2000] = { "road", "rail", "dust" }, [2010] = { "road", "rail", "electric", "dust" } },
-		-- the bulk dust (D-20261116-78) falls in the same decades everywhere
-		north_america = { [1970] = { "electric" }, [1980] = { "road" }, [1990] = { "road", "electric", "dust" }, [2000] = { "road", "rail", "dust" }, [2010] = { "rail", "electric", "dust" } },
+		europe = { [1970] = { "electric", "combustion_noise" }, [1990] = { "road", "electric", "combustion_noise", "dust" }, [2000] = { "road", "rail", "dust" }, [2010] = { "road", "rail", "electric", "combustion_noise", "dust" } },
+		-- the bulk dust (D-20261116-78) and the combustion noise
+		-- (D-20261129-17) fall in the same decades everywhere
+		north_america = { [1970] = { "electric", "combustion_noise" }, [1980] = { "road" }, [1990] = { "road", "electric", "combustion_noise", "dust" }, [2000] = { "road", "rail", "dust" }, [2010] = { "rail", "electric", "combustion_noise", "dust" } },
 	}
 	WANT.japan = WANT.north_america
 	for reg, want in pairs(WANT) do
@@ -622,7 +1035,7 @@ T.test("era lines: only in the step decades of the region, both languages", func
 	end
 	-- an unknown region or none: Europe's steps
 	T.eq(table.concat(texts.emissionGroups(nil, 1980), ","), "")
-	T.eq(table.concat(texts.emissionGroups("mars", 1990), ","), "road,electric,dust")
+	T.eq(table.concat(texts.emissionGroups("mars", 1990), ","), "road,electric,combustion_noise,dust")
 	T.eq(#texts.emissionLines("europe", nil).ja, 0)
 	-- the same text for the same step wherever it falls
 	T.eq(texts.emissionLines("japan", 1980).ja[1], texts.emissionLines("europe", 1990).ja[1])
@@ -631,6 +1044,7 @@ T.test("era lines: only in the step decades of the region, both languages", func
 	T.truthy(texts.emissionLines("japan", 2000).ja[1]:find("最も厳しく", 1, true))
 	-- every step of every region has its text (a new step needs one)
 	for _, rule in ipairs(model.STEPS) do
+		T.eq(rule.announce, nil, rule.id .. ": every rule is announced")
 		for _, reg in ipairs(model.REGIONS) do
 			for i in ipairs(model.stepsOf(rule, reg)) do
 				local t = texts.emission[rule.group] and texts.emission[rule.group][i]
@@ -638,6 +1052,46 @@ T.test("era lines: only in the step decades of the region, both languages", func
 			end
 		end
 	end
+end)
+
+T.test("era lines: combustion noise in 1970, 1990, 2010, every region, ja and en (D-20261129-17)", function()
+	local WANT = {
+		[1970] = { ja = "騒音の規制が厳しくなり、新しい内燃機関の車両は前より静かになります。", en = "Stricter noise rules make new combustion vehicles quieter than before." },
+		[1990] = { ja = "電子制御のエンジンで、内燃機関の車両はさらに静かになります。", en = "Electronically controlled engines make combustion vehicles quieter still." },
+		[2010] = { ja = "低騒音の新しいエンジンで、内燃機関の車両はいっそう静かになります。", en = "New low-noise engines make combustion vehicles quieter again." },
+	}
+	local function has(list, line)
+		for _, l in ipairs(list) do if l == line then return true end end
+		return false
+	end
+	for _, r in ipairs(model.REGIONS) do
+		for d = texts.FIRST_DECADE, texts.LAST_DECADE, 10 do
+			local l = texts.emissionLines(r, d)
+			local w = WANT[d]
+			if w then
+				T.truthy(has(l.ja, w.ja), r .. " ja " .. d)
+				T.truthy(has(l.en, w.en), r .. " en " .. d)
+			else
+				-- none of the three lines in a decade without a step
+				for sd, t in pairs(WANT) do
+					T.eq(has(l.ja, t.ja), false, r .. " ja " .. d .. " has " .. sd)
+					T.eq(has(l.en, t.en), false, r .. " en " .. d .. " has " .. sd)
+				end
+			end
+			local inGroups = table.concat(texts.emissionGroups(r, d), ","):find("combustion_noise", 1, true) ~= nil
+			T.eq(inGroups, w ~= nil, r .. " groups " .. d)
+		end
+		-- in the window's systems list too, after the electric line
+		local sys = table.concat(texts.decadeText(r, 1970, {}).impacts.systems.ja, "\n")
+		local e, c = sys:find("新しい電気の車両", 1, true), sys:find(WANT[1970].ja, 1, true)
+		T.truthy(e and c and e < c, r .. ": " .. sys)
+	end
+	-- one text per step, both languages
+	T.eq(#texts.emission.combustion_noise, 3)
+	for i, t in ipairs(texts.emission.combustion_noise) do T.truthy(#t.ja > 0 and #t.en > 0, "combustion noise text " .. i) end
+	-- in the translation files' run-time strings
+	local rs = texts.runtimeStrings()
+	for i = 1, 3 do T.truthy(rs["emission_combustion_noise_" .. i], "runtime string " .. i) end
 end)
 
 T.test("era lines: no numbers, the mood (cleaner new vehicles, stricter rules)", function()
@@ -738,9 +1192,9 @@ T.test("window: the pollution tab has the feature's line with the multiplier", f
 	T.truthy(item)
 	T.eq(item.option[2], "scale")
 	T.truthy(item.res.ja:find("{1}", 1, true) and item.res.en:find("{1}", 1, true))
-	T.truthy(ja:find("バニラ", 1, true) and not ja:find("本体", 1, true))
-	-- x1.0 said as a sentence, without the regions' and the dB asides (N24)
-	T.truthy(ja:find("×1.0 で、道路の車両の公害の平均がバニラと同じになります", 1, true), ja)
+	T.eq(ja:find("本体", 1, true), nil)
+	-- no row that only says x1.0 is vanilla's average (D-20261225-12), nor a dB aside (N24)
+	T.eq(ja:find("平均がバニラと同じ", 1, true), nil)
 	T.eq(ja:find("dB", 1, true), nil)
 	-- no "段階" (J-4)
 	T.eq(ja:find("段階", 1, true), nil)

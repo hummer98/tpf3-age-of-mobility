@@ -40,7 +40,9 @@
 --   cargo by group (D-20261120-26, replacing D-20261117-54's and -56's
 --     one list): one, one, two, two, three, three and four types, by the
 --     group's list (M.STEPS); a cargo the works stocks itself is left
---     out, never replaced (no substitutes since D-20261120-26 item 3).
+--     out, never replaced (no substitutes since D-20261120-26 item 3);
+--     at levels 3 to 6 its share goes to the cargo left (M.REASSIGN,
+--     D-20261210-12 addendum 1).
 --     Four at most, so an industry of four stocks (a steel mill, a
 --     refinery) still takes the seventh level within recipe.MAX_STOCKS.
 --   money (D-20261116-74): the upkeep a month is 40% of the fare of the
@@ -65,13 +67,14 @@ M.NEEDS_FACTORS = false
 M.GATED = true
 -- one level up at a time, any level down (D-20261116-69)
 M.ONE_STEP = true
--- steps named by technology and start year, "(1925-)" (D-20261116-80)
-M.DATED = true
+-- a cargo never asks less than at a lower level (recipe.needs,
+-- D-20261128-04: 「前のレベルの資材は減らさない」)
+M.KEEPS_LOWER = true
 
 -- Our booster is told apart by a mark in its boostFactor: the level's
 -- boost plus MARK, an odd ten-thousandth no vanilla booster has (vanilla's
 -- are round: 0.5 to 1.5, industryutil), nor pollution control's 0.011 nor
--- Industry Upgrades' order booster 0.001. The levels reach +3.00 now, so a
+-- Industry Upgrades' order booster 0.001. The levels reach +4.00 now, so a
 -- range of its own (0.1..0.5 before) would take vanilla's in. Industry
 -- Upgrades' booster upgrade multiplies every boostFactor: a multiplied one
 -- loses the mark and is not recognised (the boost still works; the card,
@@ -96,9 +99,11 @@ local cargo = pollution.cargo
 --   7     and vehicles (D: and dyes), the lights-out factory
 -- A works is never asked a cargo it stocks itself (its inputs, outputs,
 -- a vanilla booster's): a building material goes on to the next
--- candidate, any other is left out, nothing in its place and the others
--- not asked more (a refinery's fuel, a steel mill's coal: the plan's
--- "自前"). The amount is the cargo's own, by its tier (recipe.needs).
+-- candidate, any other is left out, nothing in its place (a refinery's
+-- fuel, a steel mill's coal: the plan's "自前"). At levels 3 to 6 the
+-- others are asked its share, by their own amounts' ratio (M.REASSIGN),
+-- else not more. The amount is the cargo's own, by its tier
+-- (recipe.needs).
 -- raw: workers and food (raw_boost.lua, U6, D-20261120-26 item 8) when
 -- the construction's params say so (raw_boost.MODE_KEY); else the bridge
 -- of before U6, B's lists (an older save's, until its level changes).
@@ -153,7 +158,10 @@ local lightsOut = plus(auto, { A = { cargo("vehicles") }, B = { cargo("vehicles"
 -- each pair half its second (a new technique starts lean), and the
 -- seventh three times the sixth (72% for +300%: half again vanilla's
 -- rate, the endgame's price). Another group's share follows from its
--- cargo's tiers (recipe.needs: a lower tier asks more).
+-- cargo's tiers (recipe.needs: a lower tier asks more). (The shares were
+-- set against D-20261117-51's boosts; D-20261210-12 raised the boosts and
+-- kept them, so a level pays better than vanilla's rate, as meant;
+-- level 5 sets its own amounts, shares below.)
 -- aName: group A's name of a level whose B, C and D name does not fit
 -- furnace works (D-20261120-26 item 7, chosen 2026-11-20 from
 -- aom-text's list: 「1.A」): the first, second and fourth (the third,
@@ -169,35 +177,62 @@ local lightsOut = plus(auto, { A = { cargo("vehicles") }, B = { cargo("vehicles"
 -- boost_mech on mechanisation (3), boost_auto on automation (5); the
 -- params hold the level's number, not its key (see boost.lua's notes
 -- on older saves).
+-- boost (D-20261210-12, replacing D-20261117-51's 0.25 .. 3.00): +33%,
+-- +66%, +100%, +150%, +200%, +250%, +400%. Many small deliveries of
+-- several cargos are much work, and the old boosts did not pay for it
+-- (「全般的にボーナスが手間のわりにあわない」); the pollution by level stays
+-- as it was (「公害はそのまま」), and the raw industries' workers boost
+-- reads the same column (raw_boost.productivity: one table for both).
+-- shares (D-20261210-12): a level's own yearly share of the production
+-- capacity by cargo (short name) and group, in place of share / the
+-- reference weight x the cargo's weight (recipe.yearly). Level 5's
+-- formula gave fuel 8%, tools 2%, machines 2% (12% in all) after level
+-- 4's 18.7%: the cargo asked less for more boost (「増産するのに必要資源数が
+-- 減るというのはどうも違和感」). Level 5 asks fuel 12%, tools and machines
+-- 6% each (24%) of every processing group but D (D's fuel, chemicals and
+-- glass stay the formula's, aom-design); level 6 keeps the formula (its
+-- tools and machines stay at 6% through KEEPS_LOWER, fuel 16%).
+local autoShare = { fuel = 0.12, tools = 0.06, machines = 0.06 }
+-- The levels at which the share of a cargo the works stocks itself goes to
+-- the cargo left, by their own amounts' ratio (D-20261210-12 addendum 1,
+-- 「B」): a refinery's fifth asked 11.7% after its fourth's 18.7%, as its
+-- fuel was left out; now every works asks a level's whole share, as one
+-- that stocks none of it. Not the seventh (aom-design: the endgame's list
+-- of four), nor the first two, whose building material goes on to the next
+-- candidate instead; the raw industries' are their food (raw_boost.lua),
+-- or the bridge of before U6 (an older save's), left as they were.
+M.REASSIGN = { [3] = true, [4] = true, [5] = true, [6] = true }
+local autoShares = { A = autoShare, B = autoShare, C = autoShare, raw = autoShare }
+autoShares[M.OTHER] = autoShare
 M.STEPS = {
-	{ key = "boost_tools", year = 1900, boost = 0.25, pollution = 1.75, share = 0.04,
+	{ key = "boost_tools", year = 1900, boost = 0.33, pollution = 1.75, share = 0.04,
 		name = { ja = "作業場の増築", en = "Workshop extension" },
 		rawName = { ja = "作業員小屋", en = "Workers' huts" },
 		aName = { ja = "炉の増設", en = "Extra furnaces" },
 		groups = early, cost = 300000 },
-	{ key = "boost_hall", year = 1910, boost = 0.50, pollution = 2.75, share = 0.08,
+	{ key = "boost_hall", year = 1910, boost = 0.66, pollution = 2.75, share = 0.08,
 		name = { ja = "工場棟の増築", en = "New factory hall" },
 		rawName = { ja = "宿舎", en = "Bunkhouses" },
 		aName = { ja = "炉の大型化", en = "Larger furnaces" },
 		groups = early, cost = 450000 },
-	{ key = "boost_mech", year = 1920, boost = 0.75, pollution = 3.50, share = 0.08,
+	{ key = "boost_mech", year = 1920, boost = 1.00, pollution = 3.50, share = 0.08,
 		name = { ja = "機械化", en = "Mechanisation" },
 		rawName = { ja = "食堂", en = "Canteen" },
 		groups = coal, cost = 600000 },
-	{ key = "boost_lines", year = 1935, boost = 1.00, pollution = 4.50, share = 0.16,
+	{ key = "boost_lines", year = 1935, boost = 1.50, pollution = 4.50, share = 0.16,
 		name = { ja = "流れ作業の機械化", en = "Mechanised lines" },
 		rawName = { ja = "社宅", en = "Company housing" },
 		aName = { ja = "連続式設備への転換", en = "Continuous processes" },
 		groups = coal, cost = 900000 },
-	{ key = "boost_auto", year = 1955, boost = 1.25, pollution = 5.25, share = 0.12,
+	{ key = "boost_auto", year = 1955, boost = 2.00, pollution = 5.25, share = 0.12, shares = autoShares,
 		name = { ja = "自動化", en = "Automation" },
 		rawName = { ja = "診療所", en = "Works clinic" },
 		groups = auto, cost = 1200000 },
-	{ key = "boost_robots", year = 1980, boost = 1.50, pollution = 6.00, share = 0.24,
+	{ key = "boost_robots", year = 1980, boost = 2.50, pollution = 6.00, share = 0.24,
 		name = { ja = "ロボット化", en = "Robotisation" },
 		rawName = { ja = "福利厚生センター", en = "Staff welfare centre" },
 		groups = auto, cost = 1800000 },
-	{ key = "boost_lightsout", year = 2030, boost = 3.00, pollution = 12.0, share = 0.72,
+	{ key = "boost_lightsout", year = 2030, boost = 4.00, pollution = 12.0, share = 0.72,
 		name = { ja = "無人工場", en = "Lights-out factory" },
 		rawName = { ja = "職住一体の街", en = "Live-work district" },
 		groups = lightsOut, cost = 4800000 },
@@ -246,6 +281,13 @@ end
 function M.share(step)
 	local s = M.STEPS[tonumber(step) or 0]
 	return s and s.share or 0
+end
+
+-- a level's own shares by cargo for a group (M.STEPS' shares,
+-- D-20261210-12): { [short name] = share }, nil where the formula holds
+function M.sharesFor(step, group)
+	local s = M.STEPS[tonumber(step) or 0]
+	return s and type(s.shares) == "table" and s.shares[group] or nil
 end
 
 -- production x this while it works
@@ -341,7 +383,11 @@ end
 -- stocks handed in, and ctx.stocks, the works' own). ctx: { industry,
 -- stocks, rules } (recipe.apply / recipe.plan); without it the group is
 -- told by these stocks. No second value: every cargo is asked its own
--- amount (recipe.needs, by its tier), none in another's place.
+-- amount (recipe.needs, by its tier), none in another's place. Third:
+-- { shares } where the level sets the group's amounts itself
+-- (M.sharesFor, D-20261210-12) or a cargo of the list was left out as the
+-- works' own at a level of M.REASSIGN (the others' shares raised by its,
+-- M.reassigned), else nil.
 function M.cargoFor(step, stocks, params, ctx)
 	local s = M.STEPS[tonumber(step) or 0]
 	if not s then return {} end
@@ -364,15 +410,53 @@ function M.cargoFor(step, stocks, params, ctx)
 			if type(st) == "table" and st.cargoType ~= nil then own[pollution.short(st.cargoType)] = true end
 		end
 	end
-	local out, taken = {}, {}
-	for _, c in ipairs(M.listFor(step, M.groupOf(stocks, ctx))) do
+	local out, taken, dropped = {}, {}, {}
+	local group = M.groupOf(stocks, ctx)
+	for _, c in ipairs(M.listFor(step, group)) do
 		if c == M.MATERIAL then c = M.materialFor(stocks, params, ctx, step) end
 		local k = c and pollution.short(c)
-		if k and not own[k] and not taken[k] then
-			out[#out + 1] = c
+		if k and not taken[k] then
+			if own[k] then dropped[#dropped + 1] = c else out[#out + 1] = c end
 			taken[k] = true
 		end
 	end
+	-- the level's own shares for the group (D-20261210-12), recipe.yearly
+	local shares = M.sharesFor(step, group)
+	if #dropped > 0 and M.REASSIGN[step] and group ~= groups.RAW then
+		shares = M.reassigned(step, out, dropped, shares)
+	end
+	return out, nil, shares and { shares = shares } or nil
+end
+
+-- A cargo's yearly share of the production at a level, as recipe.yearly
+-- takes it: the level's own (shares) or the unit x the cargo's weight
+-- (another mod's cargo tier 1's, recipe.UNKNOWN_WEIGHT)
+local function baseShare(step, c, shares)
+	local own = shares and tonumber(shares[pollution.short(c)]) or nil
+	if own then return own end
+	local ref = M.referenceWeight(step)
+	if not ref or ref <= 0 then return 0 end
+	return M.share(step) / ref * (groups.weight(c) or groups.WEIGHTS[1])
+end
+
+-- The shares of the cargo kept (kept) when dropped, the works' own, are
+-- left out (M.REASSIGN, D-20261210-12 addendum 1): each its own share x
+-- (all / kept), so the level asks in all what it asks of a works that
+-- stocks none of it, the kept ones in the ratio they had. shares: the
+-- level's own (M.sharesFor) or nil. nil when none is kept (nothing asked).
+function M.reassigned(step, kept, dropped, shares)
+	local all, left = 0, 0
+	local mine = {}
+	for _, c in ipairs(kept) do
+		local v = baseShare(step, c, shares)
+		mine[pollution.short(c)] = v
+		left = left + v
+	end
+	all = left
+	for _, c in ipairs(dropped) do all = all + baseShare(step, c, shares) end
+	if left <= 0 then return shares end
+	local out = {}
+	for k, v in pairs(mine) do out[k] = v * all / left end
 	return out
 end
 

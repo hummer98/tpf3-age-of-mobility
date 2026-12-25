@@ -1,6 +1,6 @@
 -- The line window's express fare card (line.res.lua), after the UI design
 -- (the design draft's "3. 路線の窓・車両の窓", tone A "vanilla", D-20261117-12):
--- the speed with stops with its tier, the fare surcharge as base's boosters
+-- the running speed (D-20261221-10) with its tier, the fare surcharge as base's boosters
 -- show their effect (green while the line is rated), base's bar with marks
 -- at the two thresholds, and how far the next tier is; under a separator,
 -- the estimate as the line runs now, also a white mark on the bar (the
@@ -11,7 +11,8 @@
 -- script's tick (express_fare.lua gui.update fires it every 2 s), and the
 -- GUI script builds it on the main thread (model.lineView; the estimate
 -- read again at most every few seconds, express_fare.lua estimateOf). With the
--- feature off nothing answers and the card is empty.
+-- feature off, or for a kind of line the setting does not rate, nothing
+-- answers and the card is empty.
 local react = ug_require "::/gui/main/react.lua"
 local line_eow = ug_require "::/gui/entity_window/line/line_eow.script.tl"
 local model = require "hummer_age_of_mobility::/features/express_fare/model.lua"

@@ -118,8 +118,8 @@ end)
 -- the window's row (aom_window/events.lua)
 ------------------------------------------------------------------------
 
-T.test("events: strawberries, then the super express, then the container", function()
-	T.eq(table.concat(events.ORDER, ","), "strawberries,super_express,container")
+T.test("events: strawberries, then the super express, then the container (then the PCC cars)", function()
+	T.eq(table.concat(events.ORDER, ","), "strawberries,super_express,container,pcc")
 	local c = events.LIST.container
 	T.eq(c.feature, "ship_rework")
 	T.eq(c.textPath, "hummer_age_of_mobility::/features/ship_rework/event_text.lua")

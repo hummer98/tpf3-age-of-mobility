@@ -1,16 +1,20 @@
 -- The attraction tool in the build menu's perks (decision D-20261118-11):
--- one item per industry type; pick an item, click a town on the map,
--- click the same town again to attract (the UI design's two clicks). Raw
+-- one item per industry type; pick an item, click a town on the map, and
+-- confirm in the dialog that opens (D-20261128-07: it replaced the two
+-- clicks on the map, whose tooltip was hard to read; dialog.lua). Raw
 -- industries (no input cargo: mines, farms, forests, ...) go in vanilla's
 -- "Prospecting" tab, processing works in a tab of their own, "Industry
 -- attraction" (decision D-20261119-07: vanilla's prospecting is gone,
 -- prospecting_off, and the place players know it from now attracts raw
 -- industries by the same rules). In both tabs only the types the map has
 -- a demand or a use for can be picked (D-20261119-10, M.demandReason); the
--- rest stay listed, greyed, with the reason. This module is the pure part:
--- the slots, the menu definitions, the confirmation's steps and the
--- tooltip's lines. No game API: attract_tool.script.lua hands in what the
+-- rest stay listed, greyed, with the reason; so are all of them while an
+-- attraction is under way or the next one's condition is not met. This
+-- module is the pure part: the slots, the menu definitions, the dialog's
+-- contents and the tooltip's lines. No game API: attract_tool.script.lua hands in what the
 -- engine says (the types, the quote, the clock) and draws.
+-- A type not unlocked yet by industry_unlock is greyed too, in both tabs,
+-- whatever the map has (D-20261129-22, M.lockedTypes).
 --
 -- Why slots: the menu reads its tools from construction_tool resources,
 -- one definition per resource (construction_react_util forEachDefinition),
@@ -24,25 +28,22 @@
 -- list them as rank rewards (getAllCompanyDefinitions), and vanilla's
 -- lock, cooldown bar and "Cooldown: x" in the menu come only from a
 -- company permit, which AoM cannot consume without side effects (the
--- plan's 1.6). The wait, the money and the year are told on the map's
--- tooltip instead, every reason at once (D-20261117-45).
+-- plan's 1.6). The next attraction's condition and one under way grey
+-- the item with the reason; the money and the year are told on the map's
+-- tooltip and in the dialog, every reason at once (D-20261117-45).
+-- pure: which cargo the town pyramid unlocks (its tiers), for lockedTypes
+local unlockRules = require "hummer_age_of_mobility::/features/industry_unlock/rules.lua"
+
 local M = {}
 
 M.SLOTS = 40
--- the second click must come within this many real seconds, on the same
--- town (the UI design's confirmation)
-M.CONFIRM_SECONDS = 5
--- and not sooner than this: base's selector helper may hand one press in
--- twice (its Selector onSelect and the IA_APPLY input action), which must
--- not count as the second click
-M.CONFIRM_MIN_SECONDS = 0.3
--- real seconds a request sent is taken as on its way while the game
--- script's queue has not shown it yet (its own timeout is 30 s), and
--- after which an outcome never seen is no longer waited for
-M.SENT_SECONDS = 40
 -- real seconds a quote for one town and type is kept while the mouse
 -- moves (the GUI script builds it; a click always asks again)
 M.QUOTE_SECONDS = 0.5
+-- real seconds the map-wide reasons the build menu greys its items with
+-- (one under way, the next attraction's condition) are kept before they
+-- are asked again
+M.STATUS_SECONDS = 1
 -- the processing works' tab: between vanilla's prospecting (1000) and
 -- mechanics (10000)
 M.CATEGORY = "hummer_aom_attraction"
@@ -195,13 +196,104 @@ function M.demandReason(entry, snap, t)
 	return fill(t.tip_demand, n)
 end
 
--- The item's text in the menu's description: what it does, the cargo in
--- -> out (the names; the menu's text cannot hold icons), the wait after
--- one is built (cooldownText: "Cooldown: 5 Years", nil for none), and
--- that a failure is not billed. The cost is not written: the menu keeps
--- the definitions it read first, and the cost follows the price index
--- (the map's tooltip has it).
-function M.description(entry, t, cooldownText)
+-- The types not unlocked yet by industry_unlock's town pyramid
+-- (D-20261129-22: "未解禁の産業は誘致できない（資源産業含む）"): a type is
+-- unlocked when it is in the chain (chains: world.chains, the climate's
+-- cargoRequiredIndustries) of a cargo outside the unlock table (the start's
+-- cargo: tier below industry_unlock's first tier, or no tier known) or of
+-- a cargo unlocked (record.unlocked, industry_unlock's own record). The
+-- target test is by the cargo's tier alone, not by whether towns demand
+-- it: dyes and fabric (tier 2) are no town's demand and never unlocked
+-- themselves, but vanilla spawns their works only for a chain a town
+-- demands (clothes, tools, ...), so those works wait for that cargo.
+-- Returns { [type] = cargo }, nil when nothing is locked: no table (an
+-- unreadable or empty one must not grey anything, as demandReason), every
+-- height done (industry_unlock's own "all unlocked"), or none left. cargo:
+-- the category whose unlock opens the type first (D-20261129-23, the
+-- tooltip's {1}): of the target cargo in its chains that towns can demand
+-- (demandable(category) not false: industry_unlock unlocks only those, so
+-- dyes would name an unlock that never comes), the one of the lowest tier
+-- when it is alone in that tier; true when there is none, or two or more
+-- (within a tier the unlock picks by the towns' free slots, rules.pick,
+-- which cannot be told ahead: a name then might promise the wrong one,
+-- D-20261129-23).
+-- A type in no chain (another mod's, the strawberry farm) is never in it.
+-- record nil: nothing unlocked yet (a new game before the feature's first
+-- look has no record).
+function M.lockedTypes(chains, record, demandable)
+	if type(chains) ~= "table" or next(chains) == nil then return nil end
+	record = type(record) == "table" and record or {}
+	if record.allDone or (tonumber(record.done) or 0) >= unlockRules.LAST then return nil end
+	local unlocked = type(record.unlocked) == "table" and record.unlocked or {}
+	local inChain, open, first = {}, {}, {}
+	for cargo, tags in pairs(chains) do
+		local tier = unlockRules.tierOf(cargo)
+		local target = unlockRules.isTarget({ tier = tier })
+		local named = target and not unlocked[cargo] and not (type(demandable) == "function" and demandable(cargo) == false)
+		for _, tag in ipairs(type(tags) == "table" and tags or {}) do
+			inChain[tag] = true
+			if not target or unlocked[cargo] then open[tag] = true end
+			local f = first[tag]
+			if named then
+				if f == nil or tier < f.tier then
+					first[tag] = { tier = tier, cargo = cargo, n = 1 }
+				elseif tier == f.tier then
+					f.n = f.n + 1
+				end
+			end
+		end
+	end
+	local out, any = {}, false
+	for tag in pairs(inChain) do
+		if not open[tag] then
+			local f = first[tag]
+			out[tag] = f and f.n == 1 and f.cargo or true
+			any = true
+		end
+	end
+	return any and out or nil
+end
+
+-- a set's keys sorted, joined (the GUI script's change test and its log)
+function M.setText(set)
+	local keys = {}
+	for k in pairs(type(set) == "table" and set or {}) do keys[#keys + 1] = tostring(k) end
+	table.sort(keys)
+	return table.concat(keys, ",")
+end
+
+-- Why a type cannot be attracted for its unlock, nil when it can.
+-- locked: { [type] = the cargo's name, or true } (the GUI script's
+-- M.lockedTypes with the names put in). The words are t.tip_locked ({1}
+-- the cargo) or, without a name, t.tip_locked_none (one place:
+-- industry_closure's strings, D-20261129-23).
+function M.unlockReason(entry, locked, t)
+	if type(entry) ~= "table" or type(locked) ~= "table" or entry.tag == nil or not locked[entry.tag] then return nil end
+	t = t or {}
+	local name = str(locked[entry.tag])
+	if name and t.tip_locked then return fill(t.tip_locked, name) end
+	-- no labels: still a reason ("?", as the tooltip's lines), so the menu
+	-- greys as the quote refuses
+	return t.tip_locked_none or "?"
+end
+
+-- the type's own reason: the unlock's alone while it is locked
+-- (D-20261129-23: one line, the next step to take; "nothing wants it"
+-- tells nothing to do before the unlock), else the demand's; nil when none
+function M.ownReason(entry, locked, snap, t)
+	local a = M.unlockReason(entry, locked, t)
+	if a then return a end
+	local b = M.demandReason(entry, snap, t)
+	if b and b ~= "" then return b end
+	return nil
+end
+
+-- The item's text in the menu's description: what it does and the cargo
+-- in -> out (the names; the menu's text cannot hold icons). The cost and
+-- the wait are not written: the menu keeps the definitions it read first,
+-- and both change (the price index; the next attraction's condition is
+-- on the item's grey and the map's tooltip, the cost in the dialog).
+function M.description(entry, t)
 	t = t or {}
 	local lines = { fill(t.item_desc, entry.name) }
 	local sep = t.list_sep or ", "
@@ -213,8 +305,6 @@ function M.description(entry, t, cooldownText)
 	elseif ins ~= "" then
 		lines[#lines + 1] = ins .. " →"
 	end
-	if cooldownText then lines[#lines + 1] = cooldownText end
-	lines[#lines + 1] = t.attract_noplace
 	return table.concat(lines, "\n")
 end
 
@@ -227,9 +317,9 @@ end
 
 -- The build menu's definition of one slot. recipe: the map's action
 -- (attract_tool.script.lua); town: api.type.ComponentType.TOWN.
--- disabledFn: the reason the item cannot be used now (M.demandReason),
--- nil when it can.
-function M.definition(resName, slot, entry, t, recipe, town, cooldownText, disabledFn)
+-- disabledFn: the reason the item cannot be used now (M.menuReason), nil
+-- when it can.
+function M.definition(resName, slot, entry, t, recipe, town, disabledFn)
 	t = t or {}
 	local icon = entry.icon or M.FALLBACK_ICON
 	local def = {
@@ -237,7 +327,7 @@ function M.definition(resName, slot, entry, t, recipe, town, cooldownText, disab
 		icon = { icon = icon, lockedIcon = entry.lockedIcon },
 		previewIcon = { icon = entry.previewIcon or icon },
 		name = fill(t.item_name, entry.name),
-		description = M.description(entry, t, cooldownText),
+		description = M.description(entry, t),
 		-- a tool of its own (Industry Tram Access 6428712 runs one); the town
 		-- borders come from hudIcons, as vanilla's town tools ask for them
 		action = "ACTION_CUSTOM",
@@ -269,106 +359,49 @@ function M.definition(resName, slot, entry, t, recipe, town, cooldownText, disab
 	return def
 end
 
-------------------------------------------------------------------------
--- the two clicks
-------------------------------------------------------------------------
-
--- st.arm = { town, tag, at }: the town picked by the first click, at =
--- the real seconds it was clicked. One for the whole GUI: one tool is
--- active at a time.
-
-function M.isArmed(arm, town, tag, now)
-	if type(arm) ~= "table" or town == nil then return false end
-	if arm.town ~= town or arm.tag ~= tag then return false end
-	local t, at = tonumber(now), tonumber(arm.at)
-	if not t or not at or t < at then return false end
-	return t - at <= M.CONFIRM_SECONDS
-end
-
--- Is the first click (arm) on town with the tool of tag, its time left
--- aside: what the tooltip reads in its step, where no clock is read
--- (core/clock.lua); M.expire drops the arm when the time runs out.
-function M.armedFor(arm, town, tag)
-	if type(arm) ~= "table" or town == nil then return false end
-	return arm.town == town and arm.tag == tag
-end
-
--- The time of the first click run out at now (or the clock gone back): it
--- is forgotten, as a hover or a click would. For a tooltip left still,
--- where no hover comes; from the main thread, which reads the clock.
-function M.expire(st, now)
-	local arm = type(st) == "table" and st.arm or nil
-	if type(arm) ~= "table" then return end
-	local at, t = tonumber(arm.at), tonumber(now)
-	if at and t and (t < at or t - at > M.CONFIRM_SECONDS) then st.arm = nil end
-end
-
--- The mouse over town (nil: no town) with the tool of tag: another town or
--- another tool forgets the first click, and so does the time running out.
--- Off the towns it stays (moving across a road to the same town again).
-function M.hover(st, town, tag, now)
-	local arm = st.arm
-	if type(arm) ~= "table" then return end
-	if town ~= nil and (town ~= arm.town or tag ~= arm.tag) then st.arm = nil; return end
-	if tag ~= arm.tag then st.arm = nil; return end
-	local at, t = tonumber(arm.at), tonumber(now)
-	if at and t and (t < at or t - at > M.CONFIRM_SECONDS) then st.arm = nil end
-end
-
--- A click on town with the tool of tag; q: the quote asked for that click.
--- "none" (no town), "refused" (something stops it: the reasons are on the
--- tooltip), "armed" (the first click), "send" (the second, within the
--- time, on the same town).
-function M.click(st, town, tag, now, q)
-	if town == nil then return "none" end
-	if type(q) ~= "table" or not q.ok then
-		st.arm = nil
-		return "refused"
+-- The item's grey: the type's own reason (M.demandReason) and the
+-- map-wide ones (an attraction under way, the next one's condition), one
+-- a line; nil when none
+function M.menuReason(own, mapReasons)
+	local out = {}
+	if type(own) == "string" and own ~= "" then out[#out + 1] = own end
+	for _, r in ipairs(type(mapReasons) == "table" and mapReasons or {}) do
+		if type(r) == "string" and r ~= "" then out[#out + 1] = r end
 	end
-	if M.isArmed(st.arm, town, tag, now) then
-		-- the same press a second time: still the first click
-		if tonumber(now) - tonumber(st.arm.at) < M.CONFIRM_MIN_SECONDS then return "armed" end
-		st.arm = nil
-		return "send"
+	if #out == 0 then return nil end
+	return table.concat(out, "\n")
+end
+
+------------------------------------------------------------------------
+-- the dialog
+------------------------------------------------------------------------
+
+-- The confirmation's contents for a quote (a town's): title, text (what,
+-- where, the days, the refund: the three facts), the attracting button's
+-- text with the cost at its head and whether it can be pressed, the
+-- cancel button's text. When it cannot be pressed, every reason (the map
+-- tooltip's words): reasons, one a line, shown above the text (a greyed
+-- button shows no tooltip, D-20261218-26), and okTip, the same joined.
+-- The text stays as when it can be pressed. nil without a town or labels.
+function M.dialog(q)
+	if type(q) ~= "table" or type(q.t) ~= "table" or q.town == nil then return nil end
+	local t = q.t
+	local days = type(q.days) == "table" and q.days or {}
+	local d = {
+		title = t.attract_title,
+		text = fill(t.dlg_text, q.town, q.typeName, days[1] or "?", days[2] or "?"),
+		okText = fill(t.dlg_ok, q.costText or "?"),
+		okEnabled = q.ok == true,
+		cancelText = t.dlg_cancel,
+	}
+	if not d.okEnabled then
+		local reasons = {}
+		for _, r in ipairs(type(q.reasons) == "table" and q.reasons or {}) do reasons[#reasons + 1] = tostring(r) end
+		if #reasons == 0 then reasons[1] = t.tip_failed or "?" end
+		d.reasons = reasons
+		d.okTip = table.concat(reasons, "\n")
 	end
-	st.arm = { town = town, tag = tag, at = tonumber(now) }
-	return "armed"
-end
-
--- Is a request sent (sent = { at, ... }) still to be waited for at now
-function M.sentOpen(sent, now)
-	if type(sent) ~= "table" then return false end
-	local at, t = tonumber(sent.at), tonumber(now)
-	if not at or not t then return false end
-	return t >= at and t - at <= M.SENT_SECONDS
-end
-
--- The quote as it stands while a request sent is on its way: the GUI's
--- copy of the game state may not hold it in the queue yet, so the tool
--- says "being processed" (tip_pending) itself and refuses another (the game script would
--- refuse it for the wait, with a second notice)
-function M.withPending(q)
-	if type(q) ~= "table" or q.pending or type(q.t) ~= "table" then return q end
-	local c = {}
-	for k, v in pairs(q) do c[k] = v end
-	local reasons = {}
-	for _, r in ipairs(type(q.reasons) == "table" and q.reasons or {}) do reasons[#reasons + 1] = r end
-	reasons[#reasons + 1] = q.t.tip_pending
-	c.reasons, c.pending, c.ok = reasons, true, false
-	return c
-end
-
--- After a send: what the newest result says of it. sent = { town, seq }
--- (seq: the results counted when it was sent, q.seq); nil while nothing
--- newer is there, "close" when it was built (the tool closes: the wait
--- begins), "done" for any other outcome (the tool stays, another town can
--- be tried).
-function M.outcome(sent, q)
-	if type(sent) ~= "table" or type(q) ~= "table" or type(q.last) ~= "table" then return nil end
-	local last = q.last
-	if last.k ~= "attract" or tonumber(last.n) == nil or last.n <= (tonumber(sent.seq) or 0) then return nil end
-	if tonumber(last.e) ~= tonumber(sent.town) then return nil end
-	return last.r == "attracted" and "close" or "done"
+	return d
 end
 
 ------------------------------------------------------------------------
@@ -386,10 +419,10 @@ M.CLASSES = {
 }
 
 -- The tooltip's lines ({ text, kind } each) for a quote: phase "none" (no
--- town under the mouse), "hover" (a town), "armed" (the town of the first
--- click). Every reason that stops it, one a line, red, and then the cost
--- red as well; otherwise the town and type in green, a grey note and the
--- cost (red when the money is short, as vanilla's cost line).
+-- town under the mouse: choose one) or "hover" (a town). A town that can
+-- be attracted to: its name alone, green (the cost and the wait are in
+-- the dialog); one that cannot: its name and every reason, one a line,
+-- red (D-20261117-45).
 function M.lines(q, phase)
 	if type(q) ~= "table" or type(q.t) ~= "table" then return {} end
 	local t = q.t
@@ -397,27 +430,18 @@ function M.lines(q, phase)
 	local function add(text, kind)
 		if text ~= nil and text ~= "" then out[#out + 1] = { text = tostring(text), kind = kind } end
 	end
-	local short = q.enough == false
-	local cost = q.costText and fill(t.tip_cost, q.costText) or nil
 	if phase == "none" or q.town == nil then
 		add(t.tip_choose, "info")
-		add(cost, short and "bad" or "info")
 		return out
 	end
-	if not q.ok then
-		for _, r in ipairs(type(q.reasons) == "table" and q.reasons or {}) do add(r, "bad") end
-		if #out == 0 then add(t.tip_failed or "?", "bad") end
-		add(cost, "bad")
+	if q.ok then
+		add(q.town, "good")
 		return out
 	end
-	if phase == "armed" then
-		add(fill(t.tip_armed, q.town, q.typeName), "good")
-		add(t.tip_armed_note, "note")
-	else
-		add(fill(t.tip_here, q.town, q.typeName), "good")
-		add(t.tip_here_note, "note")
-	end
-	add(cost, short and "bad" or "info")
+	add(q.town, "info")
+	local n = #out
+	for _, r in ipairs(type(q.reasons) == "table" and q.reasons or {}) do add(r, "bad") end
+	if #out == n then add(t.tip_failed or "?", "bad") end
 	return out
 end
 

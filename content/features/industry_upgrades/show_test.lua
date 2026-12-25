@@ -1,10 +1,10 @@
 -- A test event, sent by hand only (an outside tool's `event`, a react
 -- event): open an industry's window and scroll it to the upgrades' cards
--- (card.script.lua, order 27), so a frame taken by an automated in-game
+-- (card.script.lua, order 34), so a frame taken by an automated in-game
 -- test (e2e) shows them. They sit under the vanilla cards, out of the
 -- window's first view, and an e2e test sends no clicks, keys or drags
 -- (D-20261117-35): without this the boost's rows could not be taken
--- (aom_e2e_20261121/r3, 2026-11-21).
+-- (e2e of 2026-11-21).
 --   industry_window.show { industry = <id or part of a name>, card = "upgrades" | "top" | "boost_end" }
 -- The id may be the industry's entity or its construction's; a string
 -- that is not a number is looked for in the industries' names (case
@@ -13,7 +13,7 @@
 -- scroll (where an open window's scroll ends up is not checked in game),
 -- "boost_end" scrolls to the bottom of the output boost's card (its buy
 -- section, which "upgrades" leaves below the window at the medium and
--- large font sizes, as its top is kept in view: aom_e2e, 2026-11-23) and
+-- large font sizes, as its top is kept in view: e2e of 2026-11-23) and
 -- not back up; an industry without that card is answered "no card".
 -- Only with the development test tools on (dev_tests/switch.lua).
 --

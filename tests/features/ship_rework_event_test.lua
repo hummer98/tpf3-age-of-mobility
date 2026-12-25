@@ -17,11 +17,12 @@ local function feature()
 	return { id = "ship_rework", defaultEnabled = true, gameScript = ev.gameScript }
 end
 
--- the window's row, as events.lua has it (M.LIST.container, last in
--- M.ORDER): the tests below run on it as it is
+-- the window's row, as events.lua has it (M.LIST.container, after the
+-- super express in M.ORDER; the PCC event of 1945 came later and goes
+-- after it): the tests below run on it as it is
 local function withRow(fn)
 	T.truthy(events.LIST.container, "events.lua has the container row")
-	T.eq(events.ORDER[#events.ORDER], "container", "container last in events.ORDER")
+	T.eq(events.ORDER[3], "container", "container third in events.ORDER")
 	fn()
 end
 

@@ -42,8 +42,13 @@ M.PREFIX = "[AgeOfMobility] "
 -- (a card renders on every step and every tick: a repeat is not logged)
 local counts = {}
 local distinct = {}
--- Lua 5.2 in the game, LuaJIT in the tests
-local unpack = table.unpack or unpack
+-- t[i] .. t[j], nils included. Not table.unpack: the game's base/init.lua
+-- replaces it with one that takes the table alone (i and j are dropped)
+-- and stops at #t, so a click's (nil, "x") would lose the "x"
+local function unpackN(t, i, j)
+	if i > j then return end
+	return t[i], unpackN(t, i + 1, j)
+end
 
 local function out(line)
 	local f = log and log.message or print
@@ -223,7 +228,7 @@ build = function(v)
 	if not isDeferred(v) then return v end
 	local args = {}
 	for i = 1, v.n do args[i] = buildArg(v.args[i]) end
-	return v.fn(unpack(args, 1, v.n))
+	return v.fn(unpackN(args, 1, v.n))
 end
 M.build = build
 
@@ -256,7 +261,7 @@ function M.callback(name, window, entity, stage, fn)
 	return function(...)
 		local packed = { n = select("#", ...), ... }
 		local t0 = perf.start()
-		local ok, res = xpcall(function() return fn(unpack(packed, 1, packed.n)) end, trace)
+		local ok, res = xpcall(function() return fn(unpackN(packed, 1, packed.n)) end, trace)
 		perf.stop(name, kind, t0)
 		if ok then return res end
 		M.report(name, window, entity, stage, res)

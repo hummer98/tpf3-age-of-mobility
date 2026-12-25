@@ -42,7 +42,6 @@ local text = require "hummer_age_of_mobility::/core/text.lua"
 local F = {}
 
 F.id = "ship_rework"
--- provisional name, to be rewritten
 F.name = { ja = "船の見直し", en = "Ship rework" }
 F.description = {
 	ja = text.fill("貨物船とタンカーの積載量を時代に合わせて直し（大きい船ほど運ぶ量あたり安い）、すべての船の運行費を速さと大きさで決め直します。積めるものが変わる船もあります（旅客だけ・貨物だけ・魚だけ・ばら積み貨物だけ・商品貨物だけ）。何でも積める貨物船の多くは港での積み下ろしが遅く、積むものが決まった船は速く済みます。漁場には小型船だけが着けます。{1}年からは、港にコンテナヤード（大型船だけ。商品貨物の積み下ろしが{2}倍速く、ばら積み貨物は遅い）を建てられます。旅客の小型船も2隻（小型連絡船・快速艇）加わります。オフにすると船と漁場はバニラと同じになり、コンテナヤードも出ませんが、時代紹介の船の数字はオンのときの値のままです。", tbl.YARD.yearFrom, tbl.YARD.loadSpeedModifier),

@@ -21,7 +21,7 @@ local view = require "hummer_age_of_mobility::/features/industry_upgrades/view.l
 local wrap = require "hummer_age_of_mobility::/features/industry_upgrades/wrap.lua"
 
 local C = pollution.cargo
-local ALL4 = "fish,meat,vegetables,tinned_food"
+local ALL5 = "fish,meat,vegetables,tinned_food,beverages"
 local function names(list)
 	local out = {}
 	for i, c in ipairs(list or {}) do out[i] = pollution.short(type(c) == "table" and c.cargo or c) end
@@ -33,9 +33,11 @@ end
 ------------------------------------------------------------------------
 
 T.test("hidden cargo: the foods' key - written from what the map shows, read back as a set; none for an empty value; every climate's without the key", function()
-	T.eq(rawBoost.foodsValue(nil), ALL4)
-	T.eq(rawBoost.foodsValue(function(k) return k ~= "vegetables" end), "fish,meat,tinned_food", "subarctic")
-	T.eq(rawBoost.foodsValue(function(k) return k ~= "fish" end), "meat,vegetables,tinned_food", "dry")
+	T.eq(rawBoost.foodsValue(nil), ALL5)
+	T.eq(rawBoost.foodsValue(function(k) return k ~= "vegetables" end), "fish,meat,tinned_food,beverages", "subarctic")
+	T.eq(rawBoost.foodsValue(function(k) return k ~= "fish" end), "meat,vegetables,tinned_food,beverages", "dry")
+	-- beverages are not of the tropical economy (D-20261202-08)
+	T.eq(rawBoost.foodsValue(function(k) return k ~= "beverages" end), "fish,meat,vegetables,tinned_food", "tropical")
 	T.eq(rawBoost.foodsValue(function() return false end), "")
 	local function set(t)
 		local out = {}
@@ -84,8 +86,8 @@ T.test("hidden cargo: recipe.apply - a crop farm's Workers' huts with the subarc
 	-- the same farm on a temperate map: its own vegetables left out, as before
 	local r2 = farmResult({ "vegetables", "grain" })
 	local ctx2 = recipe.context({ original = "::/industries/farm/farm.script@updateFn" }, recipe.industrySub(r2))
-	local _, needs2 = recipe.apply(r2, 1, boost, { [rawBoost.MODE_KEY] = rawBoost.WORKERS, [rawBoost.FOODS_KEY] = ALL4 }, ctx2)
-	T.eq(names(needs2), "fish,meat,tinned_food")
+	local _, needs2 = recipe.apply(r2, 1, boost, { [rawBoost.MODE_KEY] = rawBoost.WORKERS, [rawBoost.FOODS_KEY] = ALL5 }, ctx2)
+	T.eq(names(needs2), "fish,meat,tinned_food,beverages")
 	-- without the key: every climate's foods only (nothing a map may hide)
 	local r3 = farmResult({ "grain" })
 	local ctx3 = recipe.context({ original = "::/industries/farm/farm.script@updateFn" }, recipe.industrySub(r3))
@@ -107,16 +109,16 @@ T.test("hidden cargo: recipe.apply's last guard - ctx.visible false drops that c
 		local _, needs, why = recipe.apply(r, 1, boost, params, ctx)
 		return needs, why, recipe.industrySub(r)
 	end
-	local P = { [rawBoost.MODE_KEY] = rawBoost.WORKERS, [rawBoost.FOODS_KEY] = ALL4 }
+	local P = { [rawBoost.MODE_KEY] = rawBoost.WORKERS, [rawBoost.FOODS_KEY] = ALL5 }
 	local needs, _, sub = run(function(c) return pollution.short(c) ~= "vegetables" end, P)
-	T.eq(names(needs), "fish,meat,tinned_food")
-	T.eq(stockNames(sub), "fertilizer,fish,meat,tinned_food,grain")
+	T.eq(names(needs), "fish,meat,tinned_food,beverages")
+	T.eq(stockNames(sub), "fertilizer,fish,meat,tinned_food,beverages,grain")
 	-- one rule a food: no rule for the dropped one
 	local ours = 0
 	for _, rule in ipairs(sub.rules) do if boost.isOurs(rule) then ours = ours + 1 end end
-	T.eq(ours, 3)
+	T.eq(ours, 4)
 	needs = run(function() return nil end, P)
-	T.eq(names(needs), ALL4, "unreadable: kept")
+	T.eq(names(needs), ALL5, "unreadable: kept")
 	local none, why = run(function() return false end, P)
 	T.eq(none, nil); T.eq(why, "no cargo")
 end)
@@ -124,7 +126,7 @@ end)
 T.test("hidden cargo: wrap.cargoVisible - isVisible, else getAll's visible ones, false without a type, nil without the api; the construction script drops a hidden food", function()
 	local saved = api.res.cargoTypeRep
 	local ok, err = pcall(function()
-		local ids = { [C("fish")] = 1, [C("meat")] = 2, [C("vegetables")] = 3, [C("tinned_food")] = 4 }
+		local ids = { [C("fish")] = 1, [C("meat")] = 2, [C("vegetables")] = 3, [C("tinned_food")] = 4, [C("beverages")] = 5 }
 		api.res.cargoTypeRep = { find = function(n) return ids[n] or -1 end, isVisible = function(id) return id ~= 3 end }
 		wrap.reset()
 		T.eq(wrap.cargoVisible(C("vegetables")), false); T.eq(wrap.cargoVisible(C("fish")), true)
@@ -141,15 +143,23 @@ T.test("hidden cargo: wrap.cargoVisible - isVisible, else getAll's visible ones,
 		api.res.cargoTypeRep = { find = function() error("no resources here") end }
 		wrap.reset()
 		T.eq(wrap.cargoVisible(C("fish")), nil)
-		-- the construction script: the subarctic farm given all four foods
+		-- the construction script: the subarctic farm given all five foods
 		-- (a key of a temperate map, or a mod's) builds no vegetables
 		api.res.cargoTypeRep = { find = function(n) return ids[n] or -1 end, isVisible = function(id) return id ~= 3 end }
 		wrap.reset()
 		wrap.useFnImpl = function() return function() return farmResult({ "grain" }) end end
 		local d = { isIndustry = true, params = {}, updateScript = { fileName = "farm.script@updateFn", params = { stockListConfig = {} } } }
 		wrap.patchCon("::/industries/farm/farm.con", d, {})
-		local res = wrap.run(d.updateScript.params, { [boost.PARAM_KEY] = boost.paramValue(1), [rawBoost.MODE_KEY] = rawBoost.WORKERS, [rawBoost.FOODS_KEY] = ALL4 })
-		T.eq(stockNames(recipe.industrySub(res)), "fertilizer,fish,meat,tinned_food,grain")
+		local res = wrap.run(d.updateScript.params, { [boost.PARAM_KEY] = boost.paramValue(1), [rawBoost.MODE_KEY] = rawBoost.WORKERS, [rawBoost.FOODS_KEY] = ALL5 })
+		T.eq(stockNames(recipe.industrySub(res)), "fertilizer,fish,meat,tinned_food,beverages,grain")
+		-- a tropical map hides beverages: the construction script drops them
+		-- too (a key of another climate, or a mod's)
+		api.res.cargoTypeRep = { find = function(n) return ids[n] or -1 end, isVisible = function(id) return id ~= 5 end }
+		wrap.reset()
+		local d2 = { isIndustry = true, params = {}, updateScript = { fileName = "farm.script@updateFn", params = { stockListConfig = {} } } }
+		wrap.patchCon("::/industries/farm/farm.con", d2, {})
+		res = wrap.run(d2.updateScript.params, { [boost.PARAM_KEY] = boost.paramValue(1), [rawBoost.MODE_KEY] = rawBoost.WORKERS, [rawBoost.FOODS_KEY] = ALL5 })
+		T.eq(stockNames(recipe.industrySub(res)), "fertilizer,fish,meat,vegetables,tinned_food,grain")
 	end)
 	api.res.cargoTypeRep = saved
 	wrap.useFnImpl = nil
@@ -205,19 +215,19 @@ T.test("hidden cargo game script: a subarctic crop farm's Workers' huts (the cra
 	send(w)
 	T.eq(#w.rebuilds, 1, table.concat(w.logs or {}, " | "))
 	local p = w.rebuilds[1].params
-	T.eq(p[rawBoost.FOODS_KEY], "fish,meat,tinned_food")
+	T.eq(p[rawBoost.FOODS_KEY], "fish,meat,tinned_food,beverages")
 	T.eq(p[rawBoost.MODE_KEY], rawBoost.WORKERS)
 	w.build()
 	send(w)
 	local ids = stockIds(w, 600)
 	T.eq(ids[w.cargoId("vegetables")], nil, "no vegetables stock")
-	T.truthy(ids[w.cargoId("fish")] and ids[w.cargoId("meat")] and ids[w.cargoId("tinned_food")], "the three foods stocked")
+	T.truthy(ids[w.cargoId("fish")] and ids[w.cargoId("meat")] and ids[w.cargoId("tinned_food")] and ids[w.cargoId("beverages")], "the four foods stocked")
 	T.eq(w.logsWith("rebuilt"), 1)
 	T.eq(#w.journal, 1, "the fitting charged once")
 	wrap.reset()
 end)
 
-T.test("hidden cargo game script: a dry map hides fish - the key says meat, vegetables and tinned food", function()
+T.test("hidden cargo game script: a dry map hides fish - the key says meat, vegetables, tinned food and beverages", function()
 	local w = H.world2()
 	hide(w, { "fish" })
 	w.makerOut[C("meat")] = 1
@@ -225,13 +235,33 @@ T.test("hidden cargo game script: a dry map hides fish - the key says meat, vege
 	applyKind(w, 500, "boost", 1)
 	send(w)
 	T.eq(#w.rebuilds, 1, table.concat(w.logs or {}, " | "))
-	T.eq(w.rebuilds[1].params[rawBoost.FOODS_KEY], "meat,vegetables,tinned_food")
+	T.eq(w.rebuilds[1].params[rawBoost.FOODS_KEY], "meat,vegetables,tinned_food,beverages")
+	wrap.reset()
+end)
+
+T.test("hidden cargo game script: a tropical map hides beverages (D-20261202-08) - the key and the farm's stocks have none, the rebuild goes through", function()
+	local w = H.world2()
+	hide(w, { "beverages" })
+	w.makerOut[C("meat")] = 1
+	w.industry(600, 500, 0, { fileName = FARM })
+	T.eq(cardText(w, 600):find("N:beverages", 1, true), nil, "no beverages offered")
+	applyKind(w, 500, "boost", 1)
+	send(w)
+	T.eq(#w.rebuilds, 1, table.concat(w.logs or {}, " | "))
+	T.eq(w.rebuilds[1].params[rawBoost.FOODS_KEY], "fish,meat,vegetables,tinned_food")
+	-- (the mock asserts on a hidden stock as the engine does)
+	w.build()
+	send(w)
+	local ids = stockIds(w, 600)
+	T.eq(ids[w.cargoId("beverages")], nil, "no beverages stock")
+	T.truthy(ids[w.cargoId("tinned_food")], "tinned food stocked")
+	T.eq(w.logsWith("rebuilt"), 1)
 	wrap.reset()
 end)
 
 T.test("hidden cargo game script: every food hidden - refused before the rebuild, nothing sent, nothing charged; the card's level says no cargo is left", function()
 	local w = H.world2()
-	hide(w, { "fish", "meat", "vegetables", "tinned_food" })
+	hide(w, { "fish", "meat", "vegetables", "tinned_food", "beverages" })
 	w.industry(600, 500, 0, { fileName = FARM })
 	applyKind(w, 500, "boost", 1)
 	send(w)
@@ -277,17 +307,17 @@ T.test("hidden cargo game script: a kept choice the map hides (pollution control
 	wrap.reset()
 end)
 
-T.test("hidden cargo game script: a map showing every food (temperate, as the mock) - the key holds all four, the farm's proposal as before; a works' carries no key", function()
+T.test("hidden cargo game script: a map showing every food (temperate, as the mock) - the key holds all five, the farm's proposal as before; a works' carries no key", function()
 	local w = H.world2()
 	w.makerOut[C("meat")] = 1
 	w.industry(600, 500, 0, { fileName = FARM })
 	applyKind(w, 500, "boost", 1)
 	send(w)
 	T.eq(#w.rebuilds, 1, table.concat(w.logs or {}, " | "))
-	T.eq(w.rebuilds[1].params[rawBoost.FOODS_KEY], ALL4)
+	T.eq(w.rebuilds[1].params[rawBoost.FOODS_KEY], ALL5)
 	w.build()
 	local ids = stockIds(w, 600)
-	for _, k in ipairs({ "fish", "meat", "vegetables", "tinned_food" }) do T.truthy(ids[w.cargoId(k)], k .. " stocked") end
+	for _, k in ipairs({ "fish", "meat", "vegetables", "tinned_food", "beverages" }) do T.truthy(ids[w.cargoId(k)], k .. " stocked") end
 	-- a chemical plant (a works): its rebuild has no foods key
 	w.industry(700, 650, 0)
 	applyKind(w, 650, "storage", 1)

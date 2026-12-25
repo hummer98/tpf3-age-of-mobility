@@ -6,6 +6,8 @@ local M = {}
 
 local logo = require "hummer_age_of_mobility::/features/aom_window/logo.lua"
 local cardUi = require "hummer_age_of_mobility::/features/aom_window/card_ui.lua"
+local statsUi = require "hummer_age_of_mobility::/features/aom_window/stats_ui.lua"
+local valuesUi = require "hummer_age_of_mobility::/features/aom_window/values_ui.lua"
 
 -- decade buttons per row on the era tab (14 decades from 1900 to 2030
 -- in two full rows of the page)
@@ -15,10 +17,13 @@ M.DECADES_PER_ROW = 7
 -- base's font class: font-scale-body unless the class says another
 -- (gui/main/font_scaling.css.lua; no fontSize of our own, so the text
 -- follows the player's small / medium / large setting)
-local function text(b, s, class)
+-- anyFont: true for a text not in the player's language, drawn in the
+-- game's font for Asian and European characters (base does so for mod
+-- names); nil leaves the field out, so the usual font stays
+local function text(b, s, class, anyFont)
 	class = class or "aom-text"
 	if not class:find("font%-scale%-") then class = class .. ", font-scale-body" end
-	return b.TextView{ meta = { class = class }, text = tostring(s or "") }
+	return b.TextView{ meta = { class = class }, text = tostring(s or ""), useUnicodeCompatibilityFont = anyFont }
 end
 
 local function row(b, children)
@@ -68,29 +73,28 @@ local function striped(b, i, widget)
 	return b.Component{ meta = { class = i % 2 == 1 and "aom-stripe-odd" or "aom-stripe-even" }, layout = row(b, { widget }) }
 end
 M.striped = striped
+M.text, M.row, M.column = text, row, column
 
 local function tableBlock(b, blk, out)
-	-- wide: a table of words (the growth tab's ratings, the era tab's
-	-- cultural regions), whose cells wrap at their own width; two columns
-	-- of words take the text width 1 : 2 (aom-wcell-third / -twothirds)
+	-- wide: a table of words in two columns (the era tab's cultural
+	-- regions), whose cells wrap at their own width; they take the text
+	-- width 1 : 2 (aom-wcell-third / -twothirds)
 	local first, other = "aom-cell-first", "aom-cell"
-	if blk.wide then first, other = "aom-wcell-first", "aom-wcell" end
+	if blk.wide then first, other = "aom-wcell-third", "aom-wcell-twothirds" end
 	-- blk.weights: each column's share of the text width (aom-w<k>of<n>,
-	-- n the sum, at most M.MAX_PARTS; the UI review 28)
+	-- n the sum, at most M.MAX_PARTS; the UI review 28). Every table but the
+	-- wide one has them today; the plain cells stay for weights that do not
+	-- add up to a class there is: a cell of no class has no width, and its
+	-- columns would not line up
 	local weights = type(blk.weights) == "table" and blk.weights or nil
 	local parts = 0
 	for _, w in ipairs(weights or {}) do parts = parts + w end
 	if parts < 1 or parts > M.MAX_PARTS then weights = nil end
-	-- blk.center: number columns centred, clear of their neighbours (27)
-	local center = type(blk.center) == "table" and blk.center or {}
-	if blk.wide and #(blk.header or (blk.rows and blk.rows[1]) or {}) == 2 then first, other = "aom-wcell-third", "aom-wcell-twothirds" end
-	-- blk.right: the columns of numbers, aligned right (the UI review 16)
-	local right = type(blk.right) == "table" and blk.right or {}
 	local function cells(list, header)
 		local cs = {}
 		for i, c in ipairs(list) do
 			local cls = weights and weights[i] and ("aom-w" .. weights[i] .. "of" .. parts) or (i == 1 and first or other)
-			cs[#cs + 1] = text(b, c, cls .. (right[i] and ", aom-cell-num" or "") .. (center[i] and ", aom-cell-mid" or "") .. (header and ", aom-cell-header" or ""))
+			cs[#cs + 1] = text(b, c, cls .. (header and ", aom-cell-header" or ""))
 		end
 		return row(b, cs)
 	end
@@ -98,7 +102,6 @@ local function tableBlock(b, blk, out)
 	for i, r in ipairs(blk.rows or {}) do
 		out[#out + 1] = blk.striped and striped(b, i, cells(r, false)) or cells(r, false)
 	end
-	if blk.more then out[#out + 1] = text(b, blk.more, "aom-small, font-scale-annotation") end
 end
 
 -- the decade buttons, a few per row; a click opens that decade's popup
@@ -138,10 +141,16 @@ end
 -- the API may be restricted (window.script.lua). A run of any length is
 -- split into powers of two, so a few classes cover every length.
 M.CHART = {
-	W = 500, H = 170,          -- the chart's box (window.css aom-ch-box); room for two side by side
+	W = 500, H = 178,          -- the chart's box (window.css aom-ch-box); room for two side by side
 	gap = 16,                  -- after a chart's column (aom-ch-col)
 	left = 40,                 -- the km/h labels
-	top = 26,                  -- room for the value label above a line at the top
+	-- the value label's row over the plot: the label (valueH) and 8 more.
+	-- The levelling-off mark is centred on its line, so on the plot's top
+	-- line it reaches 5 up into this row; at 26 it touched the number's
+	-- foot (the large font's frame of 2026-12-24). 4 clear of the decimal
+	-- comma of German and others, which hangs lower than the digits and can
+	-- stand right over the mark
+	top = 34,
 	plotW = 448, plotH = 112,  -- 14 decades of 32 px (448 / 14), split into powers of two
 	-- the label boxes hold base's font classes at the large setting
 	-- (annotation 17, headline 21: font_scaling.css.lua), not only small's
@@ -150,7 +159,7 @@ M.CHART = {
 	labelGap = 8,
 	xlabelW = 60,              -- a decade label (aom-ch-xlabel), centred on its tick
 	tick = 4,                  -- the tick under a labelled decade boundary (a power of two: one piece)
-	valueW = 96, valueH = 26,  -- the value of this decade (aom-ch-value)
+	valueW = 104, valueH = 26, -- the value of this decade (aom-ch-value), whole at the large font in every language
 	mark = 10,                 -- the levelling-off mark (aom-ch-mark), larger than the thick line
 	thick = 4, thin = 2,       -- the current region's line, the others'
 	maxPiece = 512,            -- the longest piece class
@@ -218,7 +227,8 @@ end
 -- The pieces of one chart (blk: view's speedchart block, chart: one of its
 -- charts), as { x, y, w, h, class [, text] } in box pixels, in drawing
 -- order: grid, this decade's band, the other regions' lines, the current
--- region's line on top, its levelling-off mark, the value, the labels.
+-- region's line on top, its levelling-off mark, the value (always in the
+-- row over the plot), the labels.
 -- A line is a step line: level across each decade, a riser where the next
 -- decade's value differs.
 function M.chartPieces(blk, chart)
@@ -232,14 +242,14 @@ function M.chartPieces(blk, chart)
 	if top <= 0 then top = 1 end
 	-- grid and km/h labels
 	local step = tonumber(chart.step) or top
-	local v = 0
+	local v, i = 0, 1
 	while v <= top + 1e-9 do
 		local y = M.chartY(v, top)
 		run(out, x0, y, dw * n, 1, "h", v == 0 and "aom-ch-axis" or "aom-ch-grid")
 		-- a box 8 short of the plot, the number right aligned in it: 8 clear
 		-- of the grid lines (the UI review 30: a padding did not hold)
-		out[#out + 1] = { x = 0, y = y - c.labelH / 2, w = c.labelW - c.labelGap, h = c.labelH, class = "aom-ch-ylabel", text = string.format("%g", v) }
-		v = v + step
+		out[#out + 1] = { x = 0, y = y - c.labelH / 2, w = c.labelW - c.labelGap, h = c.labelH, class = "aom-ch-ylabel", text = type(chart.scale) == "table" and chart.scale[i] or string.format("%g", v) }
+		v, i = v + step, i + 1
 	end
 	-- this decade
 	local now = tonumber(blk.now)
@@ -280,10 +290,12 @@ function M.chartPieces(blk, chart)
 				class = "aom-ch-mark, aom-ch-c-" .. M.regionClass(l.region), mark = true }
 		end
 		if l.current and now and now >= 1 and now <= n and chart.value then
-			local y = M.chartY(l.values[now], top)
+			-- at the top of the box, not just over the line: the label is
+			-- three decades wide, so there a riser, the mark or another
+			-- region's line next to this decade ran through the number
 			local x = x0 + (now - 1) * dw + dw / 2 - c.valueW / 2
 			x = math.max(x0, math.min(x, x0 + dw * n - c.valueW))
-			out[#out + 1] = { x = math.floor(x), y = math.max(0, y - half - c.valueH - 2), w = c.valueW, h = c.valueH,
+			out[#out + 1] = { x = math.floor(x), y = 0, w = c.valueW, h = c.valueH,
 				class = "aom-ch-value, aom-ch-t-" .. M.regionClass(l.region), text = chart.value }
 		end
 	end
@@ -427,6 +439,7 @@ function M.chartKey(blk)
 	for i, d in ipairs(blk.decades or {}) do add(d); add(blk.labels and blk.labels[i]) end
 	for _, chart in ipairs(blk.charts or {}) do
 		add(chart.key); add(chart.title); add(chart.top); add(chart.step); add(chart.value); add(chart.plateau); add(chart.note)
+		for _, s in ipairs(chart.scale or {}) do add(s) end
 		for _, l in ipairs(chart.lines or {}) do
 			add(l.region); add(l.current)
 			for _, v in ipairs(l.values or {}) do add(v) end
@@ -463,17 +476,17 @@ function M.pageNav(b, snap, tab, n, cb)
 	local children = {}
 	if not n or type(tab) ~= "table" or type(tab.pages) ~= "table" or #tab.pages < 2 then return children end
 	local nav = snap.nav or {}
-	-- Back and Next always there, greyed out at the ends (base's
-	-- meta.enabled): the count and the buttons stay in one place, and a
+	-- Back and Next always there, greyed out at the ends
+	-- (card_ui.button): the count and the buttons stay in one place, and a
 	-- quick second click on Next does not land on what moved under it
 	-- why: the reason it is greyed, in its tooltip as every AoM button's
 	-- (card_ui.why, D-20261117-45)
+	-- (card_ui.button: a greyed one keeps its tooltip, a press of it does
+	-- nothing)
 	local function go(to, label, class, enabled, why)
-		children[#children + 1] = b.Button{
-			meta = { class = "aom-nav, " .. class, enabled = enabled, tooltip = not enabled and cardUi.why({ why }) or nil },
-			content = text(b, label, "aom-nav-text, font-scale-body"),
-			onClick = function() if enabled and cb.onPage then cb.onPage(to) end end,
-		}
+		children[#children + 1] = cardUi.button(b, { class = "aom-nav, " .. class, text = label,
+			textClass = "aom-nav-text, font-scale-body", enabled = enabled, why = not enabled and cardUi.why({ why }) or nil,
+			onClick = function() if cb.onPage then cb.onPage(to) end end })
 	end
 	-- apart at the two ends, as base's mission window's bottom row;
 	-- "Next" base's primary button, "Back" its framed secondary one (the UI
@@ -510,12 +523,14 @@ function M.tabContent(b, snap, tab, cb, sel)
 	-- showed the same page from the next group's title (2026-11-18, read as a
 	-- scroll limit). So from may name a fold instead (a group's key or a
 	-- folded table's), and the page starts at that fold's button, whatever
-	-- the blocks before it; an unknown key leaves the page whole
+	-- the blocks before it, or a keyed heading (the growth tab's "pyramid"
+	-- and "towns", values_view.lua); an unknown key leaves the page whole
 	local from = type(sel) == "table" and (tonumber(sel.from) or sel.from) or nil
 	if type(from) == "string" then
 		local at = nil
 		for i, blk in ipairs(list) do
-			if (blk.kind == "more" and blk.key == from) or (blk.kind == "table" and blk.fold == from) then at = i; break end
+			if (blk.kind == "more" and blk.key == from) or (blk.kind == "table" and blk.fold == from)
+				or ((blk.kind == "h" or blk.kind == "sub") and blk.key == from) then at = i; break end
 		end
 		from = at
 	end
@@ -578,6 +593,16 @@ function M.tabContent(b, snap, tab, cb, sel)
 			else
 				chartFailed = true
 			end
+		elseif blk.kind == "indexchart" then
+			-- cb.indexChart(blk): the window's graph, nil when the game's
+			-- chart cannot be used; then only the heading of the values under it
+			local w = cb.indexChart and cb.indexChart(blk) or nil
+			out[#out + 1] = M.sectionTitle(b, w and blk.title or blk.fallback)
+			if w then out[#out + 1] = w end
+		elseif blk.kind == "unlock" then
+			valuesUi.unlock(b, blk, out, M)
+		elseif blk.kind == "towns" then
+			valuesUi.towns(b, blk, out, cb, isOpen(blk.key, false), M)
 		elseif blk.kind == "table" and blk.fold and not chartFailed then
 			local open = isOpen(blk.fold, false)
 			local key = blk.fold
@@ -660,9 +685,7 @@ function M.tabContent(b, snap, tab, cb, sel)
 				text(b, blk.text, "aom-hint"),
 			}) }
 		elseif blk.kind == "values" then
-			-- name | value on the right, one striped row each (the UI review B8);
-			-- apart from a table right above it (the UI review 28)
-			if blk.gapBefore then out[#out + 1] = b.Component{ meta = { class = "aom-gap" } } end
+			-- name | value on the right, one striped row each (the UI review B8)
 			for i, r in ipairs(blk.rows or {}) do
 				local v = tostring(r[2] or "")
 				out[#out + 1] = striped(b, i, row(b, { text(b, r[1], "aom-value-name"), text(b, v, M.textWidth(v) > M.LONG_VALUE and "aom-value-long" or "aom-value") }))
@@ -724,11 +747,13 @@ end
 -- the page in its fixed scroll area (window.css.lua aom-scroll)
 -- tall: without the footer row under it, the scroll area takes that
 -- height too, so the window keeps its size (aom-scroll-tall)
-local function scroll(b, layout, tall)
+-- wide: the statistics tab's page, the scroll area's width (aom-page-wide);
+-- the others keep the 1100 window's column (aom-page, D-20261215-11)
+local function scroll(b, layout, tall, wide)
 	return b.ScrollArea{
 		meta = { class = tall and "aom-scroll-tall" or "aom-scroll" },
 		horizontalPolicy = b.type.ScrollBarPolicy and b.type.ScrollBarPolicy.AlwaysOff or nil,
-		content = b.Component{ meta = { class = "aom-page" }, layout = layout },
+		content = b.Component{ meta = { class = wide and "aom-page-wide" or "aom-page" }, layout = layout },
 	}
 end
 M.scroll = scroll
@@ -778,7 +803,11 @@ end
 -- not come back); sel: { tab = key, page = n, open = { [fold] = true } };
 -- cb: { onTab(key), onDecade(d) (a decade button: open its popup),
 -- onPage(n), onFold(key, open) (a fold's button, with what it showed), chart(blk) (the
--- speed chart as one node, optional) }.
+-- speed chart as one node, optional), indexChart(blk) (the graph of prices
+-- and wages, nil: not drawn), ratingBar(value, tip) (base's rating bar,
+-- nil: our own), onStatsFilter(key), onLine(id) (the
+-- statistics tab's filter and line buttons) }; sel.statsFilter: the
+-- statistics tab's filter.
 function M.content(b, snap, sel, cb)
 	-- the page: one framed box of a fixed size per font setting, the scroll
 	-- area in it (window.css.lua aom-page-box), under the tab row
@@ -806,7 +835,13 @@ function M.content(b, snap, sel, cb)
 	-- box under a shorter scroll area; the other tabs' scroll area takes
 	-- its height, so every tab gives the window one height
 	local nav = M.pageNav(b, snap, tab, M.pageOf(tab, sel), cb)
-	local inner = scroll(b, M.tabContent(b, snap, tab, cb, sel), #nav == 0)
+	local inner
+	if type(tab.stats) == "table" then
+		-- the statistics tab: its tables (stats_ui.lua) on the wide page
+		inner = scroll(b, statsUi.content(b, tab.stats, sel, cb, M), true, true)
+	else
+		inner = scroll(b, M.tabContent(b, snap, tab, cb, sel), #nav == 0)
+	end
 	if #nav > 0 then inner = column(b, { inner, M.footer(b, nav) }) end
 	return window(M.windowHeader(b, snap.tabs, tab.key, function(key)
 		if cb.onTab then cb.onTab(key) end
@@ -840,15 +875,19 @@ end
 M.INFO_ICON = "::/gui/entity_window/design/symbol_info_outline.tga"
 -- a value wider than this (half-width units: a full-width character counts
 -- 2; bytes made 20 Japanese characters "long", the UI review 29) goes left
--- aligned: a sentence (the region switch) read badly right aligned
-M.LONG_VALUE = 60
+-- aligned: a sentence (the region switch) read badly right aligned. 76, not
+-- 60: the longest translation of how the region was decided (72, French)
+-- stays right under the region's name, and still fits one line at the large font
+M.LONG_VALUE = 76
 -- the most shares a table's columns may be cut into (window.css.lua aom-w<k>of<n>)
 M.MAX_PARTS = 8
 
--- s's width in half-width units (ASCII 1, anything else 2)
+-- s's width in half-width units: 1 for ASCII and the two-byte characters
+-- (accented Latin, Cyrillic: as narrow; at 2 every Russian value was "long"),
+-- 2 for the longer ones (CJK)
 function M.textWidth(s)
 	local w = 0
-	for ch in tostring(s or ""):gmatch("[%z\1-\127\194-\244][\128-\191]*") do w = w + (#ch == 1 and 1 or 2) end
+	for ch in tostring(s or ""):gmatch("[%z\1-\127\194-\244][\128-\191]*") do w = w + (#ch <= 2 and 1 or 2) end
 	return w
 end
 
@@ -1028,7 +1067,7 @@ function M.eraPopup(b, pop, cb, sel)
 	if pop.borrowed then add(function() return text(b, pop.borrowed, "aom-era-small, font-scale-annotation") end) end
 	if #(pop.sources or {}) > 0 then
 		add(function() return text(b, pop.sourcesLabel or "Sources", "aom-era-sources-label, font-scale-annotation") end)
-		for _, l in ipairs(pop.sources) do add(function() return text(b, l, "aom-era-small, font-scale-annotation") end) end
+		for _, l in ipairs(pop.sources) do add(function() return text(b, l, "aom-era-small, font-scale-annotation", pop.sourcesAnyFont) end) end
 	end
 	local from = type(sel) == "table" and tonumber(sel.from) or nil
 	from = (from and from > 1 and #parts > 0) and math.min(math.floor(from), #parts) or 1

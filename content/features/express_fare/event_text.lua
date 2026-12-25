@@ -22,10 +22,10 @@ return {
 	-- what the mod does from now (as the era popup's game changes)
 	game = {
 		ja = {
-			"平均速度が 150 km/h 以上の鉄道の路線は「超特急」になり、運賃が +100% になります。",
+			"走行時の平均速度が 150 km/h 以上の鉄道の路線は「超特急」になり、運賃が +100% になります。",
 		},
 		en = {
-			"A railway line averaging 150 km/h or more is now a super express: fares +100%.",
+			"A railway line with an average running speed of 150 km/h or more is now a super express: fares +100%.",
 		},
 	},
 	-- the three photos' credits (shown under the picture only; the picture

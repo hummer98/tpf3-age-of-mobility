@@ -402,3 +402,47 @@ T.test("a level with no cargo left: the plan says so; the card shows it greyed w
 	end
 	T.truthy(down, "with its cargo: the button down")
 end)
+
+T.test("level down forgets the slot it no longer asks: 3 -> 2 -> 3 chooses slot 2 again (a kept 3 -> 3 does not)", function()
+	-- level 3 adds slot 2 (SLOT_FROM); D-20261201-11 lets the measure go
+	-- down a level, and the rebuild to 2 writes NONE for the slot it drops
+	local at3 = choice.resolve(info("steel_mill", { pollution = 3, made = every }))
+	local first = at3.slots[2]
+	T.truthy(type(at3.slots[1]) == "string" and type(first) == "string", slotsOf(at3))
+	local p3 = choice.params(at3)
+	T.eq(p3[choice.SLOT_KEYS[2]], first)
+	local at2 = choice.resolve(info("steel_mill", { pollution = 2, made = every, kept = choice.kept(p3) }))
+	T.eq(at2.slots[1], at3.slots[1], "slot 1 kept")
+	T.eq(at2.slots[2], nil, "slot 2 not asked at level 2")
+	local p2 = choice.params(at2)
+	T.eq(p2[choice.SLOT_KEYS[2]], choice.NONE, "the rebuild to 2 clears slot 2")
+	T.eq(choice.kept(p2).slots[2], nil)
+	-- the map changes in between: the first slot-2 cargo is no longer made
+	local made2 = function(c) return pollution.short(c) ~= first end
+	local back = choice.resolve(info("steel_mill", { pollution = 3, made = made2, kept = choice.kept(p2) }))
+	T.eq(back.slots[1], at3.slots[1], "slot 1 still kept")
+	T.truthy(type(back.slots[2]) == "string" and back.slots[2] ~= first, "slot 2 chosen again: " .. slotsOf(back))
+	-- the same map unchanged: chosen again, it comes out the same
+	T.eq(choice.resolve(info("steel_mill", { pollution = 3, made = every, kept = choice.kept(p2) })).slots[2], first)
+	-- kept at 3 (no level down), resolve holds the slot whatever the map
+	-- (a level up's re-choice of an unmade one is choiceParams', not resolve's)
+	T.eq(choice.resolve(info("steel_mill", { pollution = 3, made = made2, kept = choice.kept(p3) })).slots[2], first)
+end)
+
+-- Regression: the game's _ may be a callable value whose type() is "table"
+-- (as api's calls are); a type() == "function" check never used it
+T.test("view.vanilla: _ as a function or a callable table translates; false, nil or an unknown key falls back", function()
+	local function tr(k) return ({ Upkeep = "維持費", ["{cost}/year"] = "{cost}/年" })[k] or k end
+	for _, f in ipairs({ tr, setmetatable({}, { __call = function(_, k) return tr(k) end }) }) do
+		_G._ = f
+		T.eq(view.vanilla("Upkeep", "fb"), "維持費", type(f))
+		T.eq(view.vanilla("{cost}/year"), "{cost}/年", type(f))
+		T.eq(view.vanilla("Unknown", "fb"), "fb", type(f))
+	end
+	for _, f in ipairs({ false, {} }) do
+		_G._ = f
+		T.eq(view.vanilla("Upkeep", "fb"), "fb", tostring(f))
+	end
+	_G._ = nil
+	T.eq(view.vanilla("Upkeep", "fb"), "fb")
+end)

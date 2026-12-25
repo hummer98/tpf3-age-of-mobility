@@ -1,10 +1,10 @@
--- Pure Lua (no api) part of express_fare: the era's reference speed, the
+-- Pure Lua (no api) part of express_fare: the thresholds by decade, the
 -- tiers, a vehicle's lap from its departures, a line's month and the texts
 -- made from them. The feature file does the engine reads; everything that
 -- decides a number lives here so the tests and later tuning touch one file.
-local psx = require "hummer_age_of_mobility::/features/passenger_speed_xp/model.lua"
 local text = require "hummer_age_of_mobility::/core/text.lua"
 local l10n = require "hummer_age_of_mobility::/core/l10n.lua"
+local number = require "hummer_age_of_mobility::/core/number.lua"
 
 local M = {}
 
@@ -19,39 +19,49 @@ M.EV_VEHICLE = "express_fare.vehicle"
 -- tuning
 ------------------------------------------------------------------------
 
--- The reference is the era's private car (D-20261116-61): the speed the
--- expected speed table was drawn up with. That table's intercity column is
--- the car's speed / 7 (the table's generator, made outside the mod,
--- column "same speed car, intercity x 7": 1900 17 km/h horse carriage ...
--- 105 km/h once motorways are commonplace), so x 7 gives the car back, by
--- decade and with the same regional timing (North America, then Europe,
--- then Japan) as the expected speeds. Read from the one table, so the two
--- never drift apart.
-M.CAR_SCALE = 7
-
--- the tiers (D-20261116-61, provisional): at or above EXPRESS_RATIO of the
--- threshold an "express", at or above the threshold a "limited express"
-M.EXPRESS_RATIO = 0.8
-M.EXPRESS_MULT = 1.15
-
--- The limited express's fare by the era's car speed (D-20261121-01; the
--- rates a first draft, not measured on a line's books): the car before the
--- setting's factor, so every factor reaches +60% (a table by the threshold
--- in km/h stopped at +40% with a factor of 0.6, and moved with the factor,
--- itself to be settled from the measuring log). below: the car's km/h this
--- row is under (the last row has none: from there on). The car comes in
--- whole km/h from carKmh, so a row's edge is never a hair off.
-M.LIMITED_RATES = {
-	{ below = 65, mult = 1.30 },
-	{ below = 85, mult = 1.40 },
-	{ below = 100, mult = 1.50 },
-	{ mult = 1.60 },
+-- The thresholds by decade (D-20261201-12; the numbers and the express
+-- column by D-20261221-10): a line's running speed (the straight line
+-- between its stops over the time running, the stops not counted: M.vehicleLap)
+-- against a table of its own, apart from the expected speed. The speed is
+-- measured without the stops since D-20261221-10: on the game's map the
+-- stations lie closer than real ones, so the stops weighed far more than in
+-- a real scheduled speed and the rating followed how long the passengers
+-- took to board more than the train and the line. The express rises with
+-- the ordinary train of the decade and levels off where those stop getting
+-- faster (80 from the 1960s); the limited express asks the decade's fastest
+-- trains and a good line; the super express a large, well planned project.
+-- The numbers are provisional (aom-design: what the decade's trains ran in
+-- a flat test, x 0.75 for a real line, a guess from one measured line
+-- (EP025), not confirmed; the table "1b" of 2026-12-21): to be tuned from
+-- test play, here only. Every place reads them from here (the
+-- rating, the line window, the era introduction, the AoM window's table).
+-- The same in every cultural region.
+--   decade   the first year of the row; a year takes the last row whose
+--            decade it has reached (1990 on: the 1980s), a year before the
+--            first or none the first row
+--   express  the express threshold (km/h, whole)
+--   limited  the limited express threshold (km/h, whole)
+--   mult     the limited express's fare multiplier
+M.DECADES = {
+	{ decade = 1900, express = 44, limited = 55, mult = 1.30 },
+	{ decade = 1910, express = 49, limited = 60, mult = 1.30 },
+	{ decade = 1920, express = 54, limited = 64, mult = 1.30 },
+	{ decade = 1930, express = 62, limited = 75, mult = 1.30 },
+	{ decade = 1940, express = 70, limited = 85, mult = 1.40 },
+	{ decade = 1950, express = 75, limited = 88, mult = 1.40 },
+	{ decade = 1960, express = 80, limited = 90, mult = 1.50 },
+	{ decade = 1970, express = 80, limited = 92, mult = 1.50 },
+	{ decade = 1980, express = 80, limited = 94, mult = 1.60 },
 }
 
--- The third tier, "super" (D-20261121-01; 150 by D-20261123-17): an average speed with stops of
+-- the tiers (D-20261116-61): at or above the express threshold an
+-- "express", at or above the limited express threshold a "limited express"
+M.EXPRESS_MULT = 1.15
+
+-- The third tier, "super" (D-20261121-01; 150 by D-20261123-17): a running speed of
 -- SUPER_KMH or more, measured as the other two (the straight line between
--- stops), pays SUPER_MULT. Fixed: neither the era, the region nor the
--- factor moves it (as the floor, it is a train's speed, not a car's). From
+-- stops over the time running, D-20261221-10), pays SUPER_MULT. Fixed: neither the decade's table nor the
+-- region moves it. From
 -- SUPER_YEAR on: a fixed year, not read from the vehicles loaded (the
 -- official mod's TGV PSE of 1981 at 300 km/h; the year the high-speed race
 -- began). Railways only (M.forLine), whatever "Lines rated" says:
@@ -60,25 +70,6 @@ M.LIMITED_RATES = {
 M.SUPER_KMH = 150
 M.SUPER_MULT = 2.00
 M.SUPER_YEAR = 1981
-
--- The factor on the car's speed. Provisional; the measuring log (straight
--- line and route length) is to decide it (D-20261116-63). 0.8: the speed
--- is measured on the straight line between stops, and a railway's route
--- is about 1.2-1.3 times the straight line between its stations (the
--- detour factor of rail networks), so 1 / 1.25 keeps a train that runs
--- as fast as the car along its own tracks from being judged slower than
--- the car only for its curves. The setting offers 0.6-1.0.
-M.DEFAULT_COEF = 0.8
-
--- The limited express threshold never goes below this (km/h; D-20261117-59).
--- Against the car alone, 1900's threshold is a horse carriage's 17 km/h x
--- 0.8 = 13.6 km/h, which every train of the era beats. Measured in a test
--- game (2026-11-17, 1902): a Mogul 2-6-0 (top speed 75 km/h) on an almost
--- straight line with two stations ran at 54.6 km/h scheduled. That line is
--- meant to be a limited express, but only just: 50 puts it at the low end
--- of the tier (express from 40). The factor applies to the car only, not to
--- this floor: the floor is a train's speed already, not a car's.
-M.LIMITED_FLOOR_KMH = 50
 
 -- a month's sample against the smoothed value: v = a x new + (1 - a) x old
 M.SMOOTH = 0.5
@@ -90,9 +81,8 @@ M.STALE_MONTHS = 2
 -- stuck or waiting somewhere: its departures are not this month's
 M.STALE_LAPS = 3
 
--- the carriers a setting counts (api.type.enum.Carrier names): the
--- reference is a car, which a plane always beats and a bus on the same
--- roads hardly can, so rail (metro included) by default
+-- the carriers a setting counts (api.type.enum.Carrier names): the table
+-- was set with trains in mind, so rail (metro included) by default
 M.MODES = {
 	rail = { RAIL = true },
 	land = { RAIL = true, TRAM = true, ROAD = true },
@@ -109,75 +99,53 @@ local function round(v)
 end
 M.round = round
 
--- the era's car speed (whole km/h) for year and an era_and_region region
--- (nil: Europe)
-function M.carKmh(year, region)
-	local e = psx.expectedFor(year, type(region) == "string" and region or "europe")
-	return round((tonumber(e.intercityKmh) or 0) * M.CAR_SCALE)
-end
-
-local function coefOf(coef)
-	coef = tonumber(coef)
-	if not coef or coef ~= coef or coef <= 0 or coef == math.huge then return M.DEFAULT_COEF end
-	return coef
-end
-M.coefOf = coefOf
-
--- The factor the player set, read as the core reads it (registry.options
--- on the mod params), for texts made outside the feature's own hooks (the
--- era introduction in era_and_region / aom_window, whose ctx.options are
--- their own). DEFAULT_COEF when the params cannot be read.
-function M.currentCoef()
-	local ok, v = pcall(function()
-		local registry = require "hummer_age_of_mobility::/core/registry.lua"
-		local f = require(registry.modulePath("express_fare"))
-		local all = api.engine.config.getModParams()
-		local opts = registry.options({ f }, type(all) == "table" and all[registry.MOD_ID] or {})
-		return opts.express_fare.coef
-	end)
-	return coefOf(ok and v or nil)
-end
-
--- the limited express's multiplier for the era's car speed (km/h, before
--- the factor; M.LIMITED_RATES). Not a number: the first row's
-function M.limitedMult(car)
-	car = tonumber(car)
-	local rates = M.LIMITED_RATES
-	if not car or car ~= car then return rates[1].mult end
-	for _, r in ipairs(rates) do
-		if r.below == nil or car < r.below then return r.mult end
-	end
-	return rates[#rates].mult
-end
-
 -- whether the super tier is open in year (M.SUPER_YEAR)
 function M.superOpen(year)
 	year = tonumber(year)
 	return year ~= nil and year >= M.SUPER_YEAR
 end
 
--- { car, coef, limited, express, floor, limitedMult, super } (km/h) of
--- year, region and factor: limited = max(LIMITED_FLOOR_KMH, car x coef);
--- floor = true while the floor is the larger (the texts then cannot say
--- "car x factor"); limitedMult by the car (M.limitedMult); super =
--- SUPER_KMH from SUPER_YEAR on, else nil
-function M.thresholds(year, region, coef)
-	local car = M.carKmh(year, region)
-	coef = coefOf(coef)
-	local limited = car * coef
-	local floor = limited < M.LIMITED_FLOOR_KMH
-	if floor then limited = M.LIMITED_FLOOR_KMH end
-	return { car = car, coef = coef, limited = limited, express = limited * M.EXPRESS_RATIO, floor = floor,
-		limitedMult = M.limitedMult(car), super = M.superOpen(year) and M.SUPER_KMH or nil }
+-- the row of M.DECADES for year as { decade, limited, express, mult };
+-- the first row for a year
+-- before it or none (the game starts in 1900, D-20261124-07), the last from
+-- its decade on
+function M.decadeRow(year)
+	year = tonumber(year)
+	local rows = M.DECADES
+	local r = rows[1]
+	if year and year == year then
+		for _, x in ipairs(rows) do
+			if year >= x.decade then r = x end
+		end
+	end
+	return { decade = r.decade, limited = r.limited, express = r.express, mult = r.mult }
 end
 
--- th's limited express multiplier: its own, else (a th saved before the
--- rates went by era) from its car speed
+-- every row of M.DECADES as M.decadeRow gives it, in order (the AoM
+-- window's table)
+function M.decadeRows()
+	local out = {}
+	for i, x in ipairs(M.DECADES) do out[i] = M.decadeRow(x.decade) end
+	return out
+end
+
+-- { decade, limited, express, limitedMult, super } (km/h) of year: the
+-- decade's row (M.decadeRow); super = SUPER_KMH from SUPER_YEAR on, else
+-- nil. The same in every region: no region argument (a caller passing one
+-- more is ignored)
+function M.thresholds(year)
+	local r = M.decadeRow(year)
+	return { decade = r.decade, limited = r.limited, express = r.express, limitedMult = r.mult,
+		super = M.superOpen(year) and M.SUPER_KMH or nil }
+end
+
+-- th's limited express multiplier: its own, else (a th saved without one)
+-- its year's row
 function M.limitedMultOf(th)
-	if type(th) ~= "table" then return M.LIMITED_RATES[1].mult end
+	if type(th) ~= "table" then return M.DECADES[1].mult end
 	local m = tonumber(th.limitedMult)
 	if m and m > 0 then return m end
-	return M.limitedMult(th.car)
+	return M.decadeRow(th.year).mult
 end
 
 -- th's super threshold (km/h), nil while the tier is not open or not for
@@ -200,16 +168,6 @@ function M.forLine(th, rail)
 	for k, v in pairs(th) do out[k] = v end
 	out.super = nil
 	return out
-end
-
--- whether th's limited threshold is the floor; a th saved before the floor
--- existed has no flag and is read from its numbers (saved to 0.1 km/h,
--- hence the margin)
-function M.isFloor(th)
-	if type(th) ~= "table" then return false end
-	if th.floor ~= nil then return th.floor == true end
-	local car, coef, limited = tonumber(th.car), tonumber(th.coef), tonumber(th.limited)
-	return car ~= nil and coef ~= nil and limited ~= nil and car * coef < limited - 0.06
 end
 
 -- "super", "limited", "express" or nil, and the fare multiplier (1 for
@@ -328,29 +286,35 @@ function M.routeSection(edges, points, hintTo)
 	return best
 end
 
--- One vehicle's lap time with stops (game ms), from the line it serves:
+-- One vehicle's lap, from the line it serves:
 --   dep       lineStopDepartures as a plain list (the last departure at
 --             each stop, game ms)
---   sections  sectionTimes as a plain list (any unit: only their shares
---             are used)
+--   sections  sectionTimes as a plain list (game s; sectionTimes[i] runs
+--             from the departure at stop i to the doors opening at the
+--             next, the stop not in it, the latest run only: measured by
+--             aom-ops, D1, build 40464, 2026-12-21)
 --   n         the line's number of stops
 --   now       game ms (nil: no stale check)
+-- The speed is the sum of the sections, the time running (D-20261221-10):
+-- the lap from the departures, with the stops, only tells whether the
+-- vehicle has run a whole lap in order and lately, and goes to the log.
 -- The newest departure is at stop s; going back from s, every stop was
 -- left earlier, back to stop s + 1, left one lap ago less one section. So
 -- dep[s] - dep[s + 1] is a lap without section s (s -> s + 1, with the
 -- stop at s + 1). That section is added by its share of the sections: lap
--- = span x sum / (sum - sections[s]). sectionTimes[i] is taken as the
--- section from stop i to i + 1, and whether it holds the stop is not
--- known (2026-11-16): with or without it, the share is close, and the
--- stops of the other n - 1 sections are measured, not estimated.
+-- = span x sum / (sum - sections[s]); the stop at s + 1 is left out of it
+-- (the stops of the other n - 1 sections are measured, not estimated).
 -- What that leaves out is the stop at s + 1: a freight train waiting
 -- there for a full load had its laps read as half the line's (572 s
 -- against 1147 s from the frequency, in game 2026-11-16), the same three
 -- months running, as it did not leave in between. The vehicle left s + 1
 -- at dep[s + 1] and has not left it again, so the lap it is on has lasted
 -- now - dep[s + 1] at least: the lap is never taken shorter than that
--- (raised). The stale check is on the lap from the departures.
--- Returns lap, sectionSum, newest (the newest departure, game ms),
+-- (raised). The stale check is on the lap from the departures. A wait does
+-- not lengthen the running time, so raised moves the lap only, not the
+-- speed.
+-- Returns lap (with the stops, game ms), sectionSum (the time running,
+-- game s), newest (the newest departure, game ms),
 -- raised (true when the lap is the one in progress); or nil and why
 -- ("stops", "unvisited", "order", "sections", "stale").
 function M.vehicleLap(dep, sections, n, now)
@@ -398,7 +362,7 @@ function M.median(list)
 	return (c[n / 2] + c[n / 2 + 1]) / 2
 end
 
--- km/h of length (m) over a lap (game ms); nil when either is unusable
+-- km/h of length (m) over a time (game ms); nil when either is unusable
 function M.speedKmh(length, lapMs)
 	length, lapMs = tonumber(length), tonumber(lapMs)
 	if not length or not lapMs or length <= 0 or lapMs <= 0 then return nil end
@@ -455,33 +419,28 @@ local function kmh(v)
 end
 M.kmhText = kmh
 
-local function pct(m)
-	return string.format("+%d%%", round(((tonumber(m) or 1) - 1) * 100))
+-- (lang nil: the logs')
+local function pct(m, lang)
+	return "+" .. number.percent(round(((tonumber(m) or 1) - 1) * 100), lang)
 end
 M.pctText = pct
-
-local function coefText(c)
-	local s = string.format("%.2f", coefOf(c)):gsub("0+$", ""):gsub("%.$", "")
-	return s
-end
-M.coefText = coefText
 
 -- the pieces of the line (this feature's run-time texts, core/text.lua):
 -- {1} "from → " or "", {2} the limited express threshold, {3} its fare
 -- ("+30% → +40%" in a decade it changes),
 -- {4} the express threshold, {5} its fare. The values only (N15-N17,
--- 2026-11-26): how the threshold is made (the car x the factor, the floor)
--- is told once, in the AoM window's rules
+-- 2026-11-26): how the threshold is made (the table by decade) is told
+-- once, in the AoM window's rules
 M.ERA_TEXT = {
 	line = {
-		ja = "特急料金の基準 {1}{2}km/h： 停車込みの平均速度がこれ以上の路線は特急で運賃 {3}、{4}km/h以上なら急行で {5}。",
-		en = "Express fare threshold {1}{2}km/h: lines at or above it in average speed with stops are limited expresses (fares {3}), from {4}km/h expresses ({5}).",
+		ja = "特急料金の基準 {1}{2}km/h： 走行時の平均速度がこれ以上の路線は特急で運賃 {3}、{4}km/h以上なら急行で {5}。",
+		en = "Express fare threshold {1}{2}km/h: lines at or above it in average running speed are limited expresses (fares {3}), from {4}km/h expresses ({5}).",
 	},
 	-- the super tier's line, a line of its own (D-20261121-01): {1} the
 	-- year it opens, {2} its km/h, {3} its fare
 	super = {
-		ja = "超特急 {1}年から： 停車込みの平均速度が {2}km/h以上の鉄道の路線は超特急、運賃 {3}。",
-		en = "From {1} there is a super express tier: railway lines at {2}km/h or more in average speed with stops (fares {3}).",
+		ja = "超特急 {1}年から： 走行時の平均速度が {2}km/h以上の鉄道の路線は超特急、運賃 {3}。",
+		en = "From {1} there is a super express tier: railway lines at {2}km/h or more in average running speed (fares {3}).",
 	},
 }
 
@@ -492,49 +451,56 @@ function M.runtimeStrings()
 	return out
 end
 
--- The era introduction's line for region and decade: { ja = {lines},
--- en = {lines} } (and lang's, core/l10n.lua langsOf), empty when the limited express threshold (as shown,
--- whole km/h) does not change that decade: the car changes where the
--- expected speed between towns does, but while the floor holds (and in
--- the decade the car x factor only reaches it) the threshold stays put,
--- and the line would announce a change that is none. first = true: the
--- save's first introduction, which states the threshold even then (without
--- the arrow), so a game started under the floor learns it. coef: the
--- factor of the setting. The unit sticks to its number and, as in
--- era_and_region's expected speed lines, no space follows 。 or 、: the
+-- The era introduction's line for decade: { ja = {lines}, en = {lines} }
+-- (and lang's, core/l10n.lua langsOf), empty when neither the limited
+-- express threshold (as shown, whole km/h) nor its fare changes that
+-- decade (M.DECADES: from the 1990s on the 1980s' row holds, and the line
+-- would announce a change that is none). first = true: the save's first
+-- introduction, which states the threshold even then, and never with an
+-- arrow (a decade before the save is not one the player saw).
+-- region: not read (the table is the same in every region); kept first as
+-- the other run-time lines take it. The unit sticks to its number and, as
+-- in era_and_region's expected speed lines, no space follows 。 or 、: the
 -- window wraps with the game's textAutoWrap, and such a space showed as a
 -- gap mid-text (integrate2, uifix).
 -- The super tier's line on a condition of its own, after the threshold's:
--- the decade it opens in (the same in every region), and a save's first
--- introduction in a later decade (a game started after it). Whether a
--- railway line can get it is not the region's, so it is not by region.
-function M.eraLines(region, decade, coef, first, lang)
+-- the decade it opens in, and a save's first introduction in a later
+-- decade (a game started after it).
+function M.eraLines(_region, decade, first, lang)
 	local langs = l10n.langsOf(lang)
 	local out = {}
 	for _, l in ipairs(langs) do out[l] = {} end
 	local d = tonumber(decade)
-	if not d then return out end
-	d = math.max(psx.FIRST_DECADE, math.min(psx.LAST_DECADE, math.floor(d / 10) * 10))
-	local now = M.thresholds(d, region, coef)
-	local before = d > psx.FIRST_DECADE and M.thresholds(d - 10, region, coef) or nil
+	if not d or d ~= d then return out end
+	local firstDecade = M.DECADES[1].decade
+	d = math.max(firstDecade, math.floor(d / 10) * 10)
+	local now = M.thresholds(d)
+	local before = d > firstDecade and M.thresholds(d - 10) or nil
+	-- whether the decade has a line goes by the limited express's threshold
+	-- and rate only: a tuned table whose express alone changes in a decade
+	-- (a column of its own since D-20261221-10) shows no line there, as the
+	-- line has no arrow for the express (its text is aom-text's); every
+	-- decade of today's table moves the limited express
 	local same = before and kmh(before.limited) == kmh(now.limited)
-	-- the limited express's fare goes by the era's car (M.LIMITED_RATES),
-	-- so it can change in a decade the threshold stays (under the floor):
+	-- the fare can change in a decade the threshold stays (a tuned table):
 	-- that decade has its line too, with the fare's arrow in {3}
-	local fare = pct(now.limitedMult)
-	local sameFare = before and pct(before.limitedMult) == fare
+	local sameFare = before and pct(before.limitedMult) == pct(now.limitedMult)
 	local superDecade = math.floor(M.SUPER_YEAR / 10) * 10
 	local superLine = d == superDecade or (first == true and d > superDecade)
 	local thresholdLine = not (same and sameFare) or first == true
 	if not thresholdLine and not superLine then return out end
-	local from = (before and not same) and (kmh(before.limited) .. " → ") or ""
-	if before and not sameFare then fare = pct(before.limitedMult) .. " → " .. fare end
+	-- no arrow in a save's first introduction (spec 3.4): the decade before
+	-- was never this game's
+	local arrows = before and first ~= true
+	local from = (arrows and not same) and (kmh(before.limited) .. " → ") or ""
 	for _, l in ipairs(langs) do
 		local function tr(k) return text.runtime("express_fare", "era_" .. k, M.ERA_TEXT[k], l) end
 		if thresholdLine then
-			out[l][#out[l] + 1] = text.fill(tr("line"), from, kmh(now.limited), fare, kmh(now.express), pct(M.EXPRESS_MULT))
+			local fare = pct(now.limitedMult, l)
+			if arrows and not sameFare then fare = pct(before.limitedMult, l) .. " → " .. fare end
+			out[l][#out[l] + 1] = text.fill(tr("line"), from, kmh(now.limited), fare, kmh(now.express), pct(M.EXPRESS_MULT, l))
 		end
-		if superLine then out[l][#out[l] + 1] = text.fill(tr("super"), tostring(M.SUPER_YEAR), kmh(M.SUPER_KMH), pct(M.SUPER_MULT)) end
+		if superLine then out[l][#out[l] + 1] = text.fill(tr("super"), tostring(M.SUPER_YEAR), kmh(M.SUPER_KMH), pct(M.SUPER_MULT, l)) end
 	end
 	return out
 end
@@ -544,25 +510,23 @@ end
 ------------------------------------------------------------------------
 
 -- The line's speed as it runs now (D-20261118-03): the month's measure
--- (the median of its vehicles' last laps) read on the spot, so a player
--- who changes the line or its trains sees where it is heading before the
--- next month's rating. sample: the feature's line sample of now
--- (speed: from the laps, straight: the lap's straight line, m, total: its
--- vehicles); freqLapS: the lap from the line's frequency (game s), for a
--- line none of whose vehicles has run a full lap yet. Returns
--- { kmh, source = "laps" | "frequency", used = vehicles counted }, nil
--- when neither gives a speed (no vehicle, no frequency, unreadable stops).
-function M.estimate(sample, freqLapS)
+-- (the straight line over the median of its vehicles' last running times)
+-- read on the spot, so a player who changes the line or its trains sees
+-- where it is heading before the next month's rating. sample: the
+-- feature's line sample of now (speed, used: the vehicles counted).
+-- Returns { kmh, source = "laps", used }, nil without a speed (no vehicle
+-- has run a whole lap yet, unreadable stops). A line none of whose
+-- vehicles has run a lap gets no estimate since D-20261221-10: the one
+-- from the line's frequency is a lap with the stops, another measure than
+-- the rating's (the card then says it is not measured yet). A second
+-- argument (the old lap from the frequency) is not read.
+function M.estimate(sample)
 	if type(sample) ~= "table" then return nil end
 	local v = tonumber(sample.speed)
 	if v and v > 0 and v == v and v ~= math.huge then
 		return { kmh = v, source = "laps", used = tonumber(sample.used) or 0 }
 	end
-	local f = tonumber(freqLapS)
-	if not f or (tonumber(sample.total) or 0) <= 0 then return nil end
-	v = M.speedKmh(sample.straight, f * 1000)
-	if not v or v ~= v or v == math.huge then return nil end
-	return { kmh = v, source = "frequency", used = 0 }
+	return nil
 end
 
 -- The FloatingLayoutChild h of the estimate's mark for value (0..1 of
@@ -575,14 +539,15 @@ function M.markH(value)
 end
 
 -- where the limited express threshold sits on the line window's bar (the
--- bar's right end is the threshold / this): the express one then sits at
--- BAR_LIMITED x EXPRESS_RATIO (UI design, the design draft's "3. 路線の窓")
+-- bar's right end is the threshold / this): the express one in proportion,
+-- from th's own whole km/h (the mark sits where the number the card shows
+-- is; D-20261201-12 3.1) (UI design, the design
+-- draft's "3. 路線の窓")
 M.BAR_LIMITED = 0.75
 -- Once the super tier is open for the line (th of M.forLine), the bar's
 -- right end is fixed at this (km/h), still in proportion to the speed, with
 -- a third mark at the super threshold (SUPER_KMH / this: 150 at 0.75):
--- the UI design's proposal A
--- (ui_design/express_fare_super_card_proposal_20261121.md), a
+-- the UI design's proposal A, a
 -- placeholder until the choice is made. Under the old end (limited / 0.75,
 -- 112 km/h at most) 150 km/h lay past a full bar. Only M.barScale reads
 -- it: another proposal replaces that one function.
@@ -595,25 +560,19 @@ function M.barScale(th)
 		local top = M.BAR_SUPER_TOP_KMH
 		return top, { (tonumber(th.express) or 0) / top, (tonumber(th.limited) or 0) / top, sup / top }
 	end
-	return (tonumber(th.limited) or 0) / M.BAR_LIMITED, { M.BAR_LIMITED * M.EXPRESS_RATIO, M.BAR_LIMITED }
-end
-
--- the estimate's row of the line window (M.lineView), nil without one
--- unrated: the line has no rating yet (not measured), so the note says
--- when the first comes instead of why the two can differ; after the
--- frequency's note when the estimate is from the frequency (a full stop
--- of a Latin text gets a space after it, 。 none)
-local function estimateNote(est, tr, unrated)
-	local freq = est.source == "frequency"
-	if not unrated then return tr(freq and "line_est_note_frequency" or "line_est_note") end
-	if not freq then return tr("line_est_note_unrated") end
-	local a = tr("line_est_note_frequency")
-	return a .. (a:find("[%.!?]$") and " " or "") .. tr("line_est_note_unrated")
+	local limited, express = tonumber(th.limited) or 0, tonumber(th.express)
+	-- a th without its express (none is saved so): the first row's share
+	local first = M.DECADES[1]
+	local e = (limited > 0 and express) and M.BAR_LIMITED * express / limited or M.BAR_LIMITED * first.express / first.limited
+	return limited / M.BAR_LIMITED, { e, M.BAR_LIMITED }
 end
 
 local EST_TIER = { super = "line_est_super", limited = "line_est_limited", express = "line_est_express" }
 local LINE_TIER = { super = "line_tier_super", limited = "line_tier_limited", express = "line_tier_express" }
 
+-- the estimate's row of the line window (M.lineView), nil without one
+-- unrated: the line has no rating yet (not measured), so the note says
+-- when the first comes instead of why the two can differ
 local function estimateView(est, th, top, tr, fill, unrated)
 	if type(est) ~= "table" or not tonumber(est.kmh) then return nil end
 	local v = tonumber(est.kmh)
@@ -622,7 +581,7 @@ local function estimateView(est, th, top, tr, fill, unrated)
 		label = tr("line_est_label"),
 		value = fill(tr("line_speed_value"), kmh(v)),
 		tier = tr(EST_TIER[tier] or "line_est_none"),
-		note = estimateNote(est, tr, unrated),
+		note = tr(unrated and "line_est_note_unrated" or "line_est_note"),
 		-- where the estimate sits on the bar (0..1 of it, as bar.value)
 		mark = top > 0 and math.max(0, math.min(1, v / top)) or 0,
 	}
@@ -631,13 +590,14 @@ end
 -- The line window's card as data, in lang (line.script.lua lays it out,
 -- after the UI design: the design draft's "3. 路線の窓・車両の窓", D-20261117-12).
 -- info (feature's gui.handleEvent): { rec = the line's record or nil,
--- th = M.thresholds of now, eligible = the line's carrier counts,
--- why = why it does not ("lightrail": a light rail vehicle on a railway
--- line; else the setting), freight = the line carries no passengers,
+-- th = M.thresholds of now, eligible = false for a railway line left out
+-- for a light rail vehicle (a kind of line the setting does not rate has no
+-- card and does not come here, D-20261224-03),
+-- freight = the line carries no passengers,
 -- superOk = the line is a railway (the super tier's, M.forLine),
 -- est = M.estimate or nil }.
 -- tr(key): the feature's string (F.strings via core/text.lua), {n}
--- filled by fill.
+-- filled by fill; lang: the language its figures are written in.
 -- Returns { title, state = "rated" | "not_measured" | "not_eligible" | "freight",
 --   speed, speedTip, tier, fare = { label, tooltip, on },
 --   speedName,
@@ -645,7 +605,7 @@ end
 --   notes = { text ... }, notesTip = the notes' tooltip (not measured),
 --   estimate = { label, value, tier, note, mark } (rated, not measured;
 --   with info.est) }
-function M.lineView(info, tr, fill)
+function M.lineView(info, tr, fill, lang)
 	if type(info) ~= "table" or type(info.th) ~= "table" then return nil end
 	-- the super tier only for a railway line, once open: from here on th
 	-- says it (M.forLine), for the bar, its marks, the tier and the estimate
@@ -655,25 +615,20 @@ function M.lineView(info, tr, fill)
 	local out = { title = tr("line_title"), notes = {} }
 	local function note(key, ...) out.notes[#out.notes + 1] = fill(tr(key), ...) end
 	-- with the super tier its own line: {1} super, {2} limited, {3}
-	-- express (from 1981 the car x factor is past the floor at any factor:
-	-- no floor form)
+	-- express
 	local thresholds
 	if sup then
 		thresholds = fill(tr("line_threshold_super"), kmh(sup), kmh(th.limited), kmh(th.express))
 	else
-		thresholds = fill(tr(M.isFloor(th) and "line_threshold_floor" or "line_threshold"), kmh(th.limited), kmh(th.express), kmh(th.car), coefText(th.coef))
+		thresholds = fill(tr("line_threshold"), kmh(th.limited), kmh(th.express))
 	end
-	-- the tooltip of the thresholds: the values, then how they are made.
-	-- {1}/{2} the floor, {3}/{4} the super tier's km/h and year (the super
-	-- tier is fixed, not the car x factor: a line it is open for has the
-	-- sentence that says so, line_basis_super)
-	local thresholdsTip = thresholds .. "\n" .. fill(tr(sup and "line_basis_super" or "line_basis"), kmh(M.LIMITED_FLOOR_KMH),
-		kmh(M.LIMITED_FLOOR_KMH * M.EXPRESS_RATIO), kmh(M.SUPER_KMH), tostring(M.SUPER_YEAR))
+	-- the tooltip of the thresholds: the values, then how they are made
+	-- (line_basis takes nothing; line_basis_super {1} the super tier's km/h,
+	-- {2} its year: fixed, not the decade's table)
+	local thresholdsTip = thresholds .. "\n" .. fill(tr(sup and "line_basis_super" or "line_basis"), kmh(M.SUPER_KMH), tostring(M.SUPER_YEAR))
 	if info.eligible == false then
 		out.state = "not_eligible"
-		-- light rail on a railway line has its own note (D-20261121-01);
-		-- the setting's note for every other kind
-		note(info.why == "lightrail" and "line_not_eligible_lightrail" or "line_not_eligible")
+		note("line_not_eligible_lightrail")
 		return out
 	end
 	-- a freight-only line: only passengers pay the surcharge, so neither
@@ -708,7 +663,7 @@ function M.lineView(info, tr, fill)
 	-- what the number is, beside it (it read as the top speed)
 	out.speedName = tr("line_speed_name")
 	out.tier = tr(LINE_TIER[tier] or "line_tier_none")
-	out.fare = { label = pct(m), tooltip = tr("line_fare_tip") .. "\n" .. tr("line_how"), on = tier ~= nil }
+	out.fare = { label = pct(m, lang), tooltip = tr("line_fare_tip") .. "\n" .. tr("line_how"), on = tier ~= nil }
 	out.bar = {
 		value = top > 0 and math.max(0, math.min(1, v / top)) or 0,
 		marks = marks,

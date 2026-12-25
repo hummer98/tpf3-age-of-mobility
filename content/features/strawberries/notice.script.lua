@@ -4,6 +4,7 @@
 -- notice kept in the log must not depend on the towns still being there.
 -- The texts come through _() from strings.json (F.strings, core/text.lua).
 local text = require "hummer_age_of_mobility::/core/text.lua"
+local noticeSound = require "hummer_age_of_mobility::/core/notice_sound.lua"
 
 local ID = "strawberries"
 
@@ -34,7 +35,7 @@ function M.build(params, lang)
 	if not key then return nil end
 	local function tr(k) return text.get(ID, k, M.FALLBACK[k], lang) end
 	local body = params.kind == "moved" and fill(tr(key), params.near or "?") or fill(tr(key), params.demand or "?", params.near or "?")
-	return { title = tr("notice_title"), description = body, icon = M.ICON }
+	return { title = tr("notice_title"), description = body, icon = M.ICON, soundOnMount = noticeSound.initialize() }
 end
 
 M.useDataState = function(params)

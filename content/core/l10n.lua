@@ -59,6 +59,13 @@ M.CJK = { ja = true, zh_CN = true, zh_TW = true }
 
 function M.isCjk(lang) return M.CJK[lang] == true end
 
+-- Languages whose usual font draws Japanese, Korean and Chinese (Noto Sans
+-- CJK in the game's locale/<code>.lang.lua, tools/font_charsets.lua). The
+-- others have Lato, which draws each such character as a boxed "?".
+M.CJK_FONT = { ja = true, ko = true, zh_CN = true, zh_TW = true }
+
+function M.hasCjkFont(lang) return M.CJK_FONT[lang] == true end
+
 -- The joining marks of the texts made at run time: { cjk, other }. "colon"
 -- ends a label before its reason (a space after it, so the game's wrap can
 -- break there: texts.lua sentences), "list" separates names in a list.

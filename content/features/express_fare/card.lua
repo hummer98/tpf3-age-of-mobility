@@ -55,7 +55,7 @@ function M.rows(b, m, data)
 		out[#out + 1] = ui.hbox(b, top)
 		-- what the number is, in grey right under it (it read as the top
 		-- speed). Its own row: beside the number, in English the tier was
-		-- cut to "Lim" (2026-11-19, express_fare_card_overflow_20261119)
+		-- cut to "Lim" (2026-11-19)
 		if type(data.speedName) == "string" then out[#out + 1] = ui.text(b, data.speedName, "annotation", "aom-note, aom-fare-speed-name", data.speedTip) end
 		out[#out + 1] = bar(b, data)
 	end

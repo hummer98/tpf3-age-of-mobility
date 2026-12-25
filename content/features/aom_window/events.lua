@@ -88,9 +88,18 @@ M.LIST = {
 		art = "hummer_age_of_mobility::/features/ship_rework/event_art.tga",
 		introduced = function(s) return require("hummer_age_of_mobility::/features/ship_rework/event.lua").introduced(s) end,
 	},
+	-- the PCC cars of 1945 (D-20261130-10): vehicle_emissions' slice keeps
+	-- the game year (vehicle_emissions/event.lua); off, no window. The
+	-- picture sits beside its feature, as the container's does
+	pcc = {
+		feature = "vehicle_emissions",
+		textPath = "hummer_age_of_mobility::/features/vehicle_emissions/event_text.lua",
+		art = "hummer_age_of_mobility::/features/vehicle_emissions/event_art.tga",
+		introduced = function(s) return require("hummer_age_of_mobility::/features/vehicle_emissions/event.lua").introduced(s) end,
+	},
 }
 -- the order two due events open in (one at a time)
-M.ORDER = { "strawberries", "super_express", "container" }
+M.ORDER = { "strawberries", "super_express", "container", "pcc" }
 
 function M.valid(key) return type(key) == "string" and M.LIST[key] ~= nil end
 

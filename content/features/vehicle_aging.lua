@@ -1,20 +1,25 @@
--- Vehicle ageing (decisions D-20261115-08, D-20261116-62): in vanilla a
--- vehicle costs the same and pollutes the same after a hundred years as on
--- its first day. Here nothing changes until its lifespan is over; then,
--- over about ten years (a setting), its running cost rises to at most x2
--- (a monthly surcharge) and its noise and pollution to at most x1.5 (an
--- entry in vanilla's vehicle modifier table). Speed and comfort stay as
--- they are. The numbers are provisional (settings).
+-- Vehicle ageing (decisions D-20261115-08, D-20261116-62, D-20261215-07):
+-- in vanilla a vehicle costs the same and pollutes the same after a
+-- hundred years as on its first day. Here nothing changes until its
+-- lifespan is over; then its running cost rises by 3% for every year past
+-- it, without a cap (a monthly surcharge), its pollution to x2 over 10
+-- years and its noise to x1.25 over 5, both staying there (an entry in
+-- vanilla's vehicle modifier table). Speed and comfort stay as they are.
+-- The values are fixed (model.RATES, read through model.rates): the three
+-- settings of the old maxima are gone (the player's answer "A",
+-- 2026-12-15); a save's leftover values are not read.
 --
 -- How (vehicle_aging/model.lua has the arithmetic):
 -- 1. Once a game month (game time / (default year duration / 12), as
 --    passenger_speed_xp counts months) every transport vehicle is looked
---    at. Each part's factor is its time past the lifespan / the ramp (0..1);
---    the consist's factor is the mean of its parts', rounded up to 0.05, so
---    a vehicle's entry changes 20 times over the ramp at most (twice a
---    year at 10 years) and only the vehicles whose value changed get an
---    event (at most MAX_SENDS per update; the rest in the next updates of
---    the month).
+--    at. Each part's years past its lifespan (0 before, no cap) are
+--    averaged over the consist's powered parts (all parts when that cannot
+--    be told or none is powered; model.agingParts, D-20261128-10) and
+--    rounded up to half a year: y. The three scales come from y, so a
+--    vehicle's entry changes twice a year at most (and no more once noise
+--    and pollution are at their maxima), and only the vehicles whose
+--    entry changed get an event (at most MAX_SENDS per update; the rest
+--    in the next updates of the month).
 -- 2. Noise and pollution: not written here. Vanilla's vehicle_modifier
 --    script (base content/vehicle/vehicle_modifier.script.tl) keeps per
 --    vehicle one entry per sender and writes the vehicle's four scales from
@@ -26,19 +31,19 @@
 --    were: in game 2026-11-16 4 to 10 ships a month were back at 1 / 1,
 --    which ships passing lighthouse towns (WATER speed x1.2) would explain
 --    (not measured).
---    So the value 1 + (max - 1) f goes in as this feature's entry
---    (model.MODIFIER_ID, the event "VehicleModifier" / "ChangeModifier"),
---    Noise and Pollution only; vanilla adds it to the others (a landmark's
---    -20 % and ours +25 % make +5 %, not x1.25 x0.8). f back at 0
---    (replaced parts), or the feature switched off (onDisable): an empty
+--    So the scales at y go in as this feature's entry (model.MODIFIER_ID,
+--    the event "VehicleModifier" / "ChangeModifier"), Noise and Pollution
+--    only, each its own value; vanilla adds them to the others (a
+--    landmark's -20 % and ours +25 % make +5 %, not x1.25 x0.8). y back at
+--    0 (replaced parts), or the feature switched off (onDisable): an empty
 --    entry, which takes ours out. Vehicles sold or gone: vanilla's script
---    drops their entries itself (its update). s.veh holds the value sent
---    per vehicle, so a value is sent once, not every month; vanilla's
+--    drops their entries itself (its update). s.veh holds the values sent
+--    per vehicle, so an entry is sent once, not every month; vanilla's
 --    script also skips an entry equal to the one it has (deepEquals).
 --    Vanilla's script subscribes to the event at initNewGame: a new game
 --    (AoM's target) has it.
 -- 3. Running cost: getRunningCost (a year, what the engine charges) x
---    (maintenance scale - 1) / 12 a month, booked in MAINTENANCE / VEHICLE
+--    (cost scale - 1) / 12 a month, booked in MAINTENANCE / VEHICLE
 --    of the vehicle's carrier, the row of vanilla's running costs.
 --    Not x the price index: with price_index on, getRunningCost holds it
 --    already (price_index writes nominal x index into the models'
@@ -59,9 +64,14 @@
 -- Commands go from update only, without a callback, and not between a
 -- build's pre and post event (price_index.lua).
 local engine = require "hummer_age_of_mobility::/core/engine.lua"
+local billRing = require "hummer_age_of_mobility::/core/bill_ring.lua"
 local clock = require "hummer_age_of_mobility::/core/clock.lua"
 local text = require "hummer_age_of_mobility::/core/text.lua"
 local model = require "hummer_age_of_mobility::/features/vehicle_aging/model.lua"
+local partsReader = require "hummer_age_of_mobility::/features/vehicle_aging/parts.lua"
+-- the react state's report of the age in vanilla's windows, kept here for
+-- the readout (age_display.remember)
+local ageDisplay = require "hummer_age_of_mobility::/features/vehicle_aging/age_display.lua"
 local lifespansModel = require "hummer_age_of_mobility::/features/vehicle_lifespans/model.lua"
 
 local F = {}
@@ -69,73 +79,33 @@ local F = {}
 F.id = "vehicle_aging"
 F.name = { ja = "車両の経年劣化", en = "Vehicle ageing" }
 F.description = {
-	ja = "耐用年数を過ぎた車両は、そこから約10年（設定）かけて運行費が最大2倍（設定、毎月の上乗せ請求）に、騒音と公害が最大1.5倍（設定）になります。耐用年数までは何も変わらず、速さも変わりません。車両を買い替えれば元に戻ります。オフにすると、付けた騒音・公害の倍率を元に戻します。",
-	en = "Vehicles past their lifespan get dearer to run and noisier and dirtier: over about 10 years (a setting) their running cost rises to at most x2 (a setting, billed monthly) and their noise and pollution to at most x1.5 (a setting). Nothing changes before the lifespan, and speed never changes. Replacing the vehicle resets it. Switched off, the noise and pollution scales it set are put back.",
+	ja = "耐用年数を過ぎた車両は、運行費が、過ぎた1年ごとに元の額の3%ずつ増えます（上限なし、毎月の上乗せ請求）。公害は10年で2倍、騒音は5年で1.25倍まで増え、そこで止まります。耐用年数までは何も変わらず、速さも変わりません。車両を買い替えれば元に戻ります。オフにすると、付けた騒音・公害の倍率を元に戻します。",
+	en = "Vehicles past their lifespan get dearer to run, dirtier and noisier. Their running cost goes up without limit, by 3% of the base running cost for each year past the lifespan (billed monthly). Their pollution grows to x2 over 10 years and their noise to x1.25 over 5 years, and both stay there. Nothing changes before the lifespan, and speed never changes. Replacing the vehicle resets it. Switched off, the noise and pollution scales it set are put back.",
 }
 F.defaultEnabled = true
-
--- Provisional values (D-20261116-62): x2 running cost and x1.5 emissions
--- over 10 years are the decision's numbers.
-F.params = {
-	{
-		key = "maintenance",
-		name = { ja = "運行費の最大倍率", en = "Running cost, at most" },
-		tooltip = {
-			ja = "耐用年数を過ぎてから、下の年数をかけてこの倍率まで上がる（購入画面に出る運行費に対して）。差額を毎月請求する。購入画面の運行費は物価指数で上がるので、請求額も一緒に上がる。",
-			en = "Reached over the years below after the lifespan (against the running cost shown when buying). The difference is billed monthly. That running cost rises with the price index, and the bill with it.",
-		},
-		values = {
-			{ value = 1.5, ja = "×1.5", en = "x1.5" },
-			{ value = 2, ja = "×2", en = "x2" },
-			{ value = 3, ja = "×3", en = "x3" },
-		},
-		default = 2,
-	},
-	{
-		key = "emissions",
-		name = { ja = "騒音・公害の最大倍率", en = "Noise and pollution, at most" },
-		tooltip = {
-			ja = "耐用年数を過ぎてから、下の年数をかけてこの倍率まで上がる。",
-			en = "Reached over the years below after the lifespan.",
-		},
-		values = {
-			{ value = 1.25, ja = "×1.25", en = "x1.25" },
-			{ value = 1.5, ja = "×1.5", en = "x1.5" },
-			{ value = 2, ja = "×2", en = "x2" },
-		},
-		default = 2,
-	},
-	{
-		key = "ramp_years",
-		name = { ja = "最大になるまでの年数", en = "Years to the maximum" },
-		tooltip = {
-			ja = "耐用年数を過ぎてから最大倍率になるまでの年数。その間は年数に比例して上がる。",
-			en = "Years from the end of the lifespan to the maximum; the scales rise in proportion in between.",
-		},
-		values = {
-			{ value = 5, ja = "5年", en = "5 years" },
-			{ value = 10, ja = "10年", en = "10 years" },
-			{ value = 20, ja = "20年", en = "20 years" },
-		},
-		default = 2,
-	},
-}
 
 -- the vehicle window's card (model.vehicleView)
 F.strings = {
 	card_title = { ja = "経年劣化", en = "Ageing" },
-	-- {1}: the age in whole years, {2}: the lifespan
-	card_age = { ja = "{1}年（耐用年数 {2}年）", en = "{1} years (lifespan {2} years)" },
 	card_cost_tip = { ja = "ランニングコストの上乗せ", en = "Running cost surcharge" },
-	card_emission_tip = { ja = "公害・騒音の増加", en = "More pollution and noise" },
-	-- the bar: years past the lifespan / years to the maximum
+	card_pollution_tip = { ja = "公害の増加", en = "More pollution" },
+	card_noise_tip = { ja = "騒音の増加", en = "More noise" },
+	-- the bar (D-20261216-01): {1} the age in whole years, not stopped at
+	-- the lifespan ("66/35"), {2} the lifespan (model.yearsText, "22.5"),
+	-- both of the part whose lifespan ends first (model.vehicleView)
 	card_bar = { ja = "{1}/{2}年", en = "{1}/{2} years" },
+	-- the bar's tooltip (D-20261216-15), before and past the lifespan
+	-- alike: {1} the running cost's rise a year, {2} pollution's years to
+	-- its maximum, {3} that maximum, {4} noise's years, {5} its maximum
+	-- (percent from model.rates; years as model.yearsText writes them)
 	card_bar_tip = {
-		ja = "耐用年数を過ぎてから{1}年で最大（ランニングコスト +{2}%、公害・騒音 +{3}%）",
-		en = "At the maximum {1} years after the lifespan (running cost +{2}%, pollution and noise +{3}%)",
+		ja = "耐用年数を過ぎると、ランニングコストが年に元の額の+{1}%ずつ上がり続け、\n公害は{2}年で+{3}%、騒音は{4}年で+{5}%まで増えます。",
+		en = "Once past its lifespan, the vehicle's running cost rises by {1}% of its base every year, without limit;\nits pollution grows to +{3}% over {2} years and its noise to +{5}% over {4} years.",
 	},
+	-- after card_bar_tip, only for a consist whose years leave parts out
+	-- (model.agingParts: the unpowered ones)
+	card_bar_tip_unpowered = { ja = "動力のない客車・貨車・付随車の年数は数えません。", en = "Unpowered coaches, wagons and trailers do not count towards the age." },
 	card_renew = { ja = "買い替えると元に戻ります。", en = "Replacing the vehicle sets this back." },
-	card_left = { ja = "耐用年数まで あと {1}年", en = "{1} years left of its lifespan" },
 }
 
 local PRE_BUILD = "onPreBuildProposal"
@@ -187,70 +157,16 @@ local function yearMs()
 	return y and y > 0 and y or nil
 end
 
--- per Lua state: model id -> lifespan in game ms (false: none). Models do
--- not change while the game runs; a cache any worker may rebuild.
-local lifespans = {}
-local function lifespanMs(modelId)
-	if modelId == nil then return nil end
-	local c = lifespans[modelId]
-	if c ~= nil then return c or nil end
-	local ok, v = pcall(function() return api.res.modelRep.get(modelId).metadata.maintenance.lifespan end)
-	v = ok and tonumber(v) or nil
-	-- vehicle_util.getLifespan (vanilla): lifespan * 1000 against game ms
-	local ms = v and v > 0 and v * 1000 or false
-	lifespans[modelId] = ms
-	return ms or nil
-end
+-- The parts' reads (vehicle_aging/parts.lua, shared with the age in
+-- vanilla's windows, age_display.lua): lifespans, names, powered, the
+-- parts of a consist. Per Lua state, a cache any worker may rebuild.
+local reader = partsReader.new()
+local lifespanMs = reader.lifespanMs
+local modelName = reader.modelName
+local partsOf = reader.partsOf
 
--- per Lua state: model id -> file name (false: unreadable): placeholders
--- and the measuring lines
-local names = {}
-local function modelName(modelId)
-	if modelId == nil then return nil end
-	local c = names[modelId]
-	if c ~= nil then return c or nil end
-	local ok, n = pcall(function() return api.res.modelRep.getName(modelId) end)
-	n = ok and type(n) == "string" and n or false
-	names[modelId] = n
-	return n or nil
-end
-
--- base's stand-ins for models missing from the game (a vehicle of a mod
--- no longer installed): ::/placeholders/missing_*.mdl, lifespan 1 s (rail,
--- tram, water) or 1e6 / 1e7 s (road, air). The same test as
--- vehicle_lifespans, which leaves them alone at load.
+-- base's stand-ins for models missing from the game (parts.lua)
 local isPlaceholder = lifespansModel.isPlaceholder
-
--- The lifespan a part ages by: none for a placeholder (the coordinator's
--- decision 2026-11-16: a removed mod's vehicle got the full ageing from
--- its stand-in's 1 s, which is not the player's doing), so it is left out
--- of the consist's factor like a model without a lifespan: no surcharge
--- and no scale from it, and a vehicle of placeholders only has factor 0
--- (an entry sent before is taken out). A model whose
--- name cannot be read is taken as a real one: it ages by its lifespan.
-local function ageLifespanMs(modelId)
-	if isPlaceholder(modelName(modelId)) then return nil end
-	return lifespanMs(modelId)
-end
-
--- { { purchase, lifespan, state, model } ... } of a TRANSPORT_VEHICLE
-local function partsOf(tv)
-	local list = engine.vec(field(field(tv, "transportVehicleConfig"), "vehicles"))
-	local out = {}
-	for i = 1, engine.maxn(list) do
-		local v = list[i]
-		if v ~= nil then
-			local id = field(field(v, "part"), "modelId")
-			out[#out + 1] = {
-				purchase = tonumber(field(v, "purchaseTime")),
-				lifespan = ageLifespanMs(id),
-				state = tonumber(field(v, "maintenanceState")),
-				model = id,
-			}
-		end
-	end
-	return out
-end
 
 -- the vehicle's scales now (the month line's check of our entries)
 local function scalesOf(tv)
@@ -286,14 +202,31 @@ end
 -- commands
 ------------------------------------------------------------------------
 
--- This feature's entry in vanilla's vehicle modifier table: value m on
--- noise and pollution, or (m nil) taken out (model.changer). Vanilla's
+-- This feature's entry in vanilla's vehicle modifier table: noise and
+-- pollution, or (both nil) taken out (model.changer). Vanilla's
 -- vehicle_modifier script writes the scales.
-local function sendEntry(vehicle, m)
+local function sendEntry(vehicle, noise, pollution)
 	return pcall(function()
 		-- no callback: not allowed from a game script's update
-		api.cmd.sendCommand(api.cmd.makeScriptingSendEventCmd("", "VehicleModifier", "ChangeModifier", model.changer(vehicle, m)))
+		api.cmd.sendCommand(api.cmd.makeScriptingSendEventCmd("", "VehicleModifier", "ChangeModifier", model.changer(vehicle, noise, pollution)))
 	end)
+end
+
+-- A vehicle's record in s.veh as { n, p, y, yr, c } (or nil): n, p the
+-- entry's values sent (nil: none in vanilla's table), y and yr the month's
+-- y (rounded, raw), c the month's bill. A number is the layout before
+-- D-20261215-07 (one value sent for noise and pollution alike): read as
+-- that entry, so the next pass sends the new values (or takes it out).
+-- Anything else unreadable counts as no entry.
+local function record(v)
+	if type(v) == "number" then return { n = v, p = v } end
+	if type(v) ~= "table" then return nil end
+	return { n = tonumber(v.n), p = tonumber(v.p), y = tonumber(v.y), yr = tonumber(v.yr), c = tonumber(v.c) }
+end
+
+-- the record's entry as the month line writes it
+local function entryText(rec)
+	return string.format("p x%.4f n x%.4f", rec.p or 1, rec.n or 1)
 end
 
 -- one journal entry (amount positive money, booked as a cost)
@@ -384,8 +317,10 @@ local function measureLines(ctx, s, month, st, yMs, prevBill)
 		month, tonumber(s.measured) or 0, MEASURE_MONTHS, math.floor(NEW_SHARE * 100), avg(st.stNew), st.stNew.n, avg(st.stOld), st.stOld.n))
 	local pi = ctx.peek and ctx.peek("price_index") or nil
 	local last = type(pi) == "table" and type(pi.last) == "table" and pi.last or nil
-	local tableMonth = last and tonumber(last.vehicle) and tonumber(last.to) and tonumber(last.from) and
-		tonumber(last.vehicle) / math.max(1, last.to - last.from) or nil
+	-- a month of the game's clock, as the costs; an older version's bill
+	-- does not say how many it was for
+	local months = last and tonumber(last.months) or 0
+	local tableMonth = months > 0 and tonumber(last.vehicle) and tonumber(last.vehicle) / months or nil
 	local perMonth = st.rcAll / 12
 	ctx.log.info(string.format("measure month %d: getRunningCost x vehicles = %s a year over %d vehicles (%d unreadable) = %s a month; finance table vehicle running costs %s a month%s -> ratio %s",
 		month, money(st.rcAll), st.rcCount, st.rcFail, money(perMonth),
@@ -403,52 +338,55 @@ local function newStats()
 end
 
 -- what this pass does with one vehicle
-local function vehicleStep(ctx, s, v, month, now, rampMs, first, measure, st)
-	local o = ctx.options
+local function vehicleStep(ctx, s, v, month, now, yMs, rates, first, measure, st)
 	local key = tostring(v)
 	local tv = engine.getComp(v, CT().TRANSPORT_VEHICLE)
 	if not tv then return end
 	st.total = st.total + 1
 	local parts = partsOf(tv)
-	local f = model.vehicleFactor(parts, now, rampMs)
-	local rec = tonumber(s.veh[key])
-	if f > 0 then
+	local y, yRaw = model.overYears(parts, now, yMs)
+	local rec = record(s.veh[key])
+	-- the entry in vanilla's table as far as this feature knows (nil, nil: none)
+	local hasN, hasP = rec and rec.n or nil, rec and rec.p or nil
+	if y > 0 then
 		st.aged = st.aged + 1
-		local b = model.bucket(f)
+		local b = model.bucket(y)
 		st.buckets[b] = st.buckets[b] + 1
 	end
+	local charge
 	if first then
 		-- our entry, sent in an earlier pass: does the vehicle show it? 1 / 1
 		-- with an entry above 1 means it is not in effect (vanilla's landmarks
 		-- each change one scale, none cancels both). It is sent again below:
 		-- the record alone would keep it from ever going again, and vanilla's
 		-- script skips an entry it already has
-		if rec then
+		if hasN or hasP then
 			st.entries = st.entries + 1
 			local _, cur = scalesOf(tv)
 			-- one vehicle's entry and scales as they are, for the in-game check
 			-- (vanilla adds the entries: a landmark's 0.8 and ours 1.25 read 1.05)
-			st.sample = st.sample or string.format("%s %s: entry x%.4f, now p %.4f n %.4f",
-				carrierName(field(tv, "carrier")), key, rec, cur.pollutionScale, cur.noiseScale)
+			st.sample = st.sample or string.format("%s %s: entry %s, now p %.4f n %.4f",
+				carrierName(field(tv, "carrier")), key, entryText(rec), cur.pollutionScale, cur.noiseScale)
 			if model.same(cur.pollutionScale, 1) and model.same(cur.noiseScale, 1) then
 				st.unscaled = st.unscaled + 1
 				if #st.unscaledEx < UNSCALED_EXAMPLES then
-					st.unscaledEx[#st.unscaledEx + 1] = string.format("%s (entry x%s, %s)", key, string.format("%.4f", rec), carrierName(field(tv, "carrier")))
+					st.unscaledEx[#st.unscaledEx + 1] = string.format("%s (entry %s, %s)", key, entryText(rec), carrierName(field(tv, "carrier")))
 				end
-				rec = nil
+				hasN, hasP = nil, nil
 			end
 		end
 		local rc
-		if f > 0 or measure then
+		if y > 0 or measure then
 			rc = runningCost(v)
 			if not rc then st.rcFail = st.rcFail + 1 end
 		end
-		if f > 0 and rc then
-			local c = model.monthlyCharge(rc, f, o.maintenance)
-			if c > 0 then
+		charge = 0
+		if y > 0 and rc then
+			charge = model.monthlyCharge(rc, model.costScale(y, rates))
+			if charge > 0 then
 				local carrier = carrierName(field(tv, "carrier"))
-				st.bill[carrier] = (st.bill[carrier] or 0) + c
-				st.billTotal = st.billTotal + c
+				st.bill[carrier] = (st.bill[carrier] or 0) + charge
+				st.billTotal = st.billTotal + charge
 			end
 		end
 		if measure then
@@ -463,47 +401,61 @@ local function vehicleStep(ctx, s, v, month, now, rampMs, first, measure, st)
 				end
 			end
 			if n > 0 then
-				local bucket = (f > 0 and st.stOld) or (oldest and oldest < NEW_SHARE and st.stNew) or nil
+				local bucket = (y > 0 and st.stOld) or (oldest and oldest < NEW_SHARE and st.stNew) or nil
 				if bucket then bucket.sum, bucket.n = bucket.sum + sum / n, bucket.n + 1 end
 			end
 		end
 	end
-	-- the entry: sent when its value changes (nil: taken out)
-	local m = model.target(f, o.emissions)
-	if (m == nil and rec == nil) or (m ~= nil and rec ~= nil and model.same(m, rec)) then return end
-	if st.sent >= MAX_SENDS then
-		st.more = true
+	-- the record: the entry as sent so far, the month's y and bill (the
+	-- read-out's figures, model.EV_READ and docs/vehicle_aging_ingame.md);
+	-- a later pass of the month keeps the first pass's y and bill
+	local out = { n = rec and rec.n or nil, p = rec and rec.p or nil, y = rec and rec.y or nil, yr = rec and rec.yr or nil, c = rec and rec.c or nil }
+	if first then out.y, out.yr, out.c = y, model.round(yRaw, 3), charge end
+	local function keep()
+		if out.n or out.p or (out.y or 0) > 0 then s.veh[key] = out else s.veh[key] = nil end
+	end
+	-- the entry: sent when one of its values changes (both nil: taken out)
+	local tn, tp = model.entryValues(y, rates)
+	local function eq(a, b) return (a == nil and b == nil) or (a ~= nil and b ~= nil and model.same(a, b)) end
+	if eq(tn, hasN) and eq(tp, hasP) then
+		keep()
 		return
 	end
-	local ok, err = sendEntry(v, m)
+	if st.sent >= MAX_SENDS then
+		st.more = true
+		keep()
+		return
+	end
+	local ok, err = sendEntry(v, tn, tp)
 	if ok then
 		st.sent = st.sent + 1
-		if m == nil then st.removed = st.removed + 1 end
-		s.veh[key] = m
+		if tn == nil and tp == nil then st.removed = st.removed + 1 end
+		out.n, out.p = tn, tp
 	else
 		st.failed = st.failed + 1
 		st.firstErr = st.firstErr or err
 	end
+	keep()
 end
 
-local function summary(ctx, month, st, yMs, o)
+local function summary(ctx, month, st, yMs, r)
 	local per = {}
 	for _, c in ipairs(CARRIERS) do
 		if st.bill[c] then per[#per + 1] = c .. " " .. money(st.bill[c]) end
 	end
-	ctx.log.info(string.format("month %d (%s): %d vehicles, %d past their lifespan (factor <=0.25: %d, <=0.5: %d, <=0.75: %d, <=1: %d) | modifier entries: %d sent (%d of them taken out)%s%s, %d of %d entries from earlier months at 1 / 1 (sent again)%s%s | ageing bill %s%s (%s) | x%s running cost, x%s emissions over %s years (%d ms a year)",
+	ctx.log.info(string.format("month %d (%s): %d vehicles, %d past their lifespan (years past <=5: %d, <=10: %d, <=20: %d, >20: %d) | modifier entries: %d sent (%d of them taken out)%s%s, %d of %d entries from earlier months at 1 / 1 (sent again)%s%s | ageing bill %s%s (%s) | running cost +%s%% a year, pollution x%s over %s years, noise x%s over %s years (%d ms a year)",
 		month, tostring(gameYear() or "?"), st.total, st.aged, st.buckets[1], st.buckets[2], st.buckets[3], st.buckets[4],
 		st.sent, st.removed, st.more and " (more in the next updates)" or "", st.failed > 0 and (", " .. st.failed .. " failed: " .. tostring(st.firstErr)) or "",
 		st.unscaled, st.entries, #st.unscaledEx > 0 and (" (e.g. " .. table.concat(st.unscaledEx, ", ") .. ")") or "",
 		st.sample and ("; " .. st.sample) or "",
 		money(st.billTotal), #per > 0 and (" = " .. table.concat(per, ", ")) or "",
 		ctx.isOn("price_index") == true and "price index in it: getRunningCost holds it, price_index writes it into the models" or "nominal",
-		tostring(o.maintenance), tostring(o.emissions), tostring(o.ramp_years), yMs))
+		model.percentText(1 + r.costPerYear), model.scaleText(r.pollutionMax), model.yearsText(r.pollutionYears),
+		model.scaleText(r.noiseMax), model.yearsText(r.noiseYears), yMs))
 end
 
 local function pass(ctx, s, now, month, yMs)
-	local o = ctx.options
-	local rampMs = (tonumber(o.ramp_years) or 10) * yMs
+	local rates = model.rates()
 	local first = tonumber(s.month) ~= month
 	local measure = first and (tonumber(s.measured) or 0) < MEASURE_MONTHS
 	local t0 = os.time()
@@ -517,7 +469,7 @@ local function pass(ctx, s, now, month, yMs)
 	local listed = {}
 	for _, v in ipairs(ids) do
 		listed[tostring(v)] = true
-		local okV, err = pcall(vehicleStep, ctx, s, v, month, now, rampMs, first, measure, st)
+		local okV, err = pcall(vehicleStep, ctx, s, v, month, now, yMs, rates, first, measure, st)
 		if not okV then
 			st.failed = st.failed + 1
 			st.firstErr = st.firstErr or err
@@ -537,9 +489,12 @@ local function pass(ctx, s, now, month, yMs)
 		-- as summary() logs below); a later pass of the month (the rest of
 		-- the commands) leaves it as the first pass counted, like s.last
 		local v = {}
-		for k, x in pairs({ vehicles = st.total, past_life = st.aged, f025 = st.buckets[1], f050 = st.buckets[2],
-			f075 = st.buckets[3], f100 = st.buckets[4], bill = st.billTotal, maintenance_x = o.maintenance,
-			emissions_x = o.emissions, ramp_years = o.ramp_years, sent = st.sent, failed = st.failed, entries = st.entries, unscaled = st.unscaled }) do
+		-- (D-20261215-07: the buckets are y's years, the fixed rates replace
+		-- the former settings' maintenance_x / emissions_x / ramp_years)
+		for k, x in pairs({ vehicles = st.total, past_life = st.aged, y05 = st.buckets[1], y10 = st.buckets[2],
+			y20 = st.buckets[3], y20plus = st.buckets[4], bill = st.billTotal, cost_per_year = rates.costPerYear,
+			pollution_max = rates.pollutionMax, pollution_years = rates.pollutionYears, noise_max = rates.noiseMax,
+			noise_years = rates.noiseYears, sent = st.sent, failed = st.failed, entries = st.entries, unscaled = st.unscaled }) do
 			x = tonumber(x)
 			if x ~= nil and x == x then v[k] = x end
 		end
@@ -558,10 +513,15 @@ local function pass(ctx, s, now, month, yMs)
 			local a = st.bill[c]
 			if a and a > 0 then
 				local okB, errB = book(c, a)
-				if not okB then ctx.log.warn("ageing bill for " .. c .. " not sent: " .. tostring(errB)) end
+				if not okB then
+					ctx.log.warn("ageing bill for " .. c .. " not sent: " .. tostring(errB))
+				else
+					-- the journal's sign: a cost is negative (core/bill_ring.lua)
+					billRing.note(ctx, c, "aging", -a)
+				end
 			end
 		end
-		summary(ctx, month, st, yMs, o)
+		summary(ctx, month, st, yMs, rates)
 		if measure then measureLines(ctx, s, month, st, yMs, prevBill) end
 	elseif not st.more then
 		ctx.log.info(string.format("month %d: the rest of the modifier entries sent (%d)", month, st.sent))
@@ -618,12 +578,14 @@ local function disable(ctx)
 	if inBuild(s) then error("a build is in progress: the entries are taken out on a later try") end
 	local out, failed = 0, 0
 	local firstErr
-	for key in pairs(type(s.veh) == "table" and s.veh or {}) do
+	for key, x in pairs(type(s.veh) == "table" and s.veh or {}) do
 		local v = tonumber(key)
+		local rec = record(x)
 		-- a gone vehicle's entry vanilla drops itself (and an event for it
-		-- would log an error there)
-		if v and engine.exists(v) then
-			local ok, err = sendEntry(v, nil)
+		-- would log an error there); a record without an entry has nothing
+		-- to take out
+		if v and engine.exists(v) and rec and (rec.n or rec.p) then
+			local ok, err = sendEntry(v, nil, nil)
 			if ok then out = out + 1 else
 				failed = failed + 1
 				firstErr = firstErr or err
@@ -636,19 +598,33 @@ local function disable(ctx)
 		out, failed > 0 and (", " .. failed .. " failed: " .. tostring(firstErr)) or ""))
 end
 
+-- 2 -> 3: veh's numbers (one value for noise and pollution) become
+-- records (record() reads them so too); the rest is kept, so a month
+-- already billed is not billed again. Older layouts start over, as before.
+local function migrate(fs, from, ctx)
+	if from ~= 2 or type(fs) ~= "table" then return init(ctx) end
+	local veh = {}
+	for k, x in pairs(type(fs.veh) == "table" and fs.veh or {}) do veh[k] = record(x) end
+	fs.veh = veh
+	return fs
+end
+
 F.gameScript = {
 	events = { PRE_BUILD, POST_BUILD, EV_READ },
-	-- veh: { [tostring(vehicle)] = the value of this feature's entry in
-	-- vanilla's vehicle modifier table (noise and pollution) } for the
-	-- vehicles that have one; month: the last month passed; more: that
-	-- month still has events to send; last: the month's figures for the AoM
-	-- window ({ month, year, total, aged, bill }); month_summary: the month
-	-- line's numbers for the telemetry; measured: passes with the
-	-- measurement lines; inBuild: os.time of a build's pre event without its
-	-- post yet. 2: veh held the scales written ({ k, p, n, m, t }) when this
-	-- feature wrote them itself
-	stateVersion = 2,
+	-- veh: { [tostring(vehicle)] = { n, p, y, yr, c } } (record()): the
+	-- values of this feature's entry in vanilla's vehicle modifier table
+	-- (noise, pollution; nil when none was sent), and the month's y (rounded
+	-- and raw) and bill, for the vehicles past their lifespan or with an
+	-- entry; month: the last month passed; more: that month still has
+	-- events to send; last: the month's figures for the AoM window ({ month,
+	-- year, total, aged, bill }); month_summary: the month line's numbers for
+	-- the telemetry; measured: passes with the measurement lines; inBuild:
+	-- os.time of a build's pre event without its post yet. 2: veh held one
+	-- number (noise and pollution alike); 1: the scales written
+	-- ({ k, p, n, m, t }) when this feature wrote them itself
+	stateVersion = 3,
 	init = init,
+	migrate = migrate,
 	update = function(ctx, _dt)
 		update(ctx)
 	end,
@@ -663,28 +639,56 @@ F.gameScript = {
 -- GUI: the vehicle window's line
 ------------------------------------------------------------------------
 
--- The card's data for one vehicle ({ aging = model.vehicleView, f });
--- {} when it cannot be read or never ages. Main thread only (from
--- fireGuiScriptEvent).
 local function fill(s, ...)
 	local args = { ... }
 	return (tostring(s):gsub("{(%d)}", function(i) local v = args[tonumber(i)] return v ~= nil and tostring(v) or "" end))
 end
 
-local function vehicleLine(ctx, entity, lang)
+-- The card's data for one vehicle (model.vehicleView), its parts, the
+-- game time and the year's length; nil when it cannot be read or never
+-- ages. Reads only.
+local function view(entity, lang)
 	local v = tonumber(entity)
-	if not v or not engine.exists(v) then return {} end
+	if not v or not engine.exists(v) then return nil end
 	local tv = engine.getComp(v, CT().TRANSPORT_VEHICLE)
 	local now, yMs = engine.gameTime(), yearMs()
-	if not tv or not now or not yMs then return {} end
-	local o = ctx.options
+	if not tv or not now or not yMs then return nil end
 	lang = lang or text.language()
-	local view = model.vehicleView({
-		parts = partsOf(tv), now = now, yMs = yMs,
-		ramp = tonumber(o.ramp_years) or 10, maint = o.maintenance, em = o.emissions,
-	}, function(k) return text.get(F.id, k, F.strings[k], lang) end, fill)
-	if not view then return {} end
-	return { aging = view, f = view.bar and view.bar.value or 0 }
+	local parts = partsOf(tv)
+	local card = model.vehicleView({ parts = parts, now = now, yMs = yMs, rates = model.rates(), lang = lang },
+		function(k) return text.get(F.id, k, F.strings[k], lang) end, fill)
+	if not card then return nil end
+	return card, parts, now, yMs
+end
+
+-- The read answer for one vehicle: the card (view) and the numbers
+-- behind it (the read-out, D-20261130-15): y (rounded up, as billed and
+-- sent) and yRaw, the three scales at y, charge (this month's surcharge
+-- at y from getRunningCost now; nil when it cannot be read), and from the
+-- game script's record: entry { n, p } (the entry sent to vanilla's
+-- table), billed / billedY (the bill and y of the month's first pass).
+-- {} when it cannot be read or never ages. Main thread only (from
+-- fireGuiScriptEvent), and from the read-only readout
+-- (vehicle_aging/readout.lua calls F.gui.handleEvent, so its bar is the
+-- one the window shows). The game state is read only.
+local function vehicleLine(ctx, entity, lang)
+	local card, parts, now, yMs = view(entity, lang)
+	if not card then return {} end
+	local v = tonumber(entity)
+	local rates = model.rates()
+	local y, yRaw = model.overYears(parts, now, yMs)
+	local cost = model.costScale(y, rates)
+	local rc = y > 0 and runningCost(v) or nil
+	local out = { aging = card, y = y, yRaw = model.round(yRaw, 3), cost = cost,
+		pollution = model.pollutionScale(y, rates), noise = model.noiseScale(y, rates),
+		charge = y <= 0 and 0 or (rc and model.monthlyCharge(rc, cost) or nil) }
+	local okS, s = pcall(function() return ctx.gameState and ctx.gameState:get() end)
+	local rec = okS and type(s) == "table" and type(s.veh) == "table" and record(s.veh[tostring(v)]) or nil
+	if rec then
+		if rec.n or rec.p then out.entry = { n = rec.n, p = rec.p } end
+		out.billed, out.billedY = rec.c, rec.y
+	end
+	return out
 end
 
 -- per GUI Lua state, only to skip work: by the clock, by frames without one
@@ -697,8 +701,10 @@ F.gui = {
 	end,
 	handleEvent = function(ctx, _src, _id, name, param)
 		if name ~= EV_READ then return nil end
+		-- a read without it (the readout's, an older window's) keeps the last
+		if type(param) == "table" and type(param.display) == "table" then pcall(ageDisplay.remember, param.display, engine.gameTime()) end
 		local e = type(param) == "table" and param.entity or nil
-		return vehicleLine(ctx, e)
+		return vehicleLine(ctx or {}, e)
 	end,
 }
 

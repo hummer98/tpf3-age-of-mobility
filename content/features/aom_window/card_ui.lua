@@ -27,6 +27,9 @@ M.ICON = {
 	speed = "::/gui/entity_window/icons/symbol_speed.tga",
 	upkeep = "::/gui/entity_window/icons/symbol_dollar_gear.tga",
 	pollution = "::/gui/entity_window/icons/symbol_pollution.tga",
+	-- vanilla's vehicle window shows noise with it, after pollution
+	-- (gui/entity_window/vehicle/vehicle.tl, build 40461)
+	noise = "::/gui/entity_window/icons/symbol_noise.tga",
 }
 
 local function V(b) return b.type.Orientation.Vertical end
@@ -129,13 +132,44 @@ end
 -- A bar as base's ProgressDisplay draws it in an entity window (25 high,
 -- rounded, the text in it), inside a Component whose class picks the fill
 -- colour (card_ui.css.lua). bar = { value 0..1, text, tooltip }
+-- With both a text and a tooltip: base's ProgressDisplay puts the tooltip
+-- on its two ProgressBars only, not on the TextView it lays over them
+-- (entity_window_util.tl 1811-1851, build 40462), so the tooltip showed on
+-- the bar but not over its text (the player's test play 2026-12-16). The
+-- bars are then base's ProgressDisplay without the text, and the text is
+-- laid over it here as base lays it (a FloatingLayoutChild v, h = 0.5, a
+-- font-scale-annotation TextView), with the same tooltip. The bars stay
+-- inside R::ProgressDisplay, so base's rules for them (25 high, margins,
+-- colours: entity_window.css.lua 1071-1087) and AoM's
+-- (!aom-aging-bar R::ProgressDisplay ProgressBar) still hold; copying
+-- base's recipe into a plain layout would lose them
+--
+-- p = { value, extraValue, text, tooltip } as base's ProgressDisplay takes
+-- them, and class: only when the text is laid over, the layout goes in a
+-- Component of that class, for a caller whose place sizes base's
+-- ProgressDisplay by CSS to size the overlay the same (a class on a bare
+-- layout takes no size or padding: workers_gauge.lua, e2e 2026-12-15);
+-- nil without base's ProgressDisplay. Shared with the freshness bar
+-- (cargo_freshness/vehicle_eow.script.lua), which fills value and
+-- extraValue its own way
+function M.progressDisplay(b, ewu, p)
+	if not (ewu and ewu.ProgressDisplay) then return nil end
+	if p.text and p.tooltip and b.FloatingLayout and b.FloatingLayoutChild then
+		local over = b.FloatingLayout{ children = {
+			b.FloatingLayoutChild{ v = -1, h = -1, item = ewu.ProgressDisplay{ value = p.value, extraValue = p.extraValue, tooltip = p.tooltip } },
+			b.FloatingLayoutChild{ v = 0.5, h = 0.5, item = b.TextView{ meta = { class = "font-scale-annotation", tooltip = p.tooltip }, text = p.text } },
+		} }
+		if p.class then return b.Component{ meta = { class = p.class }, layout = over } end
+		return over
+	end
+	return ewu.ProgressDisplay{ value = p.value, extraValue = p.extraValue, text = p.text, tooltip = p.tooltip }
+end
+
 function M.progress(b, mods, bar, class)
 	local ewu = mods and mods.entity_window_util
 	local v = math.max(0, math.min(1, tonumber(bar.value) or 0))
-	local item
-	if ewu and ewu.ProgressDisplay then
-		item = ewu.ProgressDisplay{ value = v, extraValue = 0, text = bar.text, tooltip = bar.tooltip }
-	else
+	local item = M.progressDisplay(b, ewu, { value = v, extraValue = 0, text = bar.text, tooltip = bar.tooltip })
+	if not item then
 		item = b.ProgressBar{ meta = { class = "font-scale-annotation", tooltip = bar.tooltip }, value = v }
 	end
 	return b.Component{ meta = { class = class }, layout = M.hbox(b, { item }) }
@@ -180,7 +214,7 @@ function M.empty(b)
 end
 
 -- Why a button cannot be pressed (D-20261117-45), one way for every AoM
--- button: the button greyed (meta.enabled false), and its tooltip naming
+-- button: the button greyed (M.button), and its tooltip naming
 -- every reason that holds, so fixing one does not read as enough; never
 -- a warning line beside it. reasons: a list of short sentences in the
 -- same tone ("所持金が足りません（$X 不足）"), no full stop; empty ones
@@ -198,6 +232,38 @@ function M.why(reasons, lang)
 	local head = text.bullet(lang or text.language())
 	for i, r in ipairs(out) do out[i] = head .. r end
 	return table.concat(out, "\n")
+end
+
+-- An AoM button whose text is its label, greyed with its reason (M.why)
+-- when it cannot be pressed. The game shows no tooltip over a widget with
+-- meta.enabled false (seen in the game 2026-12-18: a greyed "$X で導入"
+-- showed none, the bar beside it did), so a button greyed for a reason
+-- stays enabled, takes the class disabled (its grey: card_ui.css.lua
+-- !aom-refused, as base greys a disabled one) and only its text is
+-- disabled, as base's construction menu greys an item it refuses (the
+-- item enabled with the class disabled, its icon disabled). Being
+-- enabled, focus or Enter can press it: the press is dropped here.
+-- With no reason (why nil or empty) a greyed button stays disabled as
+-- before: there is no tooltip to keep.
+--   p = { class (base's "primary" / "secondary" and our own, default
+--         secondary), text, textClass (default font-scale-body), enabled,
+--         why (the reason, M.why's text), tooltip (while it can be
+--         pressed), onClick, focusable (meta.forceFocusable) }
+function M.button(b, p)
+	local refused = p.enabled == false and type(p.why) == "string" and p.why ~= ""
+	local textMeta = { class = p.textClass or "font-scale-body" }
+	if refused then textMeta.enabled = false end
+	local class = p.class or "secondary"
+	if refused then class = class .. ", disabled, aom-refused" end
+	return b.Button{
+		meta = { class = class, enabled = refused or p.enabled ~= false, tooltip = refused and p.why or (p.enabled ~= false and p.tooltip or nil),
+			forceFocusable = p.focusable },
+		content = b.TextView{ meta = textMeta, text = tostring(p.text or "") },
+		onClick = function(...)
+			if p.enabled == false or not p.onClick then return end
+			return p.onClick(...)
+		end,
+	}
 end
 
 -- A key of a card's data for "has it changed" (plain tables of strings,

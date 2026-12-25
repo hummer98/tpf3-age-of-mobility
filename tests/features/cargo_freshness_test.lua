@@ -1,6 +1,7 @@
 -- cargo_freshness: perishable cargo (deadline <= 1286 s) delivered to a
 -- town building earns a surcharge and extra town experience by the share
--- of its deadline left, only up to the month's demand per town and type.
+-- of its deadline left, only up to the demand per town and type over the
+-- last 12 months (D-20261129-16).
 local T = ...
 
 local f = T.feature("cargo_freshness")
@@ -217,22 +218,24 @@ T.test("event: the adjusted delivery time is the deadline, the file's value pick
 	T.near(r[1], 1.3, 1e-9)
 end)
 
-T.test("event: items with no share (pickup in the future, no time) get x1 and still fill the demand", function()
+T.test("event: items with no share (pickup in the future, no time) get x1 and do not use the cap", function()
 	local w = world()
 	w.limits[1][1] = { 0, 1 }
 	local s = worker(w)
 	local r = event(s, w, { item(w, 1, 101, 1, { pickupTime = w.gameTime + 5 }), item(w, 1, 101, 1) })
-	T.eq(r, nil, "the first used the demand, the second is over it")
+	-- only rewarded items count against the cap (D-20261129-16)
+	T.eq(r[1], nil, "no share: x1")
+	T.near(r[2], 1.3, 1e-9, "the cap still open for the fresh one")
 	closeMonth(w, s)
 	local v = slice(w).month_summary.v
-	T.eq(v.badTime, 1); T.eq(v.over, 1); T.eq(v.inDemand, 1)
+	T.eq(v.badTime, 1); T.eq(v.over, 0); T.eq(v.inDemand, 2); T.eq(v.rewarded, 1)
 end)
 
 ------------------------------------------------------------------------
 -- the demand cap
 ------------------------------------------------------------------------
 
-T.test("demand: only the first <demand> items of a town and type in a month", function()
+T.test("demand: only the first <demand> items of a town and type in 12 months", function()
 	local w = world()
 	w.limits[1][1] = { 2, 3 }
 	local s = worker(w)
@@ -248,18 +251,43 @@ T.test("demand: only the first <demand> items of a town and type in a month", fu
 	local v = slice(w).month_summary.v
 	T.eq(v.inDemand, 5); T.eq(v.over, 3)
 	T.truthy(w.logsWith("e1/meat 6 of 3 (supply 2)") == 1, "the pair in the month line")
-	-- a new month: the demand again
-	T.near(event(worker(w), w, items(w, 1, 1, 101, 1))[1], 1.3, 1e-9)
+	-- a new month: the 3 of the month before still count (D-20261129-16)
+	T.eq(event(worker(w), w, items(w, 1, 1, 101, 1)), nil)
 end)
 
-T.test("demand: one demand read per town and type per worker and month", function()
-	local w = world()
-	local s = worker(w)
-	event(s, w, items(w, 10, 1, 101, 1))
-	event(s, w, items(w, 10, 1, 102, 1))
-	T.eq(w.limitCalls, 1)
-	event(s, w, items(w, 1, 2, 101, 1))
-	T.eq(w.limitCalls, 2)
+------------------------------------------------------------------------
+-- the 12-month cap (D-20261129-16): base's demand is a year's items
+------------------------------------------------------------------------
+
+T.test("model: the ring counts the 11 closed months before the one judged", function()
+	local hist = {}
+	-- months 1..12 closed with 1 item each
+	for m = 1, 12 do hist = model.pushMonth(hist, m, { ["1"] = { ["1"] = 1 } }, m + 1) end
+	T.eq(#hist, 11, "month 1 left when month 13 opened")
+	T.eq(hist[1].m, 2)
+	T.eq(model.windowCounts(hist, 13)["1"]["1"], 11, "months 2..12")
+	-- month 12 is closed in this hist: a worker still on it counts it (in a
+	-- game hist never holds the open month)
+	T.eq(model.windowCounts(hist, 12)["1"]["1"], 11, "months 2..12, the closed month judged included")
+	T.eq(model.windowCounts(hist, 11)["1"]["1"], 10, "months 2..11")
+	T.eq(model.windowCounts(hist, 14)["1"]["1"], 10, "month 2 left too")
+	T.eq(next(model.windowCounts(hist, 30)), nil, "all of them gone")
+	-- a month at or after now (a clock that went back) is not kept
+	T.eq(#model.pushMonth({}, 20, { ["1"] = { ["1"] = 1 } }, 20), 0)
+	-- a month with nothing inside the cap adds no entry
+	T.eq(#model.pushMonth({}, 5, {}, 6), 0)
+end)
+
+T.test("model: broken hist values count nothing and do not fail", function()
+	for _, h in ipairs({ nil, {}, "x", 5, { "x", 7, {} }, { { m = "a", paid = {} } }, { { m = 5, paid = "x" } },
+		{ { m = 5, paid = { ["1"] = "x" } } }, { { m = 5, paid = { ["1"] = { ["1"] = "x" } } } },
+		{ { m = 5, paid = { ["1"] = { ["1"] = -3, ["2"] = 0 / 0, ["3"] = math.huge } } } } }) do
+		T.eq(next(model.windowCounts(h, 6)), nil)
+		T.eq(#model.pushMonth(h, 5, h, 6), 0)
+	end
+	T.eq(next(model.windowCounts({ { m = 5, paid = { ["1"] = { ["1"] = 2 } } } }, nil)), nil, "no month")
+	-- a number in a string is a number (how a value may come back)
+	T.eq(model.windowCounts({ { m = 5, paid = { ["1"] = { ["1"] = "2" } } } }, 6)["1"]["1"], 2)
 end)
 
 -- os.time moved on by secs while fn runs (the flush and sync clocks)
@@ -271,6 +299,398 @@ local function later(secs, fn)
 	os.time = real
 	if not ok then error(err, 0) end
 end
+
+-- n items of meat to town 1 in the open month, the count rewarded
+local function deliver(w, s, n)
+	local r = event(s, w, items(w, n, 1, 101, 1))
+	local paid = 0
+	for i = 1, n do if r and r[i] then paid = paid + 1 end end
+	return paid
+end
+
+T.test("12 months: the sum runs across months, and the first month leaves in the 13th", function()
+	local w = world()
+	w.limits[1][1] = { 0, 12 }
+	local s = worker(w)
+	-- 2 a month for 6 months: 12, the cap
+	for _ = 1, 6 do
+		T.eq(deliver(w, s, 2), 2)
+		closeMonth(w, s)
+	end
+	for _ = 7, 12 do
+		T.eq(deliver(w, s, 1), 0, "months 7..12: the first six fill the cap")
+		closeMonth(w, s)
+	end
+	-- month 13: month 1's 2 left the ring
+	T.eq(deliver(w, s, 3), 2)
+	closeMonth(w, s)
+	T.eq(deliver(w, s, 3), 2, "month 14: month 2's")
+	T.eq(#slice(w).hist <= 11, true)
+end)
+
+T.test("12 months: right after the start, what has gathered (not scaled up)", function()
+	local w = world()
+	w.limits[1][1] = { 0, 12 }
+	local s = worker(w)
+	T.eq(deliver(w, s, 5), 5, "month 1: 5 of 12")
+	closeMonth(w, s)
+	T.eq(deliver(w, s, 10), 7, "month 2: 7 more to 12")
+end)
+
+T.test("12 months: a delivery that crosses the cap earns up to it", function()
+	local w = world()
+	w.limits[1][1] = { 0, 10 }
+	local s = worker(w)
+	T.eq(deliver(w, s, 8), 8)
+	closeMonth(w, s)
+	local r = event(s, w, items(w, 5, 1, 101, 1))
+	T.truthy(r[1] ~= nil and r[2] ~= nil and r[3] == nil and r[5] == nil, "2 of 5 in one delivery")
+end)
+
+T.test("12 months: no demand and no cap", function()
+	local w = world()
+	w.limits[1][1] = { 0, 0 }
+	local s = worker(w)
+	T.eq(deliver(w, s, 3), 0, "demand 0: nothing")
+	closeMonth(w, s)
+	w.limits[1][1] = nil
+	T.eq(deliver(w, worker(w), 3), 0, "no entry for the type: nothing")
+	local w2 = world()
+	w2.limits[1][1] = { 0, 2 }
+	w2.modParams = { cargo_freshness__cap = 3 }
+	local s2 = worker(w2)
+	for _ = 1, 3 do
+		T.eq(deliver(w2, s2, 5), 5, "no cap")
+		closeMonth(w2, s2)
+	end
+	local w3 = world()
+	w3.limitsFail = true
+	local s3 = worker(w3)
+	for _ = 1, 2 do
+		T.eq(deliver(w3, s3, 5), 5, "demand unread: no cap")
+		closeMonth(w3, s3)
+	end
+end)
+
+T.test("12 months: setting x2 counts twice the demand over the months", function()
+	local w = world()
+	w.limits[1][1] = { 0, 3 }
+	w.modParams = { cargo_freshness__cap = 2 }
+	local s = worker(w)
+	T.eq(deliver(w, s, 4), 4)
+	closeMonth(w, s)
+	T.eq(deliver(w, s, 4), 2)
+end)
+
+T.test("12 months: the counts are saved, a new worker of a reloaded state sees the same sum", function()
+	local w = world()
+	w.limits[1][1] = { 0, 10 }
+	local s = worker(w)
+	for _ = 1, 3 do
+		deliver(w, s, 3)
+		closeMonth(w, s)
+	end
+	T.eq(model.windowCounts(slice(w).hist, 13)["1"]["1"], 9)
+	-- the engine state written and read back (a save and its load)
+	local w2 = world()
+	w2.gameTime = w.gameTime
+	w2.limits[1][1] = { 0, 10 }
+	w2.state.data = T.State.deepcopy(w.state.data)
+	T.eq(deliver(w2, worker(w2), 3), 1, "9 of 10 kept")
+end)
+
+T.test("12 months: an old or broken hist in the state does not fail and counts nothing", function()
+	for _, h in ipairs({ false, "x", 5, { "x" }, { { m = "a" } }, { { m = 12, paid = "x" } }, { { m = 12, paid = { ["1"] = { ["1"] = "x" } } } } }) do
+		local w = world()
+		w.limits[1][1] = { 0, 3 }
+		local s = worker(w)
+		event(s, w, {})
+		if h == false then slice(w).hist = nil else slice(w).hist = h end
+		T.eq(deliver(w, worker(w), 3), 3)
+		closeMonth(w, s)
+		T.eq(type(slice(w).hist), "table")
+		T.eq(deliver(w, worker(w), 3), 0, "the month before counts")
+	end
+end)
+
+T.test("12 months: late items do not use the cap; fresh ones the same month still earn", function()
+	local w = world()
+	w.limits[1][1] = { 0, 5 }
+	local s = worker(w)
+	T.eq(event(s, w, items(w, 5, 1, 101, -0.5)), nil, "late: x1")
+	T.eq(deliver(w, s, 4), 4, "the cap untouched by the late ones")
+	closeMonth(w, s)
+	local v = slice(w).month_summary.v
+	T.eq(v.late, 5); T.eq(v.rewarded, 4)
+	T.eq(model.windowCounts(slice(w).hist, 12)["1"]["1"], 4)
+	-- 4 of 5 used: one more the next month
+	T.eq(deliver(w, s, 3), 1)
+end)
+
+T.test("12 months: x2 fills twice the demand, then earns again when the month leaves", function()
+	local w = world()
+	w.limits[1][1] = { 0, 3 }
+	w.modParams = { cargo_freshness__cap = 2 }
+	local s = worker(w)
+	T.eq(deliver(w, s, 8), 6)
+	closeMonth(w, s)
+	for m = 2, 12 do
+		T.eq(deliver(w, s, 1), 0, "month " .. m)
+		closeMonth(w, s)
+	end
+	T.eq(deliver(w, s, 8), 6, "month 13")
+end)
+
+T.test("12 months: a worker still on a month already closed counts that month", function()
+	local w = world()
+	w.limits[1][1] = { 0, 10 }
+	local s = worker(w)
+	T.eq(deliver(w, s, 6), 6)
+	closeMonth(w, s)
+	-- an event stamped with the closed month (the state is on the next)
+	w.gameTime = w.gameTime - MONTH
+	T.eq(deliver(w, worker(w), 10), 4, "6 of the closed month count")
+end)
+
+T.test("12 months: inf, nan and odd counts in the open month and the kept sum count nothing", function()
+	for _, bad in ipairs({ math.huge, 0 / 0, -5, "x", {} }) do
+		local w = world()
+		w.limits[1][1] = { 0, 3 }
+		local s = worker(w)
+		event(s, w, {})
+		local sl = slice(w)
+		sl.cur.paid = { ["1"] = { ["1"] = bad }, ["2"] = bad }
+		sl.win = { m = sl.month, t = { ["1"] = { ["1"] = bad }, ["2"] = "x" } }
+		T.eq(deliver(w, worker(w), 3), 3, tostring(bad))
+	end
+	-- a kept sum for another month is not used; one for this month is
+	for _, x in ipairs({ { -1, 3, "win of another month" }, { 0, 1, "win of this month" } }) do
+		local w = world()
+		w.limits[1][1] = { 0, 3 }
+		event(worker(w), w, {})
+		local sl = slice(w)
+		sl.win = { m = sl.month + x[1], t = { ["1"] = { ["1"] = 2 } } }
+		T.eq(deliver(w, worker(w), 3), x[2], x[3])
+	end
+end)
+
+T.test("12 months: a late buffer's items reach the kept sum the open month reads", function()
+	local w = world()
+	w.limits[1][1] = { 0, 10 }
+	local a = worker(w)
+	-- in the window from the first item: read and written, then 3 more in
+	-- the same second, not written
+	T.eq(deliver(w, a, 1), 1)
+	T.eq(deliver(w, a, 3), 3)
+	closeMonth(w)
+	a.update(nil, w.state, 1)
+	T.eq(slice(w).win.t["1"]["1"], 4)
+	T.eq(deliver(w, worker(w), 10), 6)
+end)
+
+T.test("12 months: a clock gone back starts the 12 months over (no month counted twice)", function()
+	local w = world()
+	w.limits[1][1] = { 0, 10 }
+	local s = worker(w)
+	T.eq(deliver(w, s, 6), 6)
+	closeMonth(w, s)
+	w.gameTime = w.gameTime - MONTH
+	worker(w).update(nil, w.state, 1)
+	T.eq(#slice(w).hist, 0)
+	T.eq(slice(w).win, nil)
+	T.eq(deliver(w, worker(w), 10), 10)
+end)
+
+T.test("cost: a small cap (inside the near-cap window from the start) is read and written at most every SYNC_SECS", function()
+	local w = world()
+	w.limits[1][1] = { 0, 120 }
+	local s = worker(w)
+	event(s, w, {})
+	local sets = w.state.sets
+	-- 20 events a second apart, 1 item each, never full
+	for k = 1, 20 do later(k, function() event(s, w, items(w, 1, 1, 101, 1)) end) end
+	local writes = w.state.sets - sets
+	later(30, function() closeMonth(w, s) end)
+	local reads = slice(w).month_summary.v.capReads
+	T.truthy(reads <= 10, "reads " .. tostring(reads))
+	-- a write with each read, and the FLUSH_SECS writes between: not one per event
+	T.truthy(writes <= 14, "writes " .. tostring(writes))
+end)
+
+T.test("cost: five small pairs in turn, a second apart: the near-cap read and write come every SYNC_SECS a worker, not a pair", function()
+	local w = world()
+	w.limits[1] = { [1] = { 0, 100 }, [2] = { 0, 100 }, [6] = { 0, 100 } }
+	w.limits[2] = { [1] = { 0, 100 }, [2] = { 0, 100 } }
+	local pairsList = { { 1, 101 }, { 2, 101 }, { 6, 101 }, { 1, 201 }, { 2, 201 } }
+	local s = worker(w)
+	event(s, w, {})
+	local sets = w.state.sets
+	for k = 1, 20 do
+		local p = pairsList[(k - 1) % 5 + 1]
+		later(k, function() event(s, w, items(w, 1, p[1], p[2], 1)) end)
+	end
+	local writes = w.state.sets - sets
+	later(30, function() closeMonth(w, s) end)
+	local v = slice(w).month_summary.v
+	T.eq(v.rewarded, 20, "none full")
+	T.truthy(v.capReads <= 10, "reads " .. tostring(v.capReads))
+	T.truthy(writes <= 14, "writes " .. tostring(writes))
+end)
+
+T.test("cost: a worker ahead of the month's opening reads the state for its write once per FLUSH_SECS, not every event", function()
+	local w = world()
+	local s = worker(w)
+	-- past the load's sample lines (each reads the state)
+	event(s, w, items(w, 5, 1, 101, 1))
+	later(6, function() event(s, w, {}) end)
+	-- the next month, no update yet
+	w.gameTime = w.gameTime + MONTH
+	local gets = 0
+	local get = w.state.get
+	w.state.get = function(self) gets = gets + 1; return get(self) end
+	later(10, function() event(s, w, items(w, 1, 1, 101, 1)) end)
+	later(16, function()
+		event(s, w, items(w, 1, 1, 101, 1))
+		local first = gets
+		for _ = 1, 5 do event(s, w, items(w, 1, 1, 101, 1)) end
+		-- one read: the SYNC_SECS read of the others' counts
+		T.truthy(gets - first <= 1, "the same second: no read for a write that cannot land, " .. tostring(gets - first))
+	end)
+	w.state.get = get
+end)
+
+T.test("12 months: an item with experience only, or with a surcharge only, counts", function()
+	for _, x in ipairs({ { { cargo_freshness__fare_max = 1 }, "xp only" }, { { cargo_freshness__xp_max = 1 }, "surcharge only" } }) do
+		local w = world()
+		w.limits[1][1] = { 0, 10 }
+		w.modParams = x[1]
+		local s = worker(w)
+		event(s, w, items(w, 3, 1, 101, 1))
+		closeMonth(w, s)
+		T.eq(slice(w).month_summary.v.rewarded, 3, x[2])
+		T.eq(model.windowCounts(slice(w).hist, 12)["1"]["1"], 3, x[2])
+	end
+end)
+
+T.test("12 months: the close keeps the sum of the months before the new one", function()
+	local w = world()
+	w.limits[1][1] = { 0, 100 }
+	local s = worker(w)
+	for _ = 1, 3 do
+		deliver(w, s, 4)
+		closeMonth(w, s)
+	end
+	local sl = slice(w)
+	T.eq(sl.win.m, sl.month)
+	T.eq(sl.win.t["1"]["1"], 12)
+	T.truthy(w.logsWith("rewarded 12m 12") == 1, "the month line has the 12-month count")
+end)
+
+T.test("design: a twelfth of the demand every month earns every month", function()
+	local w = world()
+	w.limits[1][1] = { 0, 120 }
+	local s = worker(w)
+	for m = 1, 24 do
+		T.eq(deliver(w, s, 10), 10, "month " .. m)
+		closeMonth(w, s)
+	end
+end)
+
+T.test("design: the whole demand in one month, then nothing for 11 months", function()
+	local w = world()
+	w.limits[1][1] = { 0, 120 }
+	local s = worker(w)
+	T.eq(deliver(w, s, 130), 120)
+	closeMonth(w, s)
+	for m = 2, 12 do
+		T.eq(deliver(w, s, 1), 0, "month " .. m)
+		closeMonth(w, s)
+	end
+	T.eq(deliver(w, s, 10), 10, "month 13: the flood left the ring")
+end)
+
+T.test("12 months: a late buffer's items join their closed month in hist", function()
+	local w = world()
+	w.limits[1][1] = { 0, 1000 }
+	local a = worker(w)
+	-- a keeps 4 unwritten (far from the cap: no near-cap write)
+	event(a, w, items(w, 4, 1, 101, 1))
+	T.eq((slice(w).cur.paid or {})["1"], nil, "not written before the close")
+	local b = worker(w)
+	event(b, w, items(w, 2, 1, 101, 1))
+	later(6, function() event(b, w, {}) end)
+	closeMonth(w)
+	a.update(nil, w.state, 1)
+	T.eq(slice(w).cur.st.lateItems, 4)
+	T.eq(model.windowCounts(slice(w).hist, 12)["1"]["1"], 6, "b's 2 + a's late 4")
+	-- a month closed with nothing written: the late items make its entry
+	local w2 = world()
+	w2.limits[1][1] = { 0, 1000 }
+	local a2 = worker(w2)
+	event(a2, w2, items(w2, 4, 1, 101, 1))
+	closeMonth(w2)
+	T.eq(#slice(w2).hist, 0)
+	a2.update(nil, w2.state, 1)
+	T.eq(model.windowCounts(slice(w2).hist, 12)["1"]["1"], 4)
+end)
+
+T.test("cost: a pair supplied steadily under its 12-month cap is not read near the cap every event", function()
+	local w = world()
+	w.limits[1][1] = { 0, 12000 }
+	local s = worker(w)
+	local k = 0
+	for _ = 1, 14 do
+		-- events 10 s apart: the SYNC_SECS limit alone would not hold reads back
+		for _ = 1, 10 do
+			k = k + 1
+			later(10 * k, function() event(s, w, items(w, 100, 1, 101, 1)) end)
+		end
+		later(10 * k + 5, function() closeMonth(w, s) end)
+	end
+	-- 11000 of 12000 from the 11 months before: the window (cap / 24 = 500,
+	-- more than FLUSH_ITEMS) is the second half of the month, not every
+	-- event as with half the cap
+	T.truthy(slice(w).month_summary.v.capReads <= 5, "cap reads " .. tostring(slice(w).month_summary.v.capReads))
+end)
+
+T.test("12 months: a worker in a month no update has closed yet counts the open month too", function()
+	local w = world()
+	w.limits[1][1] = { 0, 10 }
+	local s = worker(w)
+	deliver(w, s, 8)
+	later(6, function() event(s, w, {}) end)
+	-- the next month, with no update yet
+	w.gameTime = w.gameTime + MONTH
+	T.eq(deliver(w, worker(w), 5), 2)
+end)
+
+T.test("12 months: overPaid counts what the month paid past the cap left by the months before", function()
+	local w = world()
+	w.limits[1][1] = { 0, 10 }
+	local s = worker(w)
+	deliver(w, s, 6)
+	closeMonth(w, s)
+	-- two workers in the same second: b judges on its own view
+	local a, b = worker(w), worker(w)
+	event(a, w, items(w, 1, 1, 101, 1))
+	event(b, w, items(w, 1, 1, 101, 1))
+	event(a, w, items(w, 4, 1, 101, 1))
+	event(b, w, items(w, 4, 1, 101, 1))
+	later(6, function() event(a, w, {}); event(b, w, {}) end)
+	closeMonth(w, a, b)
+	local v = slice(w).month_summary.v
+	T.eq(v.inDemand - v.overPaid, 4, "4 left of 10 after the month before's 6")
+end)
+
+T.test("demand: one demand read per town and type per worker and month", function()
+	local w = world()
+	local s = worker(w)
+	event(s, w, items(w, 10, 1, 101, 1))
+	event(s, w, items(w, 10, 1, 102, 1))
+	T.eq(w.limitCalls, 1)
+	event(s, w, items(w, 1, 2, 101, 1))
+	T.eq(w.limitCalls, 2)
+end)
 
 T.test("demand: a full buffer (200 items) is written and the next worker caps on it", function()
 	local w = world()
@@ -294,17 +714,17 @@ T.test("demand: two workers, a few seconds apart, meet the cap (near-cap read an
 	event(b, w, items(w, 1, 1, 101, 1))
 	local paid = 0
 	local function count(r) for i = 1, 60 do if r and r[i] then paid = paid + 1 end end end
-	count(event(a, w, items(w, 60, 1, 101, 1)))
-	later(3, function() count(event(b, w, items(w, 60, 1, 101, 1))) end)
-	-- a: its first and 59 of 60 fill the demand; b: only its first, which
-	-- it paid before a counted anything
-	T.eq(paid, 59)
-	-- both write their buffers (time), then the month closes
-	later(6, function() event(a, w, {}); event(b, w, {}) end)
+	-- the pair is in the near-cap window from the start (FLUSH_ITEMS is
+	-- more than the cap): each worker read and wrote at its first item
+	later(2, function() count(event(a, w, items(w, 60, 1, 101, 1))) end)
+	later(5, function() count(event(b, w, items(w, 60, 1, 101, 1))) end)
+	-- a: 58 of 60 after both firsts; b: none
+	T.eq(paid, 58)
+	later(8, function() event(a, w, {}); event(b, w, {}) end)
 	closeMonth(w, a, b)
 	local v = slice(w).month_summary.v
-	T.eq(v.overPaid, 1, "the one item paid past the cap is counted")
-	T.eq(v.inDemand, 61); T.eq(v.over, 61)
+	T.eq(v.overPaid, 0, "nothing past the cap")
+	T.eq(v.inDemand, 60); T.eq(v.over, 62); T.eq(v.rewarded, 60)
 	T.truthy(v.capReads >= 1, "the state was read near the cap")
 end)
 
@@ -319,8 +739,10 @@ T.test("demand: within the same second the overshoot is bounded and counted", fu
 	later(6, function() event(a, w, {}); event(b, w, {}) end)
 	closeMonth(w, a, b)
 	local v = slice(w).month_summary.v
-	-- b judged its first half on its own view: at most half the cap over
-	T.truthy(v.overPaid > 0 and v.overPaid <= 30, "over " .. tostring(v.overPaid))
+	-- a's second event came within SYNC_SECS of its read and write, so its
+	-- 59 were not written when b judged: the overshoot is what another
+	-- worker had not written (at most FLUSH_ITEMS)
+	T.truthy(v.overPaid > 0 and v.overPaid <= 59, "over " .. tostring(v.overPaid))
 	T.eq(v.inDemand - v.overPaid, 60)
 end)
 
@@ -330,13 +752,33 @@ T.test("demand: a worker idle for SYNC_SECS reads the others' counts before judg
 	local a, b = worker(w), worker(w)
 	event(b, w, items(w, 1, 1, 101, 1))
 	event(a, w, items(w, 1, 1, 101, 1))
-	-- b goes on alone up to the cap (its counts written in the near-cap window)
-	event(b, w, items(w, 98, 1, 101, 1))
-	later(3, function()
-		-- a's own view is 1 of 100, far from its near-cap window: only its
-		-- read on waking tells it the pair is full
+	-- b goes on alone up to the cap (its counts written in the near-cap
+	-- window, SYNC_SECS after its first)
+	later(2, function() event(b, w, items(w, 98, 1, 101, 1)) end)
+	later(5, function()
+		-- a's own view is 2 of 100: only its read on waking tells it the
+		-- pair is full
 		T.eq(event(a, w, items(w, 5, 1, 101, 1)), nil)
 	end)
+end)
+
+T.test("demand: a big cap (cap / 24 window): another worker's unwritten items pass it by at most FLUSH_ITEMS", function()
+	local w = world()
+	w.limits[1][1] = { 0, 12000 }
+	local a, b = worker(w), worker(w)
+	-- a, far from the window, keeps 150 unwritten
+	T.eq(deliver(w, a, 150), 150)
+	-- b fills the cap in writes of FLUSH_ITEMS, never seeing a's 150
+	local paidB = 0
+	for _ = 1, 61 do paidB = paidB + deliver(w, b, 200) end
+	T.eq(paidB, 12000)
+	-- a on waking reads the state and stops
+	later(3, function() T.eq(deliver(w, a, 10), 0) end)
+	later(9, function() event(a, w, {}); event(b, w, {}) end)
+	closeMonth(w, a, b)
+	local v = slice(w).month_summary.v
+	T.eq(v.overPaid, 150, "a's unwritten items")
+	T.truthy(v.overPaid <= 200, "at most FLUSH_ITEMS")
 end)
 
 T.test("demand: setting x2 and no cap", function()
@@ -833,8 +1275,8 @@ local function aboard(w, byType)
 	w.add(70, "TRANSPORT_VEHICLE", {})
 end
 
-local function guiRead(w, entity)
-	_G.app = { getUserProfile = function() return { getLanguage = function() return { code = "ja" } end } end }
+local function guiRead(w, entity, lang)
+	_G.app = { getUserProfile = function() return { getLanguage = function() return { code = lang or "ja" } end } end }
 	local r = worker(w).guiHandleEvent(nil, w.state, w.guiState, "", card.UI_ID, card.EV_READ, { entity = entity })
 	_G.app = nil
 	return r
@@ -848,6 +1290,10 @@ T.test("GUI read: the vehicle's perishables only (fabric and coal left out), nam
 	T.eq(r.fresh.rows[1].name, "meat"); T.eq(r.fresh.rows[1].icon, "icon1.tga")
 	T.eq(r.fresh.rows[1].total, 2); T.eq(r.fresh.rows[1].inZone, 1)
 	T.eq(w.mapCalls, 1)
+	-- the percents in the player's language
+	local label = r.fresh.rows[1].fare.label
+	T.truthy(label:find("^%+%d+%%$"), label)
+	T.eq(guiRead(w, 70, "fr").fresh.rows[1].fare.label, (label:gsub("%%", "\194\160%%")))
 	-- nothing perishable aboard: false, without the map read
 	local w2 = world()
 	aboard(w2, { [4] = { 0.9 } })
@@ -1045,8 +1491,14 @@ T.test("plugin: the design's rows - booster table, green or grey cells, clock li
 	for _, c in ipairs(c1) do T.eq(c.meta.class, "boosted") end
 	local first = c1[1].layout.children[1]
 	T.eq(first.w, "IconAndLabelWidget"); T.eq(first.icon, "meat.tga"); T.eq(first.iconTooltip, "肉"); T.eq(first.count, "2/2"); T.eq(first.countTooltip, "ct")
-	local bar = c1[2].layout.children[1]
-	T.eq(bar.w, "ProgressDisplay"); T.eq(bar.value, 0.8); T.eq(bar.extraValue, 0); T.eq(bar.text, "80%"); T.eq(bar.tooltip, "bt")
+	-- the bar with its text laid over (the tooltip over the text too)
+	local holder = c1[2].layout.children[1]
+	T.eq(holder.w, "Component"); T.eq(holder.meta.class, "aom-fresh-bar")
+	local over = holder.layout
+	T.eq(over.w, "FloatingLayout")
+	local bar = over.children[1].item
+	T.eq(bar.w, "ProgressDisplay"); T.eq(bar.value, 0.8); T.eq(bar.extraValue, 0); T.eq(bar.text, nil); T.eq(bar.tooltip, "bt")
+	T.eq(over.children[2].item.text, "80%"); T.eq(over.children[2].item.meta.tooltip, "bt")
 	local eff = c1[3].layout.children[1]
 	T.eq(eff.w, "IconLabelIndicator"); T.eq(eff.meta.class, "boost-factor-indicator"); T.eq(eff.label, "+30%")
 	T.eq(eff.iconPath, "::/gui/entity_window/icons/preference_price.tga")
@@ -1058,7 +1510,8 @@ T.test("plugin: the design's rows - booster table, green or grey cells, clock li
 	-- vegetables: grey (no boosted cell), the bar's grey extra part, the clock grey
 	local c3 = trs[3].cells
 	for _, c in ipairs(c3) do T.eq(c.meta.class, "") end
-	T.eq(c3[2].layout.children[1].value, 0); T.eq(c3[2].layout.children[1].extraValue, 0)
+	local vegBar = c3[2].layout.children[1].layout.children[1].item
+	T.eq(vegBar.value, 0); T.eq(vegBar.extraValue, 0)
 	T.eq(trs[4].cells[2].layout.children[2].meta.class, "font-scale-annotation, aom-note")
 	T.eq(trs[4].cells[2].layout.children[1].meta.class, "aom-fresh-watch, aom-note", "the watch grey too")
 	T.eq(trs[2].cells[2].layout.children[1].meta.class, "aom-fresh-watch")
@@ -1078,6 +1531,61 @@ T.test("plugin: the design's rows - booster table, green or grey cells, clock li
 	T.eq(#(B.tree(R.fn({ entityId = 70, ownershipState = "Other" })).children or {}), 0)
 	T.eq(#(B.tree(R.fn({ entityId = 71, ownershipState = "Player" })).children or {}), 0)
 	api.gui = nil
+end)
+
+-- the rows of a card of one type, built by the plugin's rows() with base's
+-- ProgressDisplay recorded; returns the node in the bar's cell
+local function barCell(bar)
+	local _, _, B = pluginWorld(true)
+	local t = T.mock.useFn("hummer_age_of_mobility::/features/cargo_freshness/vehicle_eow.script@_testing")
+	local mods = { entity_window_util = { ProgressDisplay = B.recipe("ProgressDisplay") } }
+	local out = t.rows(B.b, mods, nil, { title = "x", rows = { { name = "肉", icon = "m.tga", inZone = 1, total = 1, bar = bar, fare = {}, clock = {} } } })
+	local tbl = B.tree(out[1])
+	return tbl.layout.rows[1].cells[2].layout.children[1]
+end
+
+T.test("bar: the tooltip over its text too (base's ProgressDisplay gives it the bars only), the bars as before", function()
+	for _, on in ipairs({ true, false }) do
+		-- in a Component of AoM's class (card.css.lua sizes it as base's booster bar)
+		local holder = barCell({ value = 0.8, on = on, text = "80%", tooltip = "bt" })
+		T.eq(holder.w, "Component"); T.eq(holder.meta.class, "aom-fresh-bar")
+		local over = holder.layout
+		T.eq(over.w, "FloatingLayout")
+		T.eq(#over.children, 2)
+		local bars, text = over.children[1], over.children[2]
+		T.eq(bars.w, "FloatingLayoutChild"); T.eq(bars.v, -1); T.eq(bars.h, -1)
+		T.eq(bars.item.w, "ProgressDisplay")
+		-- on: base's main bar; off: the extra (grey) one, as before
+		T.eq(bars.item.value, on and 0.8 or 0); T.eq(bars.item.extraValue, on and 0 or 0.8)
+		T.eq(bars.item.tooltip, "bt"); T.eq(bars.item.text, nil, "the text drawn once, over the bars")
+		T.eq(text.w, "FloatingLayoutChild"); T.eq(text.v, 0.5); T.eq(text.h, 0.5)
+		T.eq(text.item.w, "TextView"); T.eq(text.item.text, "80%")
+		T.eq(text.item.meta.class, "font-scale-annotation"); T.eq(text.item.meta.tooltip, "bt")
+	end
+end)
+
+T.test("bar: a text only or a tooltip only: base's ProgressDisplay as before", function()
+	for _, on in ipairs({ true, false }) do
+		local p = barCell({ value = 0.6, on = on, text = "60%" })
+		T.eq(p.w, "ProgressDisplay"); T.eq(p.text, "60%"); T.eq(p.tooltip, nil); T.eq(p.meta, nil)
+		T.eq(p.value, on and 0.6 or 0); T.eq(p.extraValue, on and 0 or 0.6)
+		p = barCell({ value = 0.6, on = on, tooltip = "bt" })
+		T.eq(p.w, "ProgressDisplay"); T.eq(p.tooltip, "bt"); T.eq(p.text, nil)
+		T.eq(p.value, on and 0.6 or 0); T.eq(p.extraValue, on and 0 or 0.6)
+	end
+end)
+
+T.test("bar: without base's FloatingLayout, base's ProgressDisplay as before; without ProgressDisplay a plain bar", function()
+	local _, _, B = pluginWorld(true)
+	local t = T.mock.useFn("hummer_age_of_mobility::/features/cargo_freshness/vehicle_eow.script@_testing")
+	local plain = { type = B.b.type }
+	for _, k in ipairs({ "Component", "BoxLayout", "ProgressBar", "TextView", "ImageView", "Row", "TableLayout" }) do plain[k] = B.b[k] end
+	local c = { title = "x", rows = { { name = "肉", icon = "m.tga", bar = { value = 0.8, on = true, text = "80%", tooltip = "bt" }, fare = {}, clock = {} } } }
+	local mods = { entity_window_util = { ProgressDisplay = B.recipe("ProgressDisplay") } }
+	local p = B.tree(t.rows(plain, mods, nil, c)[1]).layout.rows[1].cells[2].layout.children[1]
+	T.eq(p.w, "ProgressDisplay"); T.eq(p.text, "80%"); T.eq(p.tooltip, "bt"); T.eq(p.value, 0.8); T.eq(p.extraValue, 0)
+	p = B.tree(t.rows(B.b, {}, nil, c)[1]).layout.rows[1].cells[2].layout.children[1]
+	T.eq(p.w, "ProgressBar"); T.eq(p.value, 0.8); T.eq(p.meta.tooltip, "bt"); T.eq(p.meta.class, "font-scale-annotation")
 end)
 
 T.test("plugin without base's parts: plain icon, count, bar and label; odd answers do not raise", function()
@@ -1112,4 +1620,7 @@ T.test("css: the watch at 16 beside its text, the grey note by base's NeutralLig
 	T.eq(rules["!aom-fresh-clock ImageView!aom-fresh-watch"].size[1], 16)
 	T.near(rules["TextView!aom-note"].color[1], 0xb3 / 255, 1e-9)
 	T.near(rules["!aom-fresh-clock ImageView!aom-note"].color[1], 0xb3 / 255, 1e-9)
+	-- the bar with its text laid over: sized and padded as base's booster bar
+	T.eq(table.concat(rules["!booster-widget R::Component!aom-fresh-bar"].size, ","), "-1,-1")
+	T.eq(table.concat(rules["!booster-widget !aom-fresh-bar TextView"].padding, ","), "0,8,0,0")
 end)

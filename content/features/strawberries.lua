@@ -39,13 +39,14 @@ local engine = require "hummer_age_of_mobility::/core/engine.lua"
 local text = require "hummer_age_of_mobility::/core/text.lua"
 local defs = require "hummer_age_of_mobility::/features/strawberries/defs.lua"
 local devTests = require "hummer_age_of_mobility::/features/dev_tests/switch.lua"
+local outbox = require "hummer_age_of_mobility::/features/industry_unlock/outbox.lua"
 
 local F = {}
 
 F.id = "strawberries"
 F.name = { ja = "いちご", en = "Strawberries" }
 F.description = {
-	ja = "新しい生鮮の品目「いちご」（期限450秒、肉の半分）を足します。1個あたりの町の経験値はバニラの野菜の8倍です。バニラで最高速度80km/h以上の貨物車両が初めて出る1910年（それより後に始めたゲームではすぐ）に、その時点で一番大きい町がいちごを求めるようになり、同時に産地の「いちご農園」が1つだけ拓かれます。農園は、いちごを求める町の範囲の外で、その中心から一定の距離（初期設定4km）以上離れた所のうち一番近い、ほかの町のそばに置きます。その距離の場所が無い小さいマップでは、置ける中で一番遠い場所に置きます。決まりに反する需要は外し、農園が閉鎖されたら別の場所に拓き直します。いちごは町の商業の品目の数に入るので、いちごを求める町ではバニラの商業の品目が1つ少なくなります。品目と産地はこの機能をオフにしても残ります。",
+	ja = "新しい生鮮の品目「いちご」（期限450秒、肉の半分）を追加します。1個あたりの町の経験値はバニラの野菜の8倍です。バニラで最高速度80km/h以上の貨物車両が初めて出る1910年（それより後に始めたゲームではすぐ）に、その時点で一番大きい町がいちごを求めるようになり、同時に産地の「いちご農園」が1つだけ拓かれます。農園は、いちごを求める町の範囲の外で、その中心から一定の距離（初期設定4km）以上離れた所のうち一番近い、ほかの町のそばに設置されます。その距離の場所が無い小さいマップでは、できるだけ遠い場所に設置されます。決まりに反する需要は外し、農園が閉鎖されたら別の場所に拓き直します。いちごは町の商業の品目の数に入るので、いちごを求める町ではバニラの商業の品目が1つ少なくなります。品目と産地はこの機能をオフにしても残ります。",
 	en = "Adds a new fresh cargo, strawberries (450 s deadline, half of meat's). Each item earns eight times the town experience of vanilla's vegetables. In 1910, when vanilla's first freight vehicle of 80 km/h or more comes out (at once in a game started later), the biggest town starts asking for strawberries, and at the same time a single strawberry farm opens. It goes near another town, at the nearest spot outside the area of any town that wants strawberries and at least a set distance (4 km by default) from its centre; on a small map with no spot that far, it goes to the farthest spot there is. A demand that breaks this is taken off again, and a closed farm opens again elsewhere. Strawberries count among a town's commercial cargo types, so a town that asks for them has one fewer vanilla commercial cargo. The cargo and the farm stay when this feature is off.",
 }
 F.defaultEnabled = true
@@ -55,7 +56,7 @@ F.params = {
 		key = "min_km",
 		name = { ja = "需要する町から離す距離", en = "Distance from demanding towns" },
 		tooltip = {
-			ja = "いちご農園は、いちごを需要する町の中心からこの距離の内には置きません（町の範囲の外でも）。期限が短い（450秒）ので、初期設定の4kmは、1910年の速い列車なら急げば間に合い、トラックでは1960年代まで間に合わない距離です。この距離の場所が無い小さいマップでは、置ける中で一番遠い場所に置きます。すでにある農園は、設定を変えても動かしません。",
+			ja = "いちご農園は、いちごを需要する町の中心からこの距離の内には設置されません（町の範囲の外でも）。期限が短い（450秒）ので、初期設定の4kmは、1910年の速い列車なら急げば間に合い、トラックでは1960年代まで間に合わない距離です。この距離の場所が無い小さいマップでは、できるだけ遠い場所に設置されます。すでにある農園は、設定を変えても動かしません。",
 			en = "The strawberry farm is never placed within this distance of the centre of a town that demands strawberries (outside its area too). The deadline is short (450 s): at the default 4 km, a fast train of 1910 makes it if hurried, and trucks do not until the 1960s. On a small map with no spot this far, the farm goes to the farthest spot there is. A farm already standing stays where it is when this is changed.",
 		},
 		-- D-20261118-19: 4 km by default. 1 and 2 km are gone (a short hop
@@ -76,7 +77,7 @@ F.params = {
 		key = "dev_card",
 		name = { ja = "開発用：町ウィンドウのセクション", en = "Developer: town window section" },
 		tooltip = {
-			ja = "町ウィンドウに、いちごの需要を足す・農園を置くボタンを出します（試験用。ふつうはオフ）。「開発用の試験の機能」もオンのときだけ出ます。",
+			ja = "町ウィンドウに、いちごの需要を追加する・農園を設置するボタンを出します（試験用。ふつうはオフ）。「開発用の試験の機能」もオンのときだけ出ます。",
 			en = "Shows buttons in the town window that add the strawberry demand or place the farm (for testing; normally off). Shown only while \"Development test tools\" is on as well.",
 		},
 		uiType = "Button",
@@ -93,8 +94,8 @@ F.strings = {
 	farm_name = { ja = "いちご農園", en = "Strawberry farm" },
 	farm_desc = { ja = "いちごを作る農園。肥料で増産できます。", en = "A farm growing strawberries. Fertilizer boosts it." },
 	card_title = { ja = "いちご（開発用）", en = "Strawberries (developer)" },
-	place_button = { ja = "この町の近くにいちご農園を置く", en = "Place the strawberry farm near this town" },
-	demand_button = { ja = "この町にいちごの需要を足す", en = "Add strawberry demand to this town" },
+	place_button = { ja = "この町の近くにいちご農園を設置する", en = "Place the strawberry farm near this town" },
+	demand_button = { ja = "この町にいちごの需要を追加する", en = "Add strawberry demand to this town" },
 	has_demand = { ja = "この町はいちごを需要しています。", en = "This town demands strawberries." },
 	no_demand = { ja = "この町はいちごを需要していません。", en = "This town does not demand strawberries." },
 	farms = { ja = "マップのいちご農園: {1}", en = "Strawberry farms on the map: {1}" },
@@ -174,10 +175,15 @@ local function cargoId()
 	return found
 end
 
+-- the demands handed to industry_unlock that the towns do not show yet
+-- (outbox.lua), laid over the needs read for the length of one game
+-- script call (step); nil elsewhere. Not kept: set from the state each call
+local overlayEdits = nil
+
 -- a town's cargo needs as ids per district ({{id...}, ...}), nil when
 -- unreadable. The component holds { cargo type, factor } pairs per
 -- district (town_growth.script.tl reads cargoTypeAndFactor[1]).
-local function needsOf(town)
+local function rawNeedsOf(town)
 	local t = engine.getComp(town, CT("TOWN"))
 	if not t then return nil end
 	local raw = try(function() return t.cargoNeeds end)
@@ -191,6 +197,29 @@ local function needsOf(town)
 		end
 	end
 	return out
+end
+
+-- the needs as this call sees them: with a handed-over demand laid over
+local function needsOf(town)
+	local out = rawNeedsOf(town)
+	local e = out and overlayEdits and overlayEdits[tostring(town)]
+	if e then return outbox.overlay(out, e) end
+	return out
+end
+
+-- A town's needs sent: by its own command, or, while industry_unlock is
+-- on, handed to that feature's one command a town and month (outbox.lua;
+-- the command replaces all of a town's needs, two in a month lose one).
+-- cargo, add: the change itself (strawberries added or taken off).
+local function sendNeeds(ctx, s, town, needs, cargo, add)
+	if outbox.routed(ctx) then
+		outbox.record(s, town, cargo, add)
+		overlayEdits = s.needsEdits
+		return true
+	end
+	return pcall(function()
+		api.cmd.sendCommand(api.cmd.makeTownUpdateCargoNeedsCmd(town, needs, true))
+	end)
 end
 
 local function demands(town, id)
@@ -351,9 +380,7 @@ local function startDemand(ctx, s, req)
 		ctx.log.info(string.format("demand: %s (town %s) already demands strawberries (cargo %d)", engine.nameOf(town), tostring(town), id))
 		return
 	end
-	local ok, err = pcall(function()
-		api.cmd.sendCommand(api.cmd.makeTownUpdateCargoNeedsCmd(town, new, true))
-	end)
+	local ok, err = sendNeeds(ctx, s, town, new, id, true)
 	if not ok then
 		ctx.log.warn("demand for " .. engine.nameOf(town) .. ": command not sent: " .. tostring(err))
 		return
@@ -640,12 +667,6 @@ local function townSizes()
 	return out
 end
 
-local function sendNeeds(town, needs)
-	return pcall(function()
-		api.cmd.sendCommand(api.cmd.makeTownUpdateCargoNeedsCmd(town, needs, true))
-	end)
-end
-
 -- Once a game month, with nothing else in progress: from START_YEAR on,
 -- rule-breaking demands off, a demand for the biggest town allowed when
 -- no town has one, the farm when there is none (near another town, at the
@@ -698,10 +719,10 @@ local function announced(a)
 end
 
 -- the demand for town, sent; true when sent
-local function addDemand(ctx, id, town, why)
+local function addDemand(ctx, s, id, town, why)
 	local new, added = defs.needsWith(needsOf(town), id)
 	if not added then return true end
-	if not sendNeeds(town, new) then return false end
+	if not sendNeeds(ctx, s, town, new, id, true) then return false end
 	ctx.log.info(string.format("demand: strawberries (cargo %d) added to %s (town %s), %s",
 		id, engine.nameOf(town), tostring(town), why))
 	return true
@@ -754,7 +775,7 @@ afterFarm = function(ctx, s, spots, towns, demand, minM, pending, quiet)
 			ctx.log.info("monthly look: the farm stands, but no town may take the demand now (the farm's rules), next month again")
 			return
 		end
-		if not addDemand(ctx, id, pick.id, string.format("the farm standing near %s", near and engine.nameOf(near) or "?")) then return end
+		if not addDemand(ctx, s, id, pick.id, string.format("the farm standing near %s", near and engine.nameOf(near) or "?")) then return end
 		a.town, a.pending = pick.id, nil
 		if announced(a) then
 			if quiet then return end
@@ -857,7 +878,7 @@ local function autoStep(ctx, s)
 			local ok, why, farm = defs.demandAllowed(t, towns, spots, minM)
 			if not ok then
 				local new, removed = defs.needsWithout(needsOf(t.id), id)
-				if removed and sendNeeds(t.id, new) then
+				if removed and sendNeeds(ctx, s, t.id, new, id, false) then
 					demand[t.id], taken[t.id] = nil, true
 					if a.town == t.id then a.town = nil end
 					ctx.log.info(string.format("demand taken off %s (town %s): %s (farm %s, keep %.0f m)",
@@ -930,6 +951,8 @@ end
 -- per worker, only to skip work: one look at the state a second
 local lastLook = nil
 
+local stepBody
+
 -- fromEvent: called from an event, at once (the once-a-second limit is
 -- the update's)
 local function step(ctx, fromEvent)
@@ -938,6 +961,23 @@ local function step(ctx, fromEvent)
 	lastLook = now
 	local s = ctx.state:get()
 	if ctx.state:broken() then return end
+	-- the demands handed to industry_unlock: dropped once the towns show
+	-- them (or when it is off again: then this feature sends its own), the
+	-- rest laid over the needs read in this call
+	local cleared = false
+	if outbox.routed(ctx) then
+		cleared = outbox.clearTaken(s, rawNeedsOf)
+		overlayEdits = s.needsEdits
+	elseif s.needsEdits ~= nil then
+		s.needsEdits, cleared = nil, true
+	end
+	local ok, err = pcall(stepBody, ctx, fromEvent, now, s)
+	overlayEdits = nil
+	if cleared then ctx.state:set(s) end
+	if not ok then error(err, 0) end
+end
+
+stepBody = function(ctx, fromEvent, now, s)
 	local q = type(s.queue) == "table" and s.queue or {}
 	if not s.busy and #q == 0 then
 		-- the monthly look, when nothing else is in progress (and never from

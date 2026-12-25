@@ -6,9 +6,12 @@
 -- (306 vanilla models, 2026-11-16): rail lives no longer than a tram.
 -- Here each carrier gets a lifespan of at least its realistic guide
 -- (vehicle_lifespans/model.lua M.YEARS): road 15, rail 35 (a setting),
--- water 30, air 25 years. Trams keep vanilla's (a decision: they
--- are strong enough already). A model with a longer one keeps it
--- (never shortened), one without a lifespan stays without.
+-- water 30, air 25 years. Powered trams keep vanilla's (a decision:
+-- they are strong enough already). Unpowered rail and tram models
+-- (coaches, wagons, trailer cars) get the rail years as the locomotives
+-- do (D-20261206-15, model.lua M.UNPOWERED_AS_RAIL). A model with a
+-- longer one keeps it (never shortened), one without a lifespan stays
+-- without.
 --
 -- A feature of its own, not part of vehicle_aging: it is a load-time
 -- change of the models (loadModel), active from the next load, and it also
@@ -20,9 +23,11 @@
 local engine = require "hummer_age_of_mobility::/core/engine.lua"
 local clock = require "hummer_age_of_mobility::/core/clock.lua"
 local text = require "hummer_age_of_mobility::/core/text.lua"
+local number = require "hummer_age_of_mobility::/core/number.lua"
 local model = require "hummer_age_of_mobility::/features/vehicle_lifespans/model.lua"
 -- the vehicle window's read and tick are vehicle_aging's (its plugin shows
--- either feature's line)
+-- this feature's rail line only with vehicle_aging off: on, its bar has
+-- the lifespan, D-20261216-01)
 local aging = require "hummer_age_of_mobility::/features/vehicle_aging/model.lua"
 
 local F = {}
@@ -30,8 +35,8 @@ local F = {}
 F.id = "vehicle_lifespans"
 F.name = { ja = "車両の耐用年数（鉄道は長持ち）", en = "Vehicle lifespans (rail lasts longer)" }
 F.description = {
-	ja = "車両の耐用年数を種類ごとの現実の目安にそろえます。バス・トラック15年、鉄道（機関車・電車・気動車・客車・貨車）35年（設定）、船30年、飛行機25年。トラムはバニラの値を使います。バニラの値の方が長い車両はそのままで、短くはしません。バニラの表示する耐用年数と、車両の経年劣化が始まる時期に効きます。",
-	en = "Sets vehicle lifespans to a realistic guide per kind: buses and trucks 15 years, rail (locomotives, multiple units, coaches and wagons) 35 (a setting), ships 30, planes 25. Trams keep their vanilla lifespans. A vehicle with a longer vanilla lifespan keeps it; none is shortened. Applies to the lifespan vanilla shows and to when vehicle ageing starts.",
+	ja = "車両の耐用年数を種類ごとの現実の目安にそろえます。バス・トラック15年、鉄道（機関車・電車・気動車・客車・貨車）35年（設定）、船30年、飛行機25年。トラムの動力車はバニラの値を使い、トラムの動力のない車両は鉄道と同じ年数です。バニラの値の方が長い車両はそのままで、短くはしません。バニラの表示する耐用年数と、車両の経年劣化が始まる時期に効きます。",
+	en = "Sets vehicle lifespans to a realistic guide per kind: buses and trucks 15 years, rail (locomotives, multiple units, coaches and wagons) 35 (a setting), ships 30, planes 25. Powered trams keep their vanilla lifespans; unpowered tram cars take the rail lifespan. A vehicle with a longer vanilla lifespan keeps it; none is shortened. Applies to the lifespan vanilla shows and to when vehicle ageing starts.",
 }
 F.defaultEnabled = true
 
@@ -40,8 +45,8 @@ F.params = {
 		key = "rail_years",
 		name = { ja = "鉄道車両の耐用年数", en = "Rail vehicle lifespan" },
 		tooltip = {
-			ja = "機関車・電車・気動車・客車・貨車の耐用年数（これより長いバニラの値はそのまま）。",
-			en = "Lifespan of locomotives, multiple units, coaches and wagons (a longer vanilla value is kept).",
+			ja = "機関車・電車・気動車・客車・貨車と、トラムの動力のない車両の耐用年数（これより長いバニラの値はそのまま）。",
+			en = "Lifespan of locomotives, multiple units, coaches and wagons, and of unpowered tram cars (a longer vanilla value is kept).",
 		},
 		values = {
 			{ value = 30, ja = "30年", en = "30 years" },
@@ -54,7 +59,7 @@ F.params = {
 		key = "other_mods",
 		name = { ja = "ほかの MOD の車両", en = "Other mods' vehicles" },
 		tooltip = {
-			ja = "ほかの MOD が足した車両にも同じ規則を当てるか（種類が読める車両だけ）。",
+			ja = "ほかの MOD が追加した車両にも同じ規則を当てるか（種類が読める車両だけ）。",
 			en = "Whether vehicles added by other mods follow the same rule (those whose kind can be read).",
 		},
 		values = {
@@ -135,9 +140,9 @@ local function railLine(ctx, entity, lang)
 	local want = tonumber(ctx.options.rail_years)
 	if not life or not want or life + 1 < want * model.YEAR_SECONDS then return nil end
 	local y = life / model.YEAR_SECONDS
-	local s = text.get(F.id, "vehicle_rail", F.strings.vehicle_rail, lang or text.language())
-	local n = (string.format("%.1f", y):gsub("%.0$", ""))
-	return { rail = (s:gsub("{1}", n)) }
+	lang = lang or text.language()
+	local s = text.get(F.id, "vehicle_rail", F.strings.vehicle_rail, lang)
+	return { rail = (s:gsub("{1}", number.short(y, 1, lang))) }
 end
 
 -- per GUI Lua state, only to skip work: by the clock, by frames without one

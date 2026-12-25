@@ -5,12 +5,11 @@
 -- (price_index/bill.lua has its shape) cut down to the vehicle rows, plus
 -- the fleet's weights per carrier:
 --   { month = 22811, year = 1900, read = true,
---     ytd = { ["ROAD.vehicle"] = { y1900 = -1200, y1899 = -9000 }, ["ROAD.vmaint"] = ... },
---     years = { y1900 = true }, alias = { TRAM = "ROAD" },
+--     total = { ["ROAD.vehicle"] = -9000, ["ROAD.vmaint"] = ... }, alias = { TRAM = "ROAD" },
 --     weights = { ROAD = { all = 5000, pass = 3000, n = 4, np = 2 } } }
 -- What a carrier spent between two snapshots is the change of its vehicle
--- running cost and vehicle maintenance rows (bill.delta: the year-to-date
--- values over the years from the older snapshot's year on). Those rows
+-- running cost and vehicle maintenance rows (bill.delta; total: summed
+-- since the company began). Those rows
 -- hold vanilla's amounts (the running costs and the maintenance worked out
 -- from them with the price index in them: price_index writes it into the
 -- models, D-20261124-05) and every booking of the mod in them:
@@ -93,8 +92,7 @@ end
 -- The subsidy for the time between prev and now at rate (0..1, the
 -- setting's factor in it). Returns nil when there is nothing to work on
 -- (no prev, the same month or time going back), else
---   { months, read = both tables read, lostYear (the older year's column
---     missing: its rest is not in spent),
+--   { months, read = both tables read,
 --     carriers = { { carrier, spent, share, cost, amount } ... } (spent:
 --     the rows' cost, positive; cost: the passengers' part; amount: the
 --     subsidy, positive, rounded),
@@ -113,25 +111,18 @@ function M.compute(prev, now, rate)
 	for _, w in pairs(nowW) do out.vehicles, out.passVehicles = out.vehicles + w.n, out.passVehicles + w.np end
 	if not out.read then return out end
 	-- a carrier read as another's before and as its own now has no base of
-	-- its own (bill.compute: its year to date would show as one month)
+	-- its own (bill.compute: its whole total would show as one month)
 	local noBase = {}
 	if type(prev.alias) == "table" then
 		for c in pairs(prev.alias) do
 			if not alias[c] then noBase[c] = true end
 		end
 	end
-	local py = num(prev.year)
-	if py and num(now.year) and num(now.year) > py and type(now.years) == "table" and not now.years[bill.yearKey(py)] then
-		out.lostYear = py
-	end
-	local pYtd = type(prev.ytd) == "table" and prev.ytd or {}
-	local nYtd = type(now.ytd) == "table" and now.ytd or {}
 	for _, c in ipairs(M.CARRIERS) do
 		if not alias[c] and not noBase[c] then
 			local spent = 0
 			for _, kind in ipairs(M.KINDS) do
-				local k = bill.key(c, kind)
-				local d = bill.delta(pYtd[k], nYtd[k], py)
+				local d = bill.delta(prev.total, now.total, bill.key(c, kind))
 				-- a refund (a vehicle sold, as price_index takes it) is no cost
 				if d < 0 then spent = spent - d end
 			end
@@ -149,9 +140,9 @@ end
 
 -- The snapshot cut down to what the subsidy needs: the vehicle rows only
 -- (the state stays small; price_index keeps its own copy of the rest)
-function M.vehicleRows(ytd)
+function M.vehicleRows(total)
 	local out = {}
-	for k, v in pairs(type(ytd) == "table" and ytd or {}) do
+	for k, v in pairs(type(total) == "table" and total or {}) do
 		local kind = type(k) == "string" and k:match("%.([^.]+)$") or nil
 		if kind == "vehicle" or kind == "vmaint" then out[k] = v end
 	end

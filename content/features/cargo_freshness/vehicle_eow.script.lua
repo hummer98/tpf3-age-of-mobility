@@ -70,12 +70,13 @@ local function rows(b, m, icon, c)
 		end
 		local bar = type(r.bar) == "table" and r.bar or {}
 		local v = math.max(0, math.min(1, tonumber(bar.value) or 0))
-		local barNode
-		if ewu and ewu.ProgressDisplay then
-			-- at the full surcharge base's main bar (green in a boosted cell),
-			-- after it the extra one (grey), as base's waiting boosters
-			barNode = ewu.ProgressDisplay{ value = bar.on and v or 0, extraValue = bar.on and 0 or v, text = bar.text, tooltip = bar.tooltip }
-		else
+		-- at the full surcharge base's main bar (green in a boosted cell),
+		-- after it the extra one (grey), as base's waiting boosters; the text
+		-- laid over with the tooltip too (card_ui.progressDisplay: base's
+		-- ProgressDisplay gives it to the bars only), in a Component sized as
+		-- base's booster bar (card.css.lua !aom-fresh-bar)
+		local barNode = ui.progressDisplay(b, ewu, { value = bar.on and v or 0, extraValue = bar.on and 0 or v, text = bar.text, tooltip = bar.tooltip, class = "aom-fresh-bar" })
+		if not barNode then
 			barNode = b.ProgressBar{ meta = { class = "font-scale-annotation", tooltip = bar.tooltip }, value = v }
 		end
 		local fare = type(r.fare) == "table" and r.fare or {}

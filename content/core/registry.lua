@@ -45,6 +45,13 @@ local FIELDS = {
 	id = "string", name = "table", description = "table", defaultEnabled = "boolean", params = "table",
 	modifiers = "table", preRunFn = "function", postRunFn = "function", gameScript = "table", gui = "table", strings = "table",
 	runtimeStrings = "table",
+	-- alwaysModifiers: modifiers installed whether the feature is on or off
+	-- (not for a hidden one), for what AoM keeps right as long as it is
+	-- loaded at all; ctx.options.enabled tells the switch. emission_factors
+	-- wraps the emissions game script this way, as the town pollution
+	-- rating formula it keeps there is not tied to its switch (D-20261211-08
+	-- addendum 1)
+	alwaysModifiers = "table",
 	-- hidden = true: kept in the mod, off, and not offered in the settings
 	-- (tools/generate.lua writes no param for it and leaves it out of the
 	-- mod's description); it needs defaultEnabled = false
@@ -145,9 +152,11 @@ function M.validate(f, name)
 	if type(f.params) == "table" and #f.params ~= count(f.params) then
 		errors[#errors + 1] = where .. ".params: list expected (no named keys)"
 	end
-	for kind, fn in pairs(type(f.modifiers) == "table" and f.modifiers or {}) do
-		if type(kind) ~= "string" or type(fn) ~= "function" then
-			errors[#errors + 1] = where .. ".modifiers: { <modifier kind> = function } expected"
+	for _, field in ipairs({ "modifiers", "alwaysModifiers" }) do
+		for kind, fn in pairs(type(f[field]) == "table" and f[field] or {}) do
+			if type(kind) ~= "string" or type(fn) ~= "function" then
+				errors[#errors + 1] = where .. "." .. field .. ": { <modifier kind> = function } expected"
+			end
 		end
 	end
 	if type(f.gameScript) == "table" then
@@ -233,6 +242,17 @@ end
 
 -- on/off switch: index 1 = off, 2 = on (the order in mod.json)
 M.SWITCH_VALUES = { false, true }
+
+-- The options the modifiers of this Lua state were installed with (the
+-- load's runFn, dispatch.installModifiers), nil before. For a script the
+-- core does not run, in a Lua state where runFn ran: the base's workers
+-- script AoM points at its copy (industry_upgrades/workers_script.lua) has
+-- no ctx, and getModParams read there gave the development test tools off
+-- while they were on (seen in an e2e).
+M.loadOptions = nil
+function M.noteLoadOptions(opts)
+	if type(opts) == "table" then M.loadOptions = opts end
+end
 
 function M.switchDefault(f)
 	return f.defaultEnabled == false and 1 or 2

@@ -112,97 +112,6 @@ T.test("options: on by default", function()
 	T.eq(T.options({ f }, { passenger_speed_xp = 1 }).passenger_speed_xp.enabled, false)
 end)
 
--- base's town cars (build 40444, base/content/vehicle/car/*.mdl:
--- metadata.availability, metadata.car.spawnWeight, landVehicle.topSpeed)
-local BASE_CARS = {
-	{ "coach_01", 1900, 1920, 4.72222, 1 }, { "coach_02", 1900, 1920, 4.72222, 1 }, { "coach_03", 1900, 1920, 4.72222, 1 },
-	{ "coach_04", 1905, 1925, 5.55556, 1 }, { "coach_05", 1905, 1925, 5.55556, 1 }, { "coach_06", 1905, 1925, 5.55556, 1 },
-	{ "benz_car", 1908, 1928, 6.94444, 1 }, { "model_t", 1915, 1940, 8.33333, 1 }, { "austin7", 1925, 1945, 9.72222, 1 },
-	{ "duesenberg", 1930, 1960, 13.8889, 0.4 }, { "v8", 1934, 1964, 13.8889, 1 }, { "avant", 1947, 1977, 16.6667, 1 },
-	{ "juvaquatra", 1947, 1977, 16.6667, 1 }, { "tatra_t600", 1948, 1978, 16.6667, 1 }, { "2cv", 1952, 1982, 19.4444, 1 },
-	{ "pickup", 1955, 1985, 19.4444, 1 }, { "t1_samba", 1960, 1990, 22.2222, 1 }, { "fiat500", 1963, 1993, 22.2222, 1 },
-	{ "beetle", 1966, 1996, 22.2222, 1 }, { "mustang", 1968, 1998, 26.3889, 0.4 }, { "c3", 1969, 1999, 26.3889, 0.2 },
-	{ "trabant_601", 1975, 2005, 23.6111, 1 }, { "datsun_240z", 1978, 2008, 25, 1 }, { "slc_c107", 1984, 2014, 27.7778, 0.8 },
-	{ "caprice", 1986, 2016, 27.7778, 1 }, { "civic", 1988, 2018, 27.7778, 1 }, { "golf2", 1991, 2021, 30.5556, 1 },
-	{ "hilux", 1995, 2025, 30.5556, 1 }, { "v70", 1999, 2029, 30.5556, 1 }, { "skyline", 2002, 0, 33.3333, 0.4 },
-	{ "yaris", 2003, 2033, 33.3333, 1 }, { "grand_cherokee", 2004, 2034, 33.3333, 1 }, { "488gtb", 2005, 0, 33.3333, 0.2 },
-	{ "e_class", 2010, 0, 33.3333, 1 }, { "duesenberg_oldtimer", 2010, 0, 33.3333, 0.01 }, { "508_sw", 2011, 2041, 33.3333, 1 },
-	{ "grand_voyager", 2011, 2041, 33.3333, 1 }, { "911_carrera", 2013, 0, 33.3333, 0.3 }, { "octavia", 2013, 2043, 33.3333, 1 },
-	{ "delorean", 2015, 0, 33.3333, 0.0001 }, { "polo", 2018, 0, 33.3333, 1 }, { "model3", 2019, 0, 33.3333, 1 },
-	{ "bronco", 2022, 0, 33.3333, 0.7 }, { "fiesta", 2022, 0, 33.3333, 1 }, { "corolla", 2023, 0, 33.3333, 1 },
-	{ "sealion", 2024, 0, 33.3333, 1 },
-}
-local function carList(extra)
-	local out = {}
-	for _, c in ipairs(BASE_CARS) do out[#out + 1] = { name = c[1], yearFrom = c[2], yearTo = c[3], topSpeed = c[4], spawnWeight = c[5] } end
-	for _, c in ipairs(extra or {}) do out[#out + 1] = c end
-	return out
-end
-local KMH = 1 / 3.6
-
--- year -> km/h of a car row list (to compare tables in one line)
-local function rowsText(rows)
-	local t = {}
-	for _, r in ipairs(rows) do t[#t + 1] = string.format("%d %.0f", r.year, r.speed * 3.6) end
-	return table.concat(t, ", ")
-end
-
-T.test("cars: base's town cars give the fastest car by year, rare collector cars left out", function()
-	local rows = model.carRows(carList())
-	T.eq(rowsText(rows), "1900 17, 1905 20, 1908 25, 1915 30, 1925 35, 1930 50, 1947 60, 1952 70, 1960 80, 1968 95, 1984 100, 1991 110, 2002 120")
-	-- the car that set the speed; an earlier car first among equals
-	T.eq(rows[1].name, "coach_01")
-	T.eq(rows[6].name, "duesenberg")
-	T.eq(rows[13].name, "skyline")
-	T.near(model.carSpeed(1935, rows), 13.8889, 1e-9)
-	T.eq(select(2, model.carSpeed(1935, rows)).name, "duesenberg")
-	-- before the first car: the first row; far in the future: the last
-	T.near(model.carSpeed(1850, rows), 4.72222, 1e-9)
-	T.near(model.carSpeed(2100, rows), 33.3333, 1e-9)
-end)
-
-T.test("cars: nil, empty and odd entries; years without any car keep the speed before", function()
-	T.eq(model.carRows(nil), nil)
-	T.eq(model.carRows({}), nil)
-	T.eq(model.carRows("x"), nil)
-	-- no top speed, zero, inf, a rare car, a car that ends before it starts
-	T.eq(model.carRows({ { name = "a", yearFrom = 1900 }, { name = "b", yearFrom = 1900, topSpeed = 0 },
-		{ name = "c", yearFrom = 1900, topSpeed = math.huge }, { name = "d", yearFrom = 1900, topSpeed = 10, spawnWeight = 0.05 },
-		{ name = "e", yearFrom = 1950, yearTo = 1940, topSpeed = 10 }, "junk" }), nil)
-	-- a gap 1920-1930 with no car: 10 m/s holds, then 5 m/s (slower) starts
-	local rows = model.carRows({ { name = "a", yearFrom = 1900, yearTo = 1920, topSpeed = 10 }, { name = "b", yearFrom = 1930, topSpeed = 5 } })
-	T.eq(#rows, 2)
-	T.near(model.carSpeed(1925, rows), 10, 1e-9)
-	T.near(model.carSpeed(1935, rows), 5, 1e-9)
-	-- no spawnWeight (a model without that field): counted
-	T.eq(#model.carRows({ { name = "a", yearFrom = 1900, topSpeed = 10 } }), 1)
-end)
-
-T.test("cars: a MOD car joins the table (faster from its year, and only while it is sold)", function()
-	local rows = model.carRows(carList({ { name = "mod_racer", yearFrom = 1920, yearTo = 1935, topSpeed = 80 * KMH, spawnWeight = 1 } }))
-	T.eq(rowsText(rows), "1900 17, 1905 20, 1908 25, 1915 30, 1920 80, 1935 50, 1947 60, 1952 70, 1960 80, 1968 95, 1984 100, 1991 110, 2002 120")
-	T.eq(rows[5].name, "mod_racer")
-end)
-
-T.test("cars: useCars makes calls with a year only use the read cars (the window's car column)", function()
-	local rows = model.carRows(carList())
-	T.eq(model.useCars(rows), true)
-	T.near(model.carSpeed(1950), 60 * KMH, 1e-3)
-	T.eq(model.carSpeedTable()[1].fallback, false)
-	T.eq(#model.carSpeedTable(), 13)
-	-- the state's copy (plain tables) works the same
-	T.eq(model.useCars({ { year = 1900, speed = 10, name = "a" } }), true)
-	T.near(model.carSpeed(1990), 10, 1e-9)
-	-- nil / empty / junk: back to the fallback
-	T.eq(model.useCars(nil), false)
-	T.eq(model.current, nil)
-	T.eq(model.useCars({ 5 }), false)
-	T.near(model.carSpeed(1990), 100 * KMH, 1e-9)
-	T.eq(rowsText(model.carSpeedTable()), "1900 17, 1915 30, 1930 50, 1960 87, 1980 100, 2000 120")
-	T.eq(model.carSpeedTable()[1].fallback, true)
-	T.eq(model.carSpeedTable()[1].name, nil)
-end)
-
 -- the table's three regions as era_and_region names them
 local REGIONS = { "north_america", "europe", "japan" }
 local function kmhOf(year, class, r) return model.expected(year, class, r) * 3.6 end
@@ -333,9 +242,8 @@ T.test("expected speed: an unknown or missing region is Europe; useRegion sets t
 	T.eq(model.useRegion(nil), "europe")
 	T.eq(model.region, nil)
 	T.eq(model.expected(1965, "o"), model.expected(1965, "o", "europe"))
-	-- old callers passed car rows / road tables in the region's place
+	-- anything but a string in the region's place
 	T.eq(model.expected(1965, "o", { { year = 1900 } }), model.expected(1965, "o", "europe"))
-	T.eq(model.expectedFor(1965, model.carRows(carList())).region, "europe")
 end)
 
 T.test("expected speed: the window's table, one row per decade 1900-2030 for a region", function()
@@ -356,21 +264,24 @@ T.test("expected speed: the window's table, one row per decade 1900-2030 for a r
 	model.useRegion(nil)
 end)
 
-T.test("expected speed: the same whether car data was read or not (cars do not set it)", function()
-	local function all()
-		local t = {}
-		for _, r in ipairs(REGIONS) do
-			for y = 1890, 2060, 5 do t[#t + 1] = string.format("%.9f/%.9f", model.expected(y, "i", r), model.expected(y, "o", r)) end
+-- the figures written out: whatever else goes from the model, what the
+-- residents of each region expect stays (D-20261225-06 took the cars' data
+-- out from beside them)
+T.test("expected speed: the three regions' figures by decade", function()
+	local want = {
+		north_america = "1.4/2.4 1.8/3.1 2.5/4.3 3.3/5.7 3.8/7.1 4.2/9.9 4.2/12.5 4.2/15.0 4.2/15.0 4.2/15.0 4.2/15.0 4.2/15.0 4.2/15.0 4.2/15.0 4.2/15.0 4.2/15.0",
+		europe = "1.4/2.4 1.7/2.9 2.1/3.6 2.5/4.3 3.3/7.1 3.8/7.9 4.2/10.4 4.2/12.8 4.2/15.0 4.2/15.0 4.2/15.0 4.2/15.0 4.2/15.0 4.2/15.0 4.2/15.0 4.2/15.0",
+		japan = "1.4/2.4 1.5/2.6 1.7/2.9 2.1/3.6 2.5/4.3 3.3/6.4 3.8/7.9 4.2/10.4 4.2/12.8 4.2/15.0 4.2/15.0 4.2/15.0 4.2/15.0 4.2/15.0 4.2/15.0 4.2/15.0",
+	}
+	for _, r in ipairs(REGIONS) do
+		local parts = {}
+		for d = 1900, 2050, 10 do
+			local e = model.expectedFor(d + 5, r)
+			parts[#parts + 1] = string.format("%.1f/%.1f", e.townKmh, e.intercityKmh)
+			T.near(model.expected(d + 5, "o", r), e.intercityKmh / 3.6, 1e-9)
 		end
-		return table.concat(t, " ")
+		T.eq(table.concat(parts, " "), want[r], r)
 	end
-	model.useCars(nil)
-	local fallback = all()
-	model.useCars(model.carRows(carList({ { name = "rocket", yearFrom = 1900, topSpeed = 500 * KMH } })))
-	T.eq(all(), fallback)
-	model.useCars({ { year = 1900, speed = 1 } })
-	T.eq(all(), fallback)
-	model.useCars(nil)
 	-- the old road table and factors are gone (aom_window lists the table)
 	T.eq(model.ROAD_SPEEDS, nil)
 	T.eq(model.TUNING.factorTown, nil); T.eq(model.TUNING.factorIntercity, nil)
@@ -1452,393 +1363,103 @@ T.test("dumps: in P4's form; a read error with a trip still samples; a broken re
 end)
 
 ------------------------------------------------------------------------
--- residents' cars read in game (api.res.modelRep)
+-- the monthly check, and the residents' cars that are no longer read
+-- (D-20261225-06: only a table of the AoM window showed them)
 ------------------------------------------------------------------------
 
--- api.res.modelRep with base's cars plus extra ({ name, from, to, kmh,
--- weight }), a bus and a building; opts.userdata: getAll as a userdata
--- list of names (find by name). Counts the gets.
-local function modelRep(extra, opts)
-	opts = opts or {}
-	local files, meta = {}, {}
-	local function add(file, md) files[#files + 1] = file; meta[#files] = md end
-	for _, c in ipairs(BASE_CARS) do
-		add("vehicle/car/" .. c[1] .. ".mdl", { availability = { yearFrom = c[2], yearTo = c[3] }, car = { spawnWeight = c[5], arrivalDelay = 2000 },
-			landVehicle = { topSpeed = c[4] } })
-	end
-	for _, c in ipairs(extra or {}) do
-		add("vehicle/car/" .. c[1] .. ".mdl", { availability = { yearFrom = c[2], yearTo = c[3] }, car = { spawnWeight = c[5] or 1 },
-			landVehicle = { topSpeed = c[4] / 3.6 } })
-	end
-	-- a bus (no metadata.car) and a building (not opened at all)
-	add("vehicle/bus/fast_bus.mdl", { availability = { yearFrom = 1900, yearTo = 0 }, landVehicle = { topSpeed = 50 } })
-	add("building/house.mdl", { car = { spawnWeight = 1 }, availability = {}, landVehicle = { topSpeed = 99 } })
-	local rep = { gets = 0 }
-	function rep.getAll()
-		if opts.userdata then return T.mock.userdata(files) end
-		local t = {}
-		for i, f in ipairs(files) do t[i - 1] = f end
-		return t
-	end
-	function rep.find(name)
-		for i, f in ipairs(files) do if f == name then return i - 1 end end
-		return -1
-	end
-	function rep.get(id)
-		rep.gets = rep.gets + 1
-		if files[id + 1] == "building/house.mdl" then error("a building was opened") end
-		return { metadata = meta[id + 1] }
-	end
-	api.res.modelRep = rep
-	return rep
-end
-
--- the expected speeds of the worker's next sample: what the model uses now
-local function expectedNow(year, class) return model.expected(year, class) end
 -- the flat wiring table's out-of-town value (see flatTable)
 local OUT = 22.22 / 2
 
-T.test("cars in game: read once per worker from modelRep, saved in the state, logged once", function()
+-- a model repository nobody may touch: any use of it raises
+local function forbiddenRep()
+	local function no() error("the model repository was read") end
+	api.res.modelRep = setmetatable({}, { __index = no, __newindex = no })
+end
+
+-- counts the reads of the saved state
+local function countGets(w)
+	local n = { gets = 0 }
+	local get = w.state.get
+	w.state.get = function(...) n.gets = n.gets + 1; return get(...) end
+	return n
+end
+
+T.test("update: later updates of a month read no state; the next month does, once", function()
 	local w = world()
-	local rep = modelRep()
 	local gs = worker(w)
+	local n = countGets(w)
 	gs.update(nil, w.state, 1)
-	local s = slice(w)
-	T.eq(#s.cars, 13)
-	T.eq(s.cars[1].year, 1900); T.near(s.cars[1].speed, 4.72222, 1e-9); T.eq(s.cars[1].name, "coach_01")
-	T.eq(s.cars[13].name, "skyline")
-	T.eq(w.logsWith("residents' cars: 46 of 47 vehicle models; fastest from (year km/h model): 1900 17 coach_01, 1905 20 coach_04"), 1)
-	-- the bus has no metadata.car; the building is never opened
-	T.eq(rep.gets, 47)
-	-- they do not move the expected speed
-	T.near(expectedNow(1950, "o"), OUT, 1e-9)
-	-- the next updates do not read again, another worker reads its own
-	-- but finds the state the same: no second line, no write
-	gs.update(nil, w.state, 1)
-	T.eq(rep.gets, 47)
-	local sets = w.state.sets
+	T.truthy(n.gets > 0, "the first one reads it")
+	local gets, sets = n.gets, w.state.sets
+	for _ = 1, 20 do gs.update(nil, w.state, 1) end
+	T.eq(n.gets, gets, "the same month: not read again")
+	T.eq(w.state.sets, sets, "nor written")
+	nextMonth(w, gs)
+	T.truthy(n.gets > gets, "a new month: read")
+	T.eq(slice(w).month, 11)
+	gets = n.gets
+	for _ = 1, 20 do gs.update(nil, w.state, 1) end
+	T.eq(n.gets, gets)
+	-- another worker's first update of a month another one closed: no write
+	sets = w.state.sets
 	local gs2 = worker(w)
 	gs2.update(nil, w.state, 1)
-	T.eq(rep.gets, 94)
-	T.eq(w.state.sets, sets)
-	T.eq(w.logsWith("residents' cars:"), 1)
-	model.useCars(nil)
+	T.truthy(n.gets > gets); T.eq(w.state.sets, sets)
+	gets = n.gets
+	gs2.update(nil, w.state, 1)
+	T.eq(n.gets, gets)
 end)
 
-T.test("cars in game: a sample is rated the same with or without the cars read (no repository read for it)", function()
-	withTable(realTable, function()
-		local ratios = {}
-		for _, cars in ipairs({ "read", "fast MOD car", "none" }) do
-			local w = world()
-			w.year = 1950
-			local rep
-			if cars == "read" then rep = modelRep() elseif cars == "fast MOD car" then rep = modelRep({ { "rocket", 1900, 0, 500 } }) else api.res.modelRep = nil end
-			if rep then worker(w).update(nil, w.state, 1) end
-			local gets = rep and rep.gets
-			local gs = worker(w)
-			-- out of town, 8000 m in 3000 s against Europe's 1950 (7.9 km/h)
-			arrive(gs, w, { person(w, 201, 102, 3000, 1) })
-			ratios[#ratios + 1] = slice(w).cur.samples["1"].o[2]
-			if rep then T.eq(rep.gets, gets, cars .. ": the sample read no car") end
-			model.useCars(nil)
-		end
-		T.near(ratios[1], 8000 / 3000 / (7.9 / 3.6), 1e-9)
-		T.eq(ratios[2], ratios[1])
-		T.eq(ratios[3], ratios[1])
-	end)
-end)
-
-T.test("cars in game: a MOD car is in the table; a car MOD removed later is logged again", function()
+T.test("update: switched off and on again, the month is looked at again", function()
 	local w = world()
-	modelRep({ { "mod_racer", 1920, 1935, 80 } })
-	local gs = worker(w)
-	gs.update(nil, w.state, 1)
-	local s = slice(w)
-	T.eq(s.cars[5].name, "mod_racer"); T.eq(s.cars[5].year, 1920)
-	T.eq(w.logsWith("1920 80 mod_racer"), 1)
-	-- the next load without the MOD: a new worker sees other rows, saves them
-	modelRep()
-	worker(w).update(nil, w.state, 1)
-	T.eq(#slice(w).cars, 13)
-	T.eq(w.logsWith("residents' cars:"), 2)
-	model.useCars(nil)
-end)
-
-T.test("car entries: every usable car kept (rare ones out), by year then fastest; odd input nil", function()
-	local list = model.carEntries(carList())
-	T.eq(#list, 44, "46 base cars less the DeLorean and the Duesenberg oldtimer")
-	for _, c in ipairs(list) do T.truthy(c.name ~= "delorean" and c.name ~= "duesenberg_oldtimer", c.name) end
-	T.eq(list[1].year, 1900); T.eq(list[1].name, "coach_01")
-	T.eq(list[#list].name, "sealion")
-	T.eq(model.carEntries(nil), nil); T.eq(model.carEntries({}), nil); T.eq(model.carEntries("x"), nil)
-	T.eq(model.carEntries({ { name = "a", yearFrom = 1900 }, { name = "b", topSpeed = 0 }, 5,
-		{ name = "c", yearFrom = 1950, yearTo = 1940, topSpeed = 10 } }), nil)
-	-- same year: the faster first
-	local two = model.carEntries({ { name = "slow", yearFrom = 1958, topSpeed = 20 }, { name = "fast", yearFrom = 1958, topSpeed = 30 } })
-	T.eq(two[1].name, "fast"); T.eq(two[2].name, "slow")
-end)
-
-T.test("cars by decade: all cars of a decade, decades without cars left out, ends clamped", function()
-	local decades = {}
-	for d = 1900, 2050, 10 do decades[#decades + 1] = d end
-	local g = model.carsByDecade(decades, model.carEntries(carList()))
-	local n = 0
-	for _, e in ipairs(g) do n = n + #e.cars end
-	T.eq(n, 44, "no car lost")
-	T.eq(g[1].decade, 1900); T.eq(#g[1].cars, 7, "three + three coaches and the Benz from 1900-1908")
-	T.eq(g[2].decade, 1910); T.eq(#g[2].cars, 1)
-	T.near(g[2].cars[1].kmh, 30, 1e-3); T.eq(g[2].cars[1].year, 1915)
-	local seen = {}
-	for _, e in ipairs(g) do seen[e.decade] = #e.cars end
-	T.eq(seen[2030], nil, "no base car appears in the 2030s")
-	-- always available (0) and later than the table: first / last decade
-	local c = model.carsByDecade(decades, { { name = "old", year = 0, speed = 5 }, { name = "far", year = 2100, speed = 9 } })
-	T.eq(c[1].decade, 1900); T.eq(c[1].cars[1].name, "old")
-	T.eq(c[2].decade, 2050); T.eq(c[2].cars[1].name, "far")
-	-- nothing read: nil (the window says so)
-	model.useCarEntries(nil)
-	T.eq(model.carsByDecade(decades), nil)
-	T.eq(model.carsByDecade(nil, model.carEntries(carList())), nil)
-	T.eq(model.useCarEntries({ { year = 1900 } }), false)
-end)
-
-T.test("cars in game: every car saved for the window (name, year, speed); a save without them gets them; the GUI takes them", function()
-	local w = world()
-	modelRep({ { "mod_racer", 1920, 1935, 80 }, { "mod_van", 1920, 0, 50 } })
-	worker(w).update(nil, w.state, 1)
-	local s = slice(w)
-	T.eq(#s.carEntries, 46)
-	local names = {}
-	for _, c in ipairs(s.carEntries) do
-		names[c.name] = c
-		local k = 0
-		for _ in pairs(c) do k = k + 1 end
-		T.eq(k, 3, "only name, year, speed are saved")
-	end
-	T.eq(names.mod_racer.year, 1920); T.near(names.mod_racer.speed, 80 / 3.6, 1e-9); T.truthy(names.mod_van)
-	-- a save from before (rows, no entries), next load: saved again
-	s.carEntries = nil
-	s.carsStamp = "old"
-	model.useCarEntries(nil)
-	worker(w).update(nil, w.state, 1)
-	T.eq(#slice(w).carEntries, 46)
-	-- the GUI state: takes them from the game script's state
-	model.useCarEntries(nil)
-	local st = slice(w)
-	for _ = 1, 400 do
-		f.gui.update({ gameState = { get = function() return st end } })
-		if model.currentEntries then break end
-	end
-	T.eq(#model.currentEntries, 46)
-	-- a save from before the entries (rows only): the last list is dropped
-	for _ = 1, 400 do
-		f.gui.update({ gameState = { get = function() return { cars = st.cars } end } })
-		if not model.currentEntries then break end
-	end
-	T.eq(model.currentEntries, nil)
-	model.useCarEntries(st.carEntries)
-	-- the game script found no usable car: the GUI shows none
-	for _ = 1, 400 do
-		f.gui.update({ gameState = { get = function() return { cars = false } end } })
-		if not model.currentEntries then break end
-	end
-	T.eq(model.currentEntries, nil)
-	model.useCars(nil)
-end)
-
-T.test("cars in game: getAll as a userdata list (ids by find)", function()
-	local w = world()
-	modelRep(nil, { userdata = true })
-	worker(w).update(nil, w.state, 1)
-	T.eq(#slice(w).cars, 13)
-	model.useCars(nil)
-end)
-
-T.test("cars in game: no modelRep / getAll failing / no cars: the design's table, a warning", function()
-	local w = world()
-	api.res.modelRep = nil
-	local gs = worker(w)
-	gs.update(nil, w.state, 1)
-	T.eq(slice(w).cars, false)
-	T.eq(w.logsWith("residents' cars: 0 of 0 vehicle models, no modelRep; none usable, the design's table is used"), 1)
-	T.near(expectedNow(1915, "o"), OUT, 1e-9)
-	-- the fallback was saved (no rows): another worker does not warn again
-	worker(w).update(nil, w.state, 1)
-	T.eq(w.logsWith("residents' cars:"), 1)
-	-- a rep whose getAll throws
-	local w2 = world()
-	api.res.modelRep = { getAll = function() error("restricted") end }
-	worker(w2).update(nil, w2.state, 1)
-	T.eq(w2.logsWith("getAll: "), 1)
-	-- an empty repository, and models whose metadata cannot be read
-	local w3 = world()
-	api.res.modelRep = { getAll = function() return { [0] = "vehicle/car/x.mdl" } end, get = function() return {} end }
-	worker(w3).update(nil, w3.state, 1)
-	T.eq(w3.logsWith("residents' cars: 0 of 1 vehicle models; none usable"), 1)
-	T.eq(model.current, nil)
-end)
-
-T.test("cars in game: a worker that cannot read the state does not log or save the cars", function()
-	local w = world()
-	modelRep()
-	local gs = worker(w)
-	w.state.get = function() error("busy") end
-	gs.update(nil, w.state, 1)
-	T.eq(w.logsWith("residents' cars:"), 0)
-	T.eq(w.state.data, nil)
-	model.useCars(nil)
-end)
-
-T.test("cars in game: switched off and on again, the cars are saved again", function()
-	local w = world()
-	modelRep()
 	local gs, loaded = worker(w)
 	gs.update(nil, w.state, 1)
 	loaded[1].gameScript.onDisable({ state = { set = function(_, t) local d = w.state:get(); d.f.passenger_speed_xp = t; w.state:set(d) end } })
-	T.eq(slice(w).cars, nil)
+	T.eq(slice(w).month, nil)
 	gs.update(nil, w.state, 1)
-	T.eq(#slice(w).cars, 13)
-	model.useCars(nil)
+	T.eq(slice(w).month, 10)
 end)
 
-T.test("cars in the GUI: the game script's rows reach the model (aom_window's calls with a year only)", function()
+T.test("cars: the model repository is never read, nothing of them saved or logged", function()
 	local w = world()
-	modelRep({ { "mod_racer", 1920, 1935, 80 } })
+	forbiddenRep()
 	local gs = worker(w)
 	gs.update(nil, w.state, 1)
-	-- the GUI is another Lua state: its model starts on the fallback
-	model.useCars(nil)
-	api.res.modelRep = nil
-	gs.guiUpdate(nil, w.state, w.guiState)
-	T.near(model.carSpeed(1925), 80 / 3.6, 1e-9)
-	T.eq(model.carSpeedTable()[5].name, "mod_racer")
-	-- the next frames do not read the state again until GUI_CAR_FRAMES
-	model.useCars(nil)
-	for _ = 1, 10 do gs.guiUpdate(nil, w.state, w.guiState) end
-	T.eq(model.current, nil)
-	-- no state yet (a new game): the fallback stays, no error
-	local w2 = world()
-	local g2 = worker(w2)
-	g2.guiUpdate(nil, w2.state, w2.guiState)
-	T.eq(model.current, nil)
-	model.useCars(nil)
-end)
-
--- the load marker postRunFn writes (core/load_marker.lua): stamp = this load
-local MARKER = "hummer_age_of_mobility::/core/aom_load_marker.res"
-local function withLoad(w, stamp)
-	w.rep = w.genericRep({ { CONFIG, { expPerPersonArriveAtTown = 5 } }, { MARKER, { status = "applied", stamp = stamp } } })
-end
-
-T.test("cars in game: one worker of a load reads, the others take the state's rows", function()
-	local w = world()
-	withLoad(w, "L1")
-	local rep = modelRep()
-	worker(w).update(nil, w.state, 1)
-	T.eq(rep.gets, 47)
-	T.eq(slice(w).carsStamp, "L1")
-	model.useCars(nil)
-	worker(w).update(nil, w.state, 1)
-	T.eq(rep.gets, 47, "the second worker did not read")
-	T.near(model.carSpeed(1950), 16.6667, 1e-9, "and rates with the saved rows")
-	T.eq(w.logsWith("residents' cars:"), 1)
-	-- the next load (same save): read again, a car MOD added
-	withLoad(w, "L2")
-	modelRep({ { "mod_racer", 1920, 1935, 80 } })
-	worker(w).update(nil, w.state, 1)
-	T.eq(slice(w).carsStamp, "L2")
-	T.eq(slice(w).cars[5].name, "mod_racer")
-	model.useCars(nil)
-end)
-
-T.test("cars in game: a Lua state kept across loads syncs again (another save, the same worker)", function()
-	local w = world()
-	local rep = modelRep()
-	local gs = worker(w)
-	gs.update(nil, w.state, 1)
-	T.eq(#slice(w).cars, 13)
-	-- another save loaded into the same Lua state: a new token, no cars yet
-	local d = w.state:get()
-	d.f.passenger_speed_xp.token, d.f.passenger_speed_xp.cars = "other-save", nil
-	w.state:set(d)
-	w.gameTime = w.gameTime + MONTH
-	gs.update(nil, w.state, 1)
-	T.eq(#slice(w).cars, 13)
-	T.eq(rep.gets, 94, "read again: the cars of that load may differ")
-	model.useCars(nil)
-end)
-
-T.test("cars in game: switched off in one worker, another worker saves the cars again", function()
-	local w = world()
-	modelRep()
-	local gs1, loaded1 = worker(w)
-	local gs2 = worker(w)
-	gs1.update(nil, w.state, 1)
-	gs2.update(nil, w.state, 1)
-	loaded1[1].gameScript.onDisable({ state = { set = function(_, t) local d = w.state:get(); d.f.passenger_speed_xp = t; w.state:set(d) end } })
-	T.eq(slice(w).cars, nil)
-	-- gs2 did not run onDisable; it sees the new token at its next state read
-	w.gameTime = w.gameTime + MONTH
-	gs2.update(nil, w.state, 1)
-	T.eq(#slice(w).cars, 13)
-	model.useCars(nil)
-end)
-
-T.test("cars in game: a worker whose read fails keeps the saved rows and does not log", function()
-	local w = world()
-	modelRep()
-	worker(w).update(nil, w.state, 1)
-	api.res.modelRep = { getAll = function() error("restricted") end }
-	model.useCars(nil)
-	worker(w).update(nil, w.state, 1)
-	T.eq(#slice(w).cars, 13)
-	T.eq(w.logsWith("residents' cars:"), 1)
-	T.near(model.carSpeed(1950), 16.6667, 1e-9)
-	model.useCars(nil)
-end)
-
-T.test("cars in game: a worker that only takes events does not read the repository", function()
-	local w = world()
-	w.year = 1950
-	local rep = modelRep()
-	worker(w).update(nil, w.state, 1)
-	model.useCars(nil)
-	local gets = rep.gets
-	local gs = worker(w)
 	arrive(gs, w, { person(w, 201, 102, 600, 1) })
-	T.eq(rep.gets, gets)
-	T.near(slice(w).cur.samples["1"].o[2], 8000 / 600 / OUT, 1e-9)
-	-- nor takes the saved rows: they are only shown, never rated with
-	T.eq(model.current, nil)
-	model.useCars(nil)
-end)
-
-T.test("cars in game: a model without availability counts from the start", function()
-	local w = world()
-	local rep = modelRep()
-	local get = rep.get
-	local all = rep.getAll
-	rep.getAll = function() local t = all(); t[999] = "vehicle/car/timeless.mdl"; return t end
-	rep.get = function(id)
-		if id == 999 then return { metadata = { car = { spawnWeight = 1 }, landVehicle = { topSpeed = 40 / 3.6 } } } end
-		return get(id)
-	end
-	worker(w).update(nil, w.state, 1)
-	local c = slice(w).cars
-	T.eq(c[1].year, 0); T.eq(c[1].name, "timeless")
-	T.near(model.carSpeed(1910), 40 / 3.6, 1e-9)
-	model.useCars(nil)
-end)
-
-T.test("cars in the GUI: the game script's fallback (cars = false) resets the shown rows", function()
-	local w = world()
-	api.res.modelRep = nil
-	local gs = worker(w)
-	gs.update(nil, w.state, 1)
-	T.eq(slice(w).cars, false)
-	model.useCars({ { year = 1900, speed = 99 } })
+	nextMonth(w, gs)
 	gs.guiUpdate(nil, w.state, w.guiState)
-	T.eq(model.current, nil)
+	local s = slice(w)
+	T.near(s.hist["1"].o[1][2], 8000 / 600 / OUT, 1e-9)
+	for _, k in ipairs({ "cars", "carEntries", "carsStamp" }) do T.eq(s[k], nil, k) end
+	T.eq(w.logsWith("residents' cars"), 0)
+	T.eq(w.logsWith("failed: "), 0); T.eq(w.logsWith("model repository was read"), 0)
+	for _, k in ipairs({ "CAR_FALLBACK", "carRows", "carEntries", "carsByDecade", "carSpeed", "carSpeedTable", "useCars", "useCarEntries" }) do T.eq(model[k], nil, k) end
+	api.res.modelRep = nil
+end)
+
+T.test("cars: a save that still has their old fields runs on, with any shape of them", function()
+	for i, old in ipairs({
+		{ cars = { { year = 1900, speed = 4.7, name = "coach_01" } }, carEntries = { { name = "coach_01", year = 1900, speed = 4.7 } }, carsStamp = "L1" },
+		{ cars = false, carsStamp = "L1" },
+		{ cars = "x", carEntries = 5, carsStamp = {} },
+	}) do
+		local w = world()
+		forbiddenRep()
+		worker(w).update(nil, w.state, 1)
+		local d = w.state:get()
+		for k, v in pairs(old) do d.f.passenger_speed_xp[k] = v end
+		w.state:set(d)
+		-- the next load
+		local gs = worker(w)
+		gs.update(nil, w.state, 1)
+		arrive(gs, w, { person(w, 201, 102, 600, 1) })
+		nextMonth(w, gs)
+		gs.guiUpdate(nil, w.state, w.guiState)
+		T.eq(slice(w).month, 11, "save " .. i)
+		T.near(slice(w).hist["1"].o[1][2], 8000 / 600 / OUT, 1e-9)
+		T.eq(w.logsWith("failed: "), 0, "save " .. i)
+		api.res.modelRep = nil
+	end
 end)
 
 -- era_and_region's saved slice (region recorded, decade noticed: it has

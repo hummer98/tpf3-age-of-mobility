@@ -42,6 +42,12 @@ local priceIndex = require "hummer_age_of_mobility::/core/price_index.lua"
 local devTests = require "hummer_age_of_mobility::/features/dev_tests/switch.lua"
 local events = require "hummer_age_of_mobility::/features/aom_window/events.lua"
 local hints = require "hummer_age_of_mobility::/features/aom_window/hints.lua"
+local vehicleNames = require "hummer_age_of_mobility::/features/aom_window/vehicle_names.lua"
+local stats = require "hummer_age_of_mobility::/features/aom_window/stats.lua"
+local statsLive = require "hummer_age_of_mobility::/features/aom_window/stats_live.lua"
+local statsView = require "hummer_age_of_mobility::/features/aom_window/stats_view.lua"
+local valuesView = require "hummer_age_of_mobility::/features/aom_window/values_view.lua"
+local valuesReadout = require "hummer_age_of_mobility::/features/aom_window/values_readout.lua"
 -- core.VERSION / core.BUILD for the About page's version line
 local core = require "hummer_age_of_mobility::/core/core.lua"
 
@@ -50,7 +56,7 @@ local F = {}
 F.id = "aom_window"
 F.name = { ja = "AoM ウィンドウ", en = "AoM window" }
 F.description = {
-	ja = "画面左上のボタン群に AoM のボタンを足す。押すと、この MOD の「はじめに」とルールの説明（なぜそうなっているか、機能ごとのオン／オフ、今のゲームでの値）と、これまでの年代のボタンが並ぶウィンドウが開く。年代のボタンを押すと、その年代の時代紹介が専用のポップアップで開く。新しいゲームでは、最初に1回だけ「はじめに」のページで開く。新しい年代になると、その年代の時代紹介が自動で開く（時代と文化圏の「時代紹介の出し方」）。",
+	ja = "画面左上のボタン群に AoM のボタンを追加する。押すと、この MOD の「はじめに」とルールの説明（なぜそうなっているか、機能ごとのオン／オフ、今のゲームでの値）と、これまでの年代のボタンが並ぶウィンドウが開く。年代のボタンを押すと、その年代の時代紹介が専用のポップアップで開く。新しいゲームでは、最初に1回だけ「はじめに」のページで開く。新しい年代になると、その年代の時代紹介が自動で開く（時代と文化圏の「時代紹介の出し方」）。",
 	en = "Adds an AoM button to the buttons at the top left. It opens a window with a getting-started page, this mod's rules (why they are so, each feature with its on/off state and values of the running game) and buttons for the decades so far, each opening that decade's introduction in a pop-up of its own. In a new game, it opens once on the getting-started page. On a new decade its introduction opens by itself (Era and cultural region, \"Era introductions\").",
 }
 F.defaultEnabled = true
@@ -79,8 +85,13 @@ for k, t in pairs(hints.strings()) do F.strings[k] = t end
 for k, t in pairs(view.aboutStrings()) do F.strings[k] = t end
 -- the texts this window makes at run time (the sale-end rows, the one-off
 -- events' windows), for the translation files
-F.runtimeStrings = { ended_line = view.ENDED.line, ended_row = view.ENDED.row }
+F.runtimeStrings = { ended_line = view.ENDED.line, ended_row = view.ENDED.row, chart_unit = view.CHART_UNIT }
 for k, t in pairs(events.runtimeStrings()) do F.runtimeStrings[k] = t end
+-- the names in the sale-end rows, the statistics tab's amounts, vehicle
+-- ageing's numbers in the rules
+for k, t in pairs(vehicleNames.runtimeStrings()) do F.runtimeStrings[k] = t end
+for k, t in pairs(stats.moneyStrings()) do F.runtimeStrings[k] = t end
+for k, t in pairs(view.agingStrings()) do F.runtimeStrings[k] = t end
 
 -- seconds between two looks of gui.update (it runs every frame) and
 -- between two TICKs
@@ -108,6 +119,18 @@ local lastGuiLine, lastGuiAt = nil, nil
 local lastGameLine, lastGameAt = nil, nil
 -- the react side has asked for a snapshot (the button or window is there)
 local reactAsked = false
+-- the statistics tab's reader failed (said once per GUI Lua state)
+local statsFailSaid = false
+-- The statistics tab's figures (stats_live.snapshot) as last built, and
+-- the reader's version they were built at: built again only when the
+-- reader read something (stats_live.version), not on every read of the
+-- window (every 2 s); cleared when the tab is left or the window closed,
+-- so a reopened tab shows no old month's figures, even read before its
+-- open is told. statsFilter: the window's filter (EV_STATS),
+-- for what the screen draws (stats_live.setShown). Per GUI Lua state.
+local statsCache, statsVersion = nil, nil
+local statsFilter = nil
+local statsSnapSaid = false
 
 local function stateLine(ctx, own, gui)
 	local era = ctx.peek("era_and_region")
@@ -186,13 +209,26 @@ end
 -- Japanese player (a mod's GUI script that does not see base's catalogue)
 local function ratingName(r, lang)
 	local tr = _
-	if type(tr) == "function" then
+	-- not a type check: in a Lua state where the game itself defines _ it
+	-- may be a callable engine value whose type() is not "function" (as
+	-- api's calls are); false (base/init.lua) or nil is none. Called in pcall
+	if tr then
 		local ok, s = pcall(tr, r.base)
 		-- (any language but English: the English key handed back means base's
 		-- catalogue was not seen)
 		if ok and type(s) == "string" and s ~= "" and not (lang ~= "en" and s == r.base) then return s end
 	end
 	return nil
+end
+
+-- the player's text size as "small", "medium" or "large"; nil when it cannot
+-- be read (values_view.breakName then takes the large one). Builds before
+-- 40456 have no getFontScaleClass, only the setting itself
+local FONT_SCALE = { [0] = "small", "medium", "large" }
+local function fontSize()
+	local ok, v = pcall(function() return api.util.getFontScaleClass() end)
+	if not ok or tonumber(v) == nil then ok, v = pcall(function() return api.util.getAppConfig().fontScaleClass end) end
+	return ok and FONT_SCALE[tonumber(v)] or nil
 end
 
 -- reading every town on the main thread: one line when a read takes
@@ -351,13 +387,6 @@ local function welcome(ctx)
 	return "show"
 end
 
--- the factor of express_fare's last rating (game script, saved with its
--- thresholds); nil before its first month or while it is not in the index
-local function expressCoef(ctx)
-	local s = ctx.peek("express_fare")
-	return type(s) == "table" and type(s.th) == "table" and tonumber(s.th.coef) or nil
-end
-
 -- transit_subsidy's setting factor (nil when it is not in the index)
 local function subsidyMult(ctx)
 	local o = ctx.optionsOf and ctx.optionsOf("transit_subsidy") or nil
@@ -376,6 +405,21 @@ end
 -- (price_index.currentRates, which never raises: unreadable params give
 -- the normal rates with level nil), for the economy tab and the first era
 -- introduction
+-- the attraction's wait in days and its next attraction's years in this
+-- game's calendar, as its dialog counts them (view.attractNumbers); nil
+-- when unreadable (the rows then give the default calendar's)
+local function attractNumbers()
+	local ok, a = pcall(function()
+		local job = require "hummer_age_of_mobility::/features/industry_closure/job.lua"
+		local pace = require "hummer_age_of_mobility::/features/industry_closure/pace.lua"
+		local world = require "hummer_age_of_mobility::/features/industry_closure/world.lua"
+		local spans, day = world.calendarSpans(), job.dayMs()
+		return { days = { job.shownDays(job.WAIT_DAYS[1], day, spans), job.shownDays(job.WAIT_DAYS[2], day, spans) },
+			years = spans and spans.year and spans.year > 0 and pace.CAP_MS / spans.year or nil }
+	end)
+	return ok and a or nil
+end
+
 local function inflation()
 	local ok, r = pcall(priceIndex.currentRates)
 	return ok and r or nil
@@ -455,9 +499,6 @@ local function popup(ctx, param)
 		region = model("hummer_age_of_mobility::/features/era_and_region/region.lua"),
 		vehicleModels = eraVehicleModels(ctx),
 		decade = param.decade,
-		-- the factor express_fare rated with (its saved thresholds): the
-		-- threshold lines then show it, not what this GUI reads of the setting
-		expressCoef = expressCoef(ctx),
 		-- transit_subsidy's factor: its era line shows the shares it pays
 		subsidyMult = subsidyMult(ctx),
 		inflation = inflation(),
@@ -484,6 +525,7 @@ local function eventPopup(ctx, param)
 end
 
 -- everything the window shows (view.snapshot); main thread only
+local windowSnapshot
 local function snapshot(ctx, param)
 	if type(param) == "table" and hints.valid(param.hint) then
 		local lang = text.language()
@@ -491,6 +533,24 @@ local function snapshot(ctx, param)
 	end
 	if type(param) == "table" and param.popup and events.valid(param.event) then return eventPopup(ctx, param) end
 	if type(param) == "table" and param.popup then return popup(ctx, param) end
+	local snap = windowSnapshot(ctx)
+	-- what the statistics tab draws, for the readout (stats_live.shown),
+	-- while it is on screen
+	if statsLive.isOpen() then
+		for _, t in ipairs(snap.tabs or {}) do
+			if t.key == view.STATS_TAB and t.stats then
+				statsLive.setShown(statsView.shown(t.stats, statsFilter), clock.now())
+			end
+		end
+	end
+	-- the graph, the industry unlock and the town table of this snapshot,
+	-- for the readout
+	valuesReadout.setShown(valuesView.shown(snap), clock.now())
+	return snap
+end
+
+-- the AoM window's snapshot (view.snapshot); main thread only
+windowSnapshot = function(ctx)
 	local w = welcome(ctx)
 	local lang = text.language()
 	local function tr(id, key, fallback) return text.get(id, key, fallback, lang) end
@@ -510,17 +570,23 @@ local function snapshot(ctx, param)
 		year = year(),
 		era = ctx.peek("era_and_region"),
 		psx = ctx.peek("passenger_speed_xp"),
-		aging = ctx.peek("vehicle_aging"),
 		inflation = inflation(),
+		attract = ctx.isOn("industry_closure") ~= nil and attractNumbers() or nil,
 		prosperity = ctx.peek("prosperity_xp"),
+		-- industry_unlock's pyramid (values_view.unlock): its record and rules
+		unlock = ctx.isOn("industry_unlock") == true and ctx.peek("industry_unlock") or nil,
+		unlockRules = ctx.isOn("industry_unlock") == true and model("hummer_age_of_mobility::/features/industry_unlock/rules.lua") or nil,
 		towns = towns,
+		font = fontSize(),
 		ratingName = function(r) return ratingName(r, lang) end,
-		nameOf = function(id) return engine.nameOf(id) end,
 		models = {
 			speed = ctx.isOn("passenger_speed_xp") ~= nil and model("hummer_age_of_mobility::/features/passenger_speed_xp/model.lua") or nil,
 			-- this year's sensitivity (view.values), read with the
 			-- feature's own table (no subsidy share: D-20261126-21)
 			exposure = ctx.isOn("exposure_pollution_rating") ~= nil and model("hummer_age_of_mobility::/features/exposure_pollution_rating/exposure.lua") or nil,
+			-- express_fare's thresholds by decade (view.lua's table under the
+			-- express fare rules, D-20261201-12)
+			express = ctx.isOn("express_fare") ~= nil and model("hummer_age_of_mobility::/features/express_fare/model.lua") or nil,
 		},
 		-- the cargo tables and chips: industry_upgrades' levels (its own
 		-- STEPS), the cargo types' names and icons, this game's perishables
@@ -532,6 +598,8 @@ local function snapshot(ctx, param)
 		freshCargo = ctx.isOn("cargo_freshness") ~= nil and freshCargo() or nil,
 		-- express_fare's last monthly rating, its thresholds (s.th)
 		express = ctx.peek("express_fare"),
+		-- the statistics tab's figures (nil before the reader's first)
+		stats = statsCache,
 		texts = model("hummer_age_of_mobility::/features/era_and_region/texts.lua"),
 		region = model("hummer_age_of_mobility::/features/era_and_region/region.lua"),
 		welcome = w == "show" or w == "open",
@@ -606,7 +674,8 @@ F.gameScript = {
 	-- name is subscribed on the engine side (Dashboard Export, rev 26)
 	-- EV_HINTS (the welcome page's check) and the two hint test events
 	-- (relayed by the AoM button, dev_tests) come as commands too
-	events = { view.EV_SEEN, view.EV_READ, view.EV_SHOWN, view.EV_HINTS, view.EV_HINT_RESET, view.EV_HINTS_SET, view.EV_SEEN_TEST },
+	-- EV_STATS (the statistics tab on screen or not) is a GUI event as READ
+	events = { view.EV_SEEN, view.EV_READ, view.EV_SHOWN, view.EV_HINTS, view.EV_HINT_RESET, view.EV_HINTS_SET, view.EV_SEEN_TEST, view.EV_STATS },
 	stateVersion = 1,
 	-- seen: the newest decade the popup has shown by itself and was closed on
 	-- welcome: nil (not decided yet), "due", "seen" (closed), "skip" (a save
@@ -713,6 +782,32 @@ F.gameScript = {
 
 F.gui = {
 	update = function(ctx)
+		-- the statistics tab's reader, every frame while the tab is open
+		-- (its lines a few a frame: aom_window/stats_live.lua); nothing
+		-- while it is closed. A failure must not keep the window's own
+		-- look below from running.
+		if statsLive.isOpen() then
+			local src = statsLive.ctxSource(ctx)
+			local okS, errS = pcall(statsLive.step, src, ctx.log)
+			if not okS and not statsFailSaid then
+				statsFailSaid = true
+				ctx.log.warn("statistics: reading failed: " .. tostring(errS))
+			end
+			-- new figures: the tab's snapshot built once, and the window told
+			-- to read it (the next read draws them)
+			local v = statsLive.version()
+			if v ~= statsVersion then
+				statsVersion = v
+				local okB, snapOrErr = pcall(statsLive.snapshot, src)
+				if okB then
+					statsCache = snapOrErr
+				elseif not statsSnapSaid then
+					statsSnapSaid = true
+					ctx.log.warn("statistics: the figures could not be built: " .. tostring(snapOrErr))
+				end
+				if statsCache ~= nil then fire(view.EV_STATS_READY, {}) end
+			end
+		end
 		local looked, now = look()
 		if not looked then return end
 		if now and lastGuiAt and now < lastGuiAt then lastGuiLine, reactAsked = nil, false end
@@ -762,6 +857,15 @@ F.gui = {
 		if name == view.EV_READ then
 			reactAsked = true
 			return snapshot(ctx, param)
+		elseif name == view.EV_STATS then
+			-- the window shows the statistics tab or no longer does (its tab,
+			-- the window closed); the filter chosen. Leaving drops the last
+			-- figures: the reader reads afresh when it opens again
+			local open = type(param) == "table" and param.open == true
+			if not open then statsCache, statsVersion = nil, nil end
+			statsLive.setOpen(open)
+			statsFilter = type(param) == "table" and type(param.filter) == "string" and param.filter or nil
+			return { open = statsLive.isOpen() }
 		elseif name == view.EV_SHOWN then
 			-- the welcome: "shown" (stop SHOW), then "closed" (the decades go on)
 			local wv = type(param) == "table" and param.welcome or nil

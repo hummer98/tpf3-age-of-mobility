@@ -135,6 +135,36 @@ T.test("switch.guiOn: before any TICK the params decide (on, off, missing, out o
 	end
 end)
 
+-- Regression: in the game's GUI getModParams and fireGuiScriptEvent are
+-- callable values whose type() may be "table"; a type() == "function"
+-- check read them as missing (every GUI read line of the e2e logs said
+-- "mod params unknown (no api.engine.config.getModParams, raw nil); GUI
+-- script unknown")
+T.test("switch.guiOn: getModParams and fireGuiScriptEvent as callable tables are read", function()
+	local function callable(f) return setmetatable({}, { __call = function(_, ...) return f(...) end }) end
+	withApi(nil, callable(answers(true)), function(lines)
+		api.engine.config.getModParams = callable(function() return { [ID] = { dev_tests = 2 } } end)
+		T.eq(type(api.engine.config.getModParams), "table")
+		T.eq(switch.guiOn(), true)
+		T.eq(#lines, 1)
+		T.eq(lines[1], "[AgeOfMobility] dev_tests: GUI read: game script (tick) unknown; mod params on (read, raw 2); GUI script on -> on")
+	end)
+	-- the GUI script's answer alone (no params) decides, read through the callable table
+	withApi(nil, callable(answers(true)), function(lines)
+		T.eq(switch.guiOn(), true)
+		T.eq(lines[1], "[AgeOfMobility] dev_tests: GUI read: game script (tick) unknown; mod params unknown (no api.engine.config.getModParams, raw nil); GUI script on -> on")
+	end)
+	-- api.engine.config missing or api.engine not indexable: no getModParams, no error
+	local oldApi = api
+	for _, a in ipairs({ { engine = {} }, { engine = 5 }, { engine = { config = 5 } } }) do
+		api = a
+		switch._reset()
+		T.eq(select(2, switch.paramRead()), "no api.engine.config.getModParams")
+	end
+	api = oldApi
+	switch._reset()
+end)
+
 T.test("switch.guiOn: params unreadable: the GUI script's answer; the line says why", function()
 	local oldApi = api
 	api = nil

@@ -68,7 +68,10 @@ function M.get(id, key, fallback, lang)
 	local k = registry.stringKey(id, key)
 	-- the global the game defines in GUI and res scripts
 	local tr = _
-	if type(tr) == "function" then
+	-- not a type check: in a Lua state where the game itself defines _ it
+	-- may be a callable engine value whose type() is not "function" (as
+	-- api's calls are); false (base/init.lua) or nil is none. Called in pcall
+	if tr then
 		local ok, s = pcall(tr, k)
 		-- _ hands back the key itself for a key it does not know
 		if ok and type(s) == "string" and s ~= "" and s ~= k then return s end

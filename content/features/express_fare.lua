@@ -1,5 +1,5 @@
--- Express fares (decisions D-20261115-62, D-20261116-61, D-20261116-63):
--- a line fast enough against the era's private car is rated "express" or
+-- Express fares (decisions D-20261115-62, D-20261116-61, D-20261201-12):
+-- a line fast enough against the decade's thresholds is rated "express" or
 -- "limited express", and every passenger of it pays more. Vanilla prices a
 -- ride by its distance, so a faster railway (dearer vehicles and track)
 -- earned no more and only cost more (the need to speed up railways ended
@@ -7,12 +7,13 @@
 -- line, from how the line runs (the player can see it and aim for it),
 -- not by passenger; that is kept open to rethinking (D-20261115-62).
 --
--- Every month, per line: scheduled speed = the straight-line length of a
--- lap (stop to stop, back to the first) / the lap time with stops, the
--- median over the line's vehicles, smoothed with the month before
--- (express_fare/model.lua). Against the era's car speed x a factor (the
--- setting): at 0.8 of it "express" +15%, at 1.0 "limited express" +30%
--- to +60% by the era's car (model.LIMITED_RATES), and from 1981 a railway
+-- Every month, per line: running speed = the straight-line length of a
+-- lap (stop to stop, back to the first) / the time running (the sum of
+-- sectionTimes, the stops not counted; D-20261221-10), the median running
+-- time over the line's vehicles, smoothed with the month before
+-- (express_fare/model.lua). Against the decade's thresholds
+-- (model.DECADES, D-20261201-12, D-20261221-10): at the express one
+-- "express" +15%, at the limited express one "limited express" +30% to +60% by decade, and from 1981 a railway
 -- line (no light rail) at model.SUPER_KMH (150 km/h) a "super" express +100%
 -- (D-20261121-01; the super tier's 150 km/h set by D-20261123-17). A railway line with a light rail
 -- vehicle is rated only where trams are. The month's ratings go to the state
@@ -22,9 +23,9 @@
 --
 -- Measuring version: a month line with the counts and, for the lines
 -- nearest their threshold, the straight-line and route-length figures,
--- the lap with stops, the sum of sectionTimes and the vehicles, so a test
--- game can settle the factor and what sectionTimes holds
--- (docs/express_fare_ingame.md).
+-- the lap with stops, the sum of sectionTimes (the speed's running time)
+-- and the vehicles, so a test game can tune the table and check
+-- the measure (docs/express_fare_ingame.md).
 --
 -- The line window gets a card (express_fare/line.res.lua): the tier, the
 -- speed, the thresholds and how far off the next tier is, and while the
@@ -45,34 +46,18 @@ local F = {}
 F.id = "express_fare"
 F.name = { ja = "特急料金（速い路線の割増）", en = "Express fares" }
 F.description = {
-	ja = "路線ごとに毎月、停車込みの平均速度（停留所間の直線距離の合計 ÷ 停車を含む1周の時間。鉄道でいう表定速度）を測り、基準（その時代の自家用車の速さ × 係数。自家用車がまだ遅い時代は下限の特急 50 km/h・急行 40 km/h）と比べます。基準の0.8倍以上の路線は「急行」で運賃 +15%、基準以上は「特急」で +30%〜+60%（自家用車が速い時代ほど高い）、1981年からは 150 km/h 以上の鉄道の路線が「超特急」で +100%。割増は乗客全員の運賃に、最低距離運賃と物価指数の上から掛かります。初期設定（鉄道だけ）では、ライトレールが含まれる路線は対象外です。超特急は、どの設定でもライトレールを除く鉄道の路線だけです。路線ウィンドウに停車込みの平均速度・基準・あと何 km/h・割増率と、今の運行での見込みが出ます。車両ウィンドウにも、その車両の路線の認定が出ます。基準と率は時代紹介でも知らせます。",
-	en = "Measures each line's average speed with stops every month (the straight-line length between its stops over a lap with stops) and compares it with a threshold (the era's car speed x a factor; while cars are still slow, a floor of limited express 50 km/h, express 40 km/h). Lines at 0.8 of the threshold are expresses (fares +15%), at the threshold limited expresses (+30% to +60%, the faster the era's cars the higher), and from 1981 railway lines at 150 km/h or more super expresses (+100%), for every passenger, on top of the minimum-distance fare and the price index. Under the default (railways only), lines with light rail vehicles are not rated; the super express is for railway lines without light rail whatever the setting. The line window shows the speed, the thresholds, how far off the next tier is, the surcharge and the estimate as the line runs now, and the vehicle window shows its line's rating; the era introductions announce the thresholds and rates.",
+	ja = "路線ごとに毎月、走行時の平均速度（停留所間の直線距離の合計 ÷ 1周の走行時間。停車時間は数えません）を測り、急行と特急の基準と比べます。基準と特急の率は年代ごとに決まり、特急の基準と率は時代とともに上がります（どの文化圏も同じ）。急行の基準以上の路線は「急行」で運賃 +15%、特急の基準以上は「特急」でその年代の率の割増、1981年からは 150 km/h 以上の鉄道の路線が「超特急」で +100%。割増は乗客全員の運賃に、最低距離運賃と物価指数の上から掛かります。初期設定（鉄道だけ）では、ライトレールが含まれる路線は対象外です。超特急は、どの設定でもライトレールを除く鉄道の路線だけです。路線ウィンドウに走行時の平均速度・基準・あと何 km/h・割増率と、今の運行での見込みが出ます。車両ウィンドウにも、その車両の路線の認定が出ます。基準と率は時代紹介でも知らせます。",
+	en = "Measures each line's average running speed every month (the straight-line length between its stops over the running time of a lap, time at stops not counted) and compares it with the express and limited express thresholds, set by decade (the limited express's threshold and rate rising with the era; the same in every cultural region). Lines at the express threshold are expresses (fares +15%), at the limited express threshold limited expresses (the decade's rate), and from 1981 railway lines at 150 km/h or more super expresses (+100%), for every passenger, on top of the minimum-distance fare and the price index. Under the default (railways only), lines with light rail vehicles are not rated; the super express is for railway lines without light rail whatever the setting. The line window shows the speed, the thresholds, how far off the next tier is, the surcharge and the estimate as the line runs now, and the vehicle window shows its line's rating; the era introductions announce the thresholds and rates.",
 }
 F.defaultEnabled = true
 
 F.params = {
 	{
-		key = "coef",
-		name = { ja = "基準の係数（自家用車の速さに掛ける）", en = "Threshold factor (times the car's speed)" },
-		tooltip = {
-			ja = "特急の基準 = その時代の自家用車の速さ × この係数。急行はその0.8倍。ただし自家用車がまだ遅い時代は、下限の特急 50 km/h・急行 40 km/h を使います（係数は下限には掛かりません）。超特急の 150 km/h と特急の率も、係数では変わりません。停車込みの平均速度は停留所間の直線で測るので、線路の曲がり（直線の約1.2〜1.3倍）のぶん列車に厳しくならないよう、初期設定の係数は 0.8（= 1/1.25）にしています。変更は次の月の判定から有効になります。",
-			en = "Limited express threshold = the era's car speed x this factor; express is 0.8 of that. While cars are still slow, the floor of limited express 50 km/h, express 40 km/h applies instead (the factor does not scale the floor). Nor does it change the super express's 150 km/h or the limited express's rate. The speed is measured on the straight line between stops, and tracks run about 1.2-1.3 times that, so the default factor, 0.8 (= 1/1.25), keeps trains from being judged slower for their curves. A change counts from the next month's rating.",
-		},
-		values = {
-			{ value = 0.6, ja = "0.6", en = "0.6" },
-			{ value = 0.7, ja = "0.7", en = "0.7" },
-			{ value = 0.8, ja = "0.8", en = "0.8" },
-			{ value = 0.9, ja = "0.9", en = "0.9" },
-			{ value = 1.0, ja = "1.0", en = "1.0" },
-		},
-		default = 3,
-	},
-	{
 		key = "modes",
 		name = { ja = "対象の路線", en = "Lines rated" },
 		tooltip = {
-			ja = "割増の対象にする路線の種類。基準が自家用車なので、初期設定は鉄道（地下鉄を含み、ライトレールを除く）だけです。ライトレールが1両でも含まれる路線は、鉄道だけの設定では対象外です。飛行機はいつも自家用車より速く、同じ道路を走るバスはほとんど追い越せません。超特急は、どの設定でもライトレールを除く鉄道の路線だけです。",
-			en = "Which kinds of line can earn the surcharge. The threshold is the car, so by default railways only (metro included, light rail not): a line with even one light rail vehicle is not rated under railways only. Planes are always faster than cars, and buses on the same roads can hardly overtake them. The super express is for railway lines without light rail only, whatever this is set to.",
+			ja = "割増の対象にする路線の種類。初期設定は鉄道（地下鉄を含み、ライトレールを除く）だけです。ライトレールが1両でも含まれる路線は、鉄道だけの設定では対象外です。超特急は、どの設定でもライトレールを除く鉄道の路線だけです。",
+			en = "Which kinds of line can earn the surcharge. By default railways only (metro included, light rail not): a line with even one light rail vehicle is not rated under railways only. The super express is for railway lines without light rail only, whatever this is set to.",
 		},
 		values = {
 			{ value = "rail", ja = "鉄道だけ", en = "Railways only" },
@@ -96,26 +81,23 @@ F.strings = {
 	line_speed_value = { ja = "{1} km/h", en = "{1} km/h" },
 	line_fare_tip = { ja = "乗客の運賃の割増", en = "Surcharge on passenger fares" },
 	line_freight = { ja = "割増は旅客だけです。この路線は旅客を運ばないので収入は変わりません。", en = "Only passengers pay the surcharge; this line carries no passengers, so its income does not change." },
-	line_speed = { ja = "停車込みの平均速度: {1} km/h（毎月測って前の月と均した値。認定はこちら）・今月の測定 {2} km/h", en = "Average speed with stops: {1} km/h (measured monthly, smoothed with the month before; rated on this), this month's measurement {2} km/h" },
-	line_speed_noraw = { ja = "停車込みの平均速度: {1} km/h（毎月測って前の月と均した値。認定はこちら）・今月は測れませんでした（前の値のまま）", en = "Average speed with stops: {1} km/h (measured monthly, smoothed with the month before; rated on this), not measured this month (the last value kept)" },
-	line_speed_how = { ja = "停車込みの平均速度 = 停留所間の直線距離の合計 ÷ 停車を含む1周の時間（鉄道でいう表定速度）。最高速度や今の速度とは別です。速くしてから認定に届くまで1〜2か月かかります。", en = "Average speed with stops = the straight-line length between the stops over a lap with stops (what railways call the scheduled speed). It is not the top speed or the current speed. After a line is sped up, the rating follows within a month or two." },
-	line_not_measured = { ja = "停車込みの平均速度: まだ測れていません（毎月はじめに、1周以上走った車両で測ります）", en = "Average speed with stops: not measured yet (measured at the start of each month, on vehicles that ran a full lap)" },
+	line_speed = { ja = "走行時の平均速度: {1} km/h（毎月測って前の月と均した値。認定はこちら）\n今月の測定 {2} km/h", en = "Average running speed: {1} km/h (measured monthly, smoothed with the month before; rated on this)\nThis month's measurement {2} km/h" },
+	line_speed_noraw = { ja = "走行時の平均速度: {1} km/h（毎月測って前の月と均した値。認定はこちら）\n今月は測れませんでした（前の値のまま）", en = "Average running speed: {1} km/h (measured monthly, smoothed with the month before; rated on this)\nNot measured this month (the last value kept)" },
+	line_speed_how = { ja = "走行時の平均速度 = 停留所間の直線距離の合計 ÷ 1周の走行時間（停車時間は数えません）。\n最高速度や今の速度とは別です。\n速くしてから認定に届くまで1〜2か月かかります。", en = "Average running speed = the straight-line length between the stops over the running time of a lap (time at stops not counted).\nIt is not the top speed or the current speed.\nAfter a line is sped up, the rating follows within a month or two." },
+	line_not_measured = { ja = "走行時の平均速度: まだ測れていません（毎月はじめに、1周以上走った車両で測ります）", en = "Average running speed: not measured yet (measured at the start of each month, on vehicles that ran a full lap)" },
 	-- the values only: how they are made is line_basis's, under them
 	line_threshold = { ja = "基準: 特急 {1} km/h・急行 {2} km/h", en = "Thresholds: limited express {1} km/h, express {2} km/h" },
-	-- while the floor holds (model.LIMITED_FLOOR_KMH): only the mark; the
-	-- era's car x factor with today's numbers read as "about to pass it",
-	-- so how the floor works is in line_basis
-	line_threshold_floor = { ja = "基準: 特急 {1} km/h・急行 {2} km/h（下限）", en = "Thresholds: limited express {1} km/h, express {2} km/h (floor)" },
 	-- a line the super tier is open for: {1} super, {2} limited, {3}
 	-- express, the super first (the UI design's proposal 3.; aom-text's
 	-- draft)
 	line_threshold_super = { ja = "基準: 超特急 {1} km/h・特急 {2} km/h・急行 {3} km/h", en = "Thresholds: super express {1} km/h, limited express {2} km/h, express {3} km/h" },
-	-- how the thresholds are made, beside them in the tooltip ({1}/{2}: the
-	-- floor; {3}/{4}: the super tier's km/h and year, given though unused)
-	line_basis = { ja = "基準は、その時代の自家用車の速さ × 係数です。自家用車がまだ遅い時代は、下限の特急 {1} km/h・急行 {2} km/h になります。", en = "The thresholds are the era's car speed x a factor; while cars are still slow, a floor of limited express {1} km/h, express {2} km/h holds." },
-	-- line_basis on a line the super tier is open for, the same {1}-{4}:
-	-- the super tier's km/h is not the car x factor (aom-text's draft)
-	line_basis_super = { ja = "基準は、その時代の自家用車の速さ × 係数です。自家用車がまだ遅い時代は、下限の特急 {1} km/h・急行 {2} km/h になります。{4}年からの超特急は {3} km/h で、時代や文化圏、係数では変わりません。", en = "The thresholds are the era's car speed x a factor; while cars are still slow, a floor of limited express {1} km/h, express {2} km/h holds. The super express, from {4}, is {3} km/h whatever the era, the cultural region or the factor." },
+	-- how the thresholds are made, beside them in the tooltip: nothing to
+	-- fill (the decade's numbers are the line above it); where the table
+	-- is, not the rule again (aom-text's wording)
+	line_basis = { ja = "基準は年代ごとに決まります（AoM ウィンドウの「期待速度と速達性」の表）。", en = "The thresholds are set by decade (the table in the AoM window's \"Expected speed\" tab)." },
+	-- line_basis on a line the super tier is open for: {1} the super tier's
+	-- km/h, {2} its year (fixed, not the decade's table)
+	line_basis_super = { ja = "基準は年代ごとに決まります（AoM ウィンドウの「期待速度と速達性」の表）。{2}年からの超特急は {1} km/h で、どの時代も同じです。", en = "The thresholds are set by decade (the table in the AoM window's \"Expected speed\" tab). The super express, from {2}, is {1} km/h in every era." },
 	line_above = { ja = "特急の基準を {1} km/h 上回っています", en = "{1} km/h above the limited express threshold" },
 	line_to_limited = { ja = "特急まで あと {1} km/h", en = "{1} km/h more for a limited express" },
 	line_to_express = { ja = "急行まで あと {1} km/h（特急まで {2} km/h）", en = "{1} km/h more for an express ({2} km/h for a limited express)" },
@@ -127,7 +109,7 @@ F.strings = {
 	line_at_super = { ja = "超特急の基準ちょうどです", en = "Right at the super express threshold" },
 	line_how = { ja = "割増は乗客全員の運賃に掛かります（貨物の運賃には掛かりません）。止めた車両・車庫の車両は数えません。", en = "The surcharge applies to every passenger's fare (not to freight). Stopped vehicles and vehicles in a depot are not counted." },
 	-- beside the speed's number, in grey (the design's 3c): what it is
-	line_speed_name = { ja = "停車込みの平均速度", en = "average speed with stops" },
+	line_speed_name = { ja = "走行時の平均速度", en = "average running speed" },
 	-- the line window's estimate (D-20261118-03): the clock row under the
 	-- card's line, its tier in brackets, the grey note under it
 	line_est_label = { ja = "今の運行での見込み", en = "Expected as it runs now" },
@@ -136,8 +118,6 @@ F.strings = {
 	line_est_super = { ja = "（超特急の基準に届く見込み）", en = "(on course for a super express)" },
 	line_est_none = { ja = "（まだどの基準にも届かない見込み）", en = "(not on course for any yet)" },
 	line_est_note = { ja = "見込みは、走っている車両の直近の1周の中央値です（止めた車両・車庫の車両は数えません）。認定は月ごとに測って前の月と均すので、見込みとずれることがあります。", en = "The estimate is the median of the last laps of the vehicles in service (stopped vehicles and those in a depot are not counted). The rating is measured monthly and smoothed with the month before, so it can differ from the estimate." },
-	-- no train has run a full lap yet: the lap from the line's frequency
-	line_est_note_frequency = { ja = "1周した車両がまだ無いので、運行間隔から出した見込みです。", en = "No vehicle has run a full lap yet, so this estimate comes from the line's interval." },
 	-- a line not rated yet (not measured): under the estimate instead of
 	-- line_est_note, which would read as why the two differ
 	line_est_note_unrated = { ja = "認定は、次の月のはじめに初めて決まります。", en = "The first rating comes at the start of next month." },
@@ -145,7 +125,6 @@ F.strings = {
 	vehicle_line = { ja = "路線 {1} の認定（路線ウィンドウと同じ）", en = "Rating of line {1} (as in the line window)" },
 	vehicle_line_tip = { ja = "路線ウィンドウを開きます", en = "Opens the line's window" },
 	vehicle_no_line = { ja = "路線に入っていないので、特急料金はありません。", en = "Not on a line, so no express fare." },
-	line_not_eligible = { ja = "この種類の路線は特急料金の対象外です（設定の「対象の路線」）。", en = "Lines of this kind are not rated for express fares (setting \"Lines rated\")." },
 	-- a railway line with light rail while trams are not rated
 	-- (D-20261121-01; the English aom-text's draft)
 	line_not_eligible_lightrail = { ja = "ライトレールが含まれる路線は特急料金の対象外です。", en = "Lines with light rail vehicles are not rated for express fares." },
@@ -179,8 +158,8 @@ local SLOW_SECONDS = 1
 -- cannot be read
 local TICK_SECONDS = 2
 local TICK_FRAMES = 120
--- seconds a line's estimate is kept (the line window reads every tick;
--- the estimate reads every vehicle and stop of the line), and the lines
+-- seconds a line's kind and estimate are kept (the line window reads every
+-- tick; the estimate reads every vehicle and stop of the line), and the lines
 -- kept at most (one per open line window)
 local EST_SECONDS = 5
 local EST_LINES = 8
@@ -313,8 +292,9 @@ local function skipVehicle(tv)
 end
 
 -- One line this month: { key, name, n (stops), points, straight (m),
--- carrier, vehicles (ids), total, used, laps, sums, speed (km/h or nil),
--- lap, sum (medians), lightrail (light rail vehicles), modesUnread
+-- carrier, vehicles (ids), total, used, laps (with the stops, game ms),
+-- sums (the time running, game s), speed (km/h: straight / sum, nil
+-- without), lap, sum (medians), lightrail (light rail vehicles), modesUnread
 -- (vehicles whose modes could not be read), rail (a railway line: the
 -- super tier's) }; why counts the vehicles not used by reason into
 -- excluded. nil when the line cannot be read.
@@ -388,7 +368,9 @@ local function sampleLine(line, now, excluded, modes)
 	end
 	out.lap = model.median(out.laps)
 	out.sum = model.median(out.sums)
-	out.speed = out.straight and model.speedKmh(out.straight, out.lap) or nil
+	-- the time running, not the lap with the stops (D-20261221-10): how long
+	-- the passengers take to board does not move the rating
+	out.speed = (out.straight and out.sum) and model.speedKmh(out.straight, out.sum * 1000) or nil
 	return out
 end
 
@@ -547,14 +529,15 @@ local function logMonth(ctx, month, y, r, th, samples, excluded, counts, seconds
 	-- older fields finds them where they were
 	local superText = th.super and string.format("super %s km/h %s (railways only)", num(th.super), model.pctText(model.SUPER_MULT))
 		or string.format("super closed until %d", model.SUPER_YEAR)
-	ctx.log.info(string.format("month %s (year %s, %s): thresholds car %d km/h x %s = limited %s%s / express %s km/h | lines %d (rated kind %d, measured %d: limited %d, express %d; freight only %d; same departures as last month %d) | vehicles used %d, not used: %s | %d s | tiers: super %d (%s), limited %s, express %s | light rail lines left out %d, vehicles with unreadable modes %d",
-		tostring(month), tostring(y), tostring(r), th.car, model.coefText(th.coef), num(th.limited, "%.1f"), model.isFloor(th) and " (floor)" or "", num(th.express, "%.1f"),
+	ctx.log.info(string.format("month %s (year %s, %s): thresholds of the %ss limited %s / express %s km/h | lines %d (rated kind %d, measured %d: limited %d, express %d; freight only %d; same departures as last month %d) | vehicles used %d, not used: %s | %d s | tiers: super %d (%s), limited %s, express %s | light rail lines left out %d, vehicles with unreadable modes %d",
+		tostring(month), tostring(y), tostring(r), tostring(th.decade), num(th.limited, "%.1f"), num(th.express, "%.1f"),
 		counts.lines, counts.eligible, counts.measured, counts.limited, counts.express, counts.freight, counts.repeated, counts.used, countsText(excluded), seconds,
 		counts.super, superText, model.pctText(th.limitedMult), model.pctText(model.EXPRESS_MULT), counts.lightrail, counts.modesUnread))
-	-- the lines nearest (or past) their threshold, for the factor: the
+	-- the lines nearest (or past) their threshold, for tuning the table: the
 	-- straight-line speed, the route length of one section where it could
-	-- be read, the lap with stops, the lap from the frequency, the sum of
-	-- sectionTimes (unit unknown) and the vehicles
+	-- be read, the lap with stops and the lap from the frequency (neither in
+	-- the speed), the sum of sectionTimes (s, the running time the speed is
+	-- of) and the vehicles
 	local list = {}
 	for _, smp in ipairs(samples) do
 		if smp.rec and smp.rec.v and smp.rec.v >= LOG_MIN_RATIO * th.limited then list[#list + 1] = smp end
@@ -573,7 +556,7 @@ local function logMonth(ctx, month, y, r, th, samples, excluded, counts, seconds
 		end
 		local fresh = smp.repeated and " (no departure since last month: last value kept)" or ""
 		local raised = smp.raised and string.format(", %d in a lap longer than the departures say", smp.raised) or ""
-		parts[#parts + 1] = string.format("%s #%s %s: %s km/h (this month %s%s, x%.2f of limited) straight %s m, %d stops | lap with stops %s s, lap from frequency %s s, sectionTimes sum %s | vehicles %d/%d%s | %s | fare %s",
+		parts[#parts + 1] = string.format("%s #%s %s: %s km/h (this month %s%s, x%.2f of limited) straight %s m, %d stops | lap with stops %s s, lap from frequency %s s (neither in the speed), sectionTimes sum %s s (the speed's running time) | vehicles %d/%d%s | %s | fare %s",
 			engine.nameOf(smp.line), smp.key, smp.rec.tier or "none", num(smp.rec.v, "%.1f"), num(smp.rec.raw, "%.1f"), fresh, smp.rec.v / th.limited,
 			num(smp.straight), smp.n, num(smp.lap and smp.lap / 1000, "%.1f"), num(smp.freqLap, "%.1f"), num(smp.sum, "%.1f"),
 			smp.used, smp.total, raised, route, model.pctText(smp.rec.m))
@@ -587,14 +570,14 @@ local function round1(v)
 end
 
 local function measure(ctx, s, month)
-	-- without a year the threshold would be 1900's (the floor) and might
-	-- be off by decades: the month waits for a readable year
+	-- without a year the threshold would be 1900's and might be off by
+	-- decades: the month waits for a readable year
 	if not year() then return false end
 	local t0 = os.time()
 	local now = engine.gameTime()
 	local y = year()
 	local r = region.current(ctx.peek and ctx.peek("era_and_region"))
-	local th = model.thresholds(y, r, ctx.options.coef)
+	local th = model.thresholds(y)
 	local modes = model.MODES[ctx.options.modes] or model.MODES[model.DEFAULT_MODE]
 	local ok, list = pcall(function() return api.engine.system.lineSystem.getLines() end)
 	local lines = ok and engine.vec(list) or {}
@@ -653,7 +636,7 @@ local function measure(ctx, s, month)
 			end
 		end
 	end
-	-- the figures for the factor, on the lines the log shows
+	-- the route figures, on the lines the log shows
 	table.sort(samples, function(a, b) return a.rec.v > b.rec.v end)
 	for i = 1, math.min(#samples, ROUTE_LINES) do
 		local smp = samples[i]
@@ -665,7 +648,9 @@ local function measure(ctx, s, month)
 		end
 	end
 	s.month, s.lines, s.express, s.other, s.freight = month, newLines, express, other, next(freight) and freight or nil
-	s.th = { car = th.car, coef = th.coef, limited = round1(th.limited), express = round1(th.express), floor = th.floor, year = y,
+	-- year: read by events.lua and ship_rework; decade: the row of
+	-- model.DECADES rated with
+	s.th = { decade = th.decade, limited = round1(th.limited), express = round1(th.express), year = y,
 		limitedMult = th.limitedMult, super = th.super }
 	-- the month line's numbers for the telemetry recorder (it reads this
 	-- small table; the flattened state cuts the lines map), also for a
@@ -673,9 +658,7 @@ local function measure(ctx, s, month)
 	local v = {}
 	for k, x in pairs({ lines = counts.lines, eligible = counts.eligible, measured = counts.measured, limited = counts.limited,
 		express = counts.express, freight = counts.freight, repeated = counts.repeated, used = counts.used,
-		car_kmh = th.car, coef = th.coef, limited_kmh = th.limited, express_kmh = th.express, year = y,
-		-- 1 while the floor sets limited_kmh (it is then not car x coef)
-		floor = th.floor and 1 or 0,
+		limited_kmh = th.limited, express_kmh = th.express, year = y,
 		-- the tiers' multipliers of the month (the limited one by era), the
 		-- super tier (super_kmh 0 before it opens), the lines with it, and
 		-- the railway lines left out for light rail
@@ -742,7 +725,8 @@ F.gameScript = {
 	-- express: { [line] = multiplier } of the rated ones (what the fares
 	-- read); other: { [line] = true (the setting) or "lightrail" } lines
 	-- not rated; th: the month's thresholds (what the line window shows;
-	-- limitedMult and super added, read from car / year when missing).
+	-- limitedMult and super added, read from the year's row when missing;
+	-- decade from D-20261201-12).
 	-- The fields only added: a save of before reads as it did
 	stateVersion = 1,
 	init = init,
@@ -785,18 +769,82 @@ local function modesOf(ctx)
 	return model.MODES[ctx.options.modes] or model.MODES[model.DEFAULT_MODE]
 end
 
--- A line's estimate (model.estimate), read on the spot as the month reads
--- the line (sampleLine: the same vehicles counted, the same laps), kept
--- EST_SECONDS per line: { [line key] = { at, est } }
+-- The kinds a line can be of now, as a set of carrier names; nil when they
+-- cannot be told. With vehicles the first carrier read, as sampleLine
+-- takes it. Without, the carriers every stop takes, as vanilla's line
+-- window tells the kind (line_util getLineCarriers): a line just made or
+-- sold out has no vehicle, and often no month's mark, to go by.
+-- Not in sampleLine: the month rates with that, and its marks, counts and
+-- fares are not to change with the stops.
+local function kindsOf(line)
+	local lc = engine.getComp(line, CT().LINE)
+	if lc == nil then return nil end
+	local vehicles = engine.vec(api.engine.system.transportVehicleSystem.getLineVehicles(line))
+	local total = engine.maxn(vehicles)
+	for i = 1, total do
+		local c = carrierName(field(engine.getComp(vehicles[i], CT().TRANSPORT_VEHICLE), "carrier"))
+		if c then return { [c] = true } end
+	end
+	if total > 0 then return nil end
+	local stops = engine.vec(field(lc, "stops"))
+	local common = nil
+	for i = 1, engine.maxn(stops) do
+		local group, station, terminal = tonumber(field(stops[i], "stationGroup")), tonumber(field(stops[i], "station")), tonumber(field(stops[i], "terminal"))
+		-- a stop without a station group is not asked for (vanilla's guard):
+		-- an assert in the engine may not stop at the pcall
+		if not (group and station and terminal) or group < 0 then return nil end
+		local carriers = engine.vec(field(api.engine.system.stationGroupSystem.getCarriers(group, station, terminal), 1))
+		local here = {}
+		for j = 1, engine.maxn(carriers) do
+			local c = carrierName(carriers[j])
+			if c and (common == nil or common[c]) then here[c] = true end
+		end
+		common = here
+	end
+	return common and next(common) and common or nil
+end
+
+-- whether the setting rates the kind the line is of now: true / false, nil
+-- when the kind cannot be told
+local function ratedNow(ctx, line)
+	local ok, kinds = pcall(kindsOf, line)
+	if not ok or kinds == nil then return nil end
+	local modes = modesOf(ctx)
+	for c in pairs(kinds) do
+		if modes[c] then return true end
+	end
+	return false
+end
+
+-- What the line window reads of a line on the spot, kept EST_SECONDS per
+-- line: { [line key] = { at, rated (ratedNow), est (model.estimate),
+-- estRead (est was read: a marked line's is not) } }
 local estimates = {}
 -- the slowest estimate logged per line (ms)
 local slowest = {}
 
-local function estimateOf(ctx, line)
+local function keptOf(ctx, line)
 	local key = tostring(line)
 	local t = clock.now()
 	local e = estimates[key]
-	if e and t and t >= e.at and t - e.at < EST_SECONDS then return e.est end
+	if e and t and t >= e.at and t - e.at < EST_SECONDS then return e end
+	e = { at = t, rated = ratedNow(ctx, line) }
+	if t then
+		local n = 0
+		for k, x in pairs(estimates) do
+			if t < x.at or t - x.at >= EST_SECONDS then estimates[k] = nil else n = n + 1 end
+		end
+		if n >= EST_LINES then estimates = {} end
+		estimates[key] = e
+	end
+	return e
+end
+
+-- the line's estimate, read as the month reads the line (sampleLine: the
+-- same vehicles counted, the same laps) into e, the line's kept entry
+local function estimateOf(ctx, line, e)
+	if e.estRead then return e.est end
+	local key = tostring(line)
 	local now = engine.gameTime()
 	if not now then return nil end
 	local t0 = perf.now()
@@ -806,24 +854,13 @@ local function estimateOf(ctx, line)
 	-- a freight-only line pays no surcharge: no estimate, also before the
 	-- month has told it (the vehicles read now)
 	if ok and smp and not smp.other and not (smp.total > 0 and not smp.passengers) then
-		-- the lap from the frequency only when no train ran a lap (one read
-		-- more, for lines just opened), and only with trains running: not
-		-- stopped, in a depot or without a path. The interval is between
-		-- those running, so the lap is the interval x their number
-		local running = smp.total - (excluded.gone or 0) - (excluded.stopped or 0) - (excluded.depot or 0) - (excluded.noPath or 0)
-		local freq = (not smp.speed and smp.straight and running > 0) and frequencyLap(line, running) or nil
-		smp.total = running
-		est = model.estimate(smp, freq)
+		-- no estimate from the line's frequency for a line no train has run
+		-- a lap on: that lap holds the stops, the rating does not
+		-- (D-20261221-10)
+		est = model.estimate(smp)
 		if est then est.rail = smp.rail == true end
 	end
-	if t then
-		local n = 0
-		for k, x in pairs(estimates) do
-			if t < x.at or t - x.at >= EST_SECONDS then estimates[k] = nil else n = n + 1 end
-		end
-		if n >= EST_LINES then estimates = {} end
-		estimates[key] = { at = t, est = est }
-	end
+	e.est, e.estRead = est, true
 	local t1 = t0 and perf.now() or nil
 	if t1 then
 		-- once per line and each time it is slower than before: an open
@@ -838,7 +875,9 @@ local function estimateOf(ctx, line)
 end
 
 -- the card of line from the saved slice s; ctx for the fallback thresholds;
--- withEstimate: the line window's estimate too
+-- withEstimate: the line window's, with the estimate and by the line's kind
+-- of now. nil: no card, for a kind of line the setting does not rate
+-- (D-20261224-03)
 local function lineInfo(ctx, s, line, lang, withEstimate)
 	local key = tostring(line)
 	s = type(s) == "table" and s or {}
@@ -846,24 +885,32 @@ local function lineInfo(ctx, s, line, lang, withEstimate)
 	if not th then
 		local y = year()
 		if not y then return nil end
-		th = model.thresholds(y, region.current(ctx.peek and ctx.peek("era_and_region")), ctx.options.coef)
+		th = model.thresholds(y)
 	end
 	local other = type(s.other) == "table" and s.other[key] or nil
+	-- the kind of now before the month's marks: a line just bought or sold
+	-- out has none, a line given other vehicles an old one. The vehicle
+	-- window tells the kind by its vehicle, so there the mark alone counts
+	local kept = withEstimate and keptOf(ctx, line) or nil
+	if kept and kept.rated == false then return nil end
+	if other and other ~= "lightrail" then
+		if not (kept and kept.rated) then return nil end
+		other = nil
+	end
 	local rec = type(s.lines) == "table" and s.lines[key] or nil
 	local info = {
 		rec = rec,
 		th = th,
 		eligible = not other,
-		why = other == "lightrail" and "lightrail" or nil,
 		freight = type(s.freight) == "table" and s.freight[key] == true,
 	}
-	-- a kind of line not rated and a freight line show no estimate
-	if withEstimate and info.eligible and not info.freight then info.est = estimateOf(ctx, line) end
+	-- a line left out for light rail and a freight line show no estimate
+	if kept and info.eligible and not info.freight then info.est = estimateOf(ctx, line, kept) end
 	-- a railway line (the super tier's): the month's word, else (not rated
 	-- yet) the estimate's reading of now
 	info.superOk = (type(rec) == "table" and rec.rail == true) or (rec == nil and type(info.est) == "table" and info.est.rail == true)
 	local function tr(k) return text.get(F.id, k, F.strings[k], lang) end
-	return model.lineView(info, tr, fill)
+	return model.lineView(info, tr, fill, lang)
 end
 
 -- the vehicle window's card of vehicle (model.vehicleView): { fare = the
@@ -896,8 +943,8 @@ local function vehicleInfo(ctx, s, vehicle, lang)
 	return { fare = c or false }
 end
 
--- by base's clock (core/clock.lua). Reading only api.gui.util (before
--- 740529e), gui.update counted no time and fired no tick: an open line
+-- by base's clock (core/clock.lua). Reading only api.gui.util (as it
+-- did before), gui.update counted no time and fired no tick: an open line
 -- window's card stayed as it was read on mount (in game 2026-11-23,
 -- super150). Without a clock: by frames, so the open cards still read again
 local tick = clock.ticker(TICK_SECONDS, TICK_FRAMES)

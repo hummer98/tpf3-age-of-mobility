@@ -8,6 +8,7 @@
 -- grey note at the end). The surcharge is model.lua's, the same the fare
 -- event pays.
 local model = require "hummer_age_of_mobility::/features/cargo_freshness/model.lua"
+local number = require "hummer_age_of_mobility::/core/number.lua"
 
 local M = {}
 
@@ -56,6 +57,7 @@ local function pct(x) return math.floor(x * 100 + 0.5) end
 
 -- input:
 --   tr(key)    the text of a M.STRINGS key in the player's language
+--   lang       that language, for the figures (core/number.lua)
 --   now        the game clock (ms)
 --   cargos     { { name, icon, deadlineMs, items = { { pickup, ext } ... } } ... }
 --              the vehicle's perishable cargo types (cargoInfo's deadline)
@@ -126,10 +128,10 @@ function M.build(input)
 				bar = {
 					value = oldest and math.max(0, math.min(1, oldest.share)) or 0,
 					on = oldest ~= nil and oldest.share >= fullAt - 1e-9,
-					text = opct .. "%",
+					text = number.percent(opct, input.lang),
 					tooltip = M.fill(tr("card_bar_tip"), name, opct),
 				},
-				fare = { label = "+" .. fpct .. "%", on = fpct >= 1, tooltip = M.fill(tr("card_fare_tip"), pct(fullAt), pct(fareMax - 1)) },
+				fare = { label = "+" .. number.percent(fpct, input.lang), on = fpct >= 1, tooltip = M.fill(tr("card_fare_tip"), pct(fullAt), pct(fareMax - 1)) },
 				clock = clock,
 			}
 		end

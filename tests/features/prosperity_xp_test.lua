@@ -391,7 +391,7 @@ T.test("card: the cargo icons (delivered first, the rest faded with why), count,
 	T.eq(c.count, "2/4 種類が安定して届いています")
 	T.truthy(c.countTip:find("3か月続けて", 1, true) and c.countTip:find("50%", 1, true), c.countTip)
 	T.eq(c.xp.label, "+25%")
-	T.eq(c.xp.tooltip, "公共交通の到着の経験値")
+	T.eq(c.xp.tooltip, "旅客の到着による町の経験値")
 	T.eq(c.xp.on, true)
 	T.eq(c.note, nil)
 end)
@@ -449,6 +449,9 @@ T.test("card through the GUI script: read event answers the card, other events n
 	local c = gs.guiHandleEvent(nil, w.state, w.guiState, "", card.UI_ID, card.EV_READ, { town = 1 })
 	T.eq(c.count, "2/4 種類が安定して届いています")
 	T.eq(c.xp.label, "+25%")
+	T.inLanguage("fr", function()
+		T.eq(gs.guiHandleEvent(nil, w.state, w.guiState, "", card.UI_ID, card.EV_READ, { town = 1 }).xp.label, "+25\194\160%", "the player's language")
+	end)
 	-- names and icons read in the GUI (cargoTypeRep)
 	T.eq(c.cargos[1].icon, "icon5.tga")
 	T.eq(c.cargos[3].tip, "cargo7（まだ安定して届いていない）")
@@ -679,7 +682,7 @@ end)
 -- the AoM window's town growth tab
 ------------------------------------------------------------------------
 
-T.test("AoM window: a feature line in the growth tab, a prosperity column for Lv12+ towns", function()
+T.test("AoM window: a feature line in the growth tab, the steadily delivered cargo in the town table", function()
 	local view = require "hummer_age_of_mobility::/features/aom_window/view.lua"
 	local tabs = require "hummer_age_of_mobility::/features/aom_window/tabs.lua"
 	local function trf(_, _, fb) return type(fb) == "table" and fb.ja or tostring(fb) end
@@ -694,21 +697,23 @@ T.test("AoM window: a feature line in the growth tab, a prosperity column for Lv
 	local function growth(s)
 		for _, t in ipairs(s.tabs) do if t.key == "growth" then return t end end
 	end
-	-- the towns' table: the last one (the ratings table comes first, with the rules)
 	local function tableOf(t)
-		local last
-		for _, b in ipairs(t.blocks) do if b.kind == "table" then last = b end end
-		return last
+		for _, b in ipairs(t.blocks) do if b.kind == "towns" then return b end end
+	end
+	local function heads(t)
+		local out = {}
+		for _, c in ipairs(t.columns) do out[#out + 1] = c.key end
+		return table.concat(out, ",")
 	end
 	local s = snap({ towns = { ["1"] = { have = 2, need = 4, mult = 1.25 } } })
 	local tb = tableOf(growth(s))
-	T.eq(tb.header[#tb.header], "豊かさ（Lv12〜）")
-	T.eq(tb.rows[1][#tb.header], "2/4種 +25%")
-	T.eq(tb.rows[2][#tb.header], "—", "Lv11: no entry")
+	T.eq(heads(tb), "town,level,cargo,exp")
+	T.eq(tb.rows[1].cargo, "2/4 種"); T.eq(tb.rows[1].exp, "×1.25")
+	T.eq(tb.rows[2].cargo, nil, "Lv11: no entry"); T.eq(tb.rows[2].exp, "×1.00")
 	-- the feature's rows: wording rules (not 本体); its background says why
 	local rows = tabs.rowsOf("prosperity_xp")
 	T.eq(rows.tab, "growth")
-	T.truthy(#rows.rows >= 2)
+	T.eq(#rows.rows, 1)
 	for _, r in ipairs(rows.rows) do T.eq((r.cond.ja .. r.res.ja):find("本体", 1, true), nil) end
 	local bg = false
 	for _, t in ipairs(tabs.TABS) do
@@ -718,11 +723,7 @@ T.test("AoM window: a feature line in the growth tab, a prosperity column for Lv
 	-- off: no column
 	on = false
 	tb = tableOf(growth(snap({ towns = { ["1"] = { have = 2, need = 4, mult = 1.25 } } })))
-	T.eq(#tb.header, 3, "town, level, demands")
-	T.truthy(tb.header[3] ~= "豊かさ（Lv12〜）")
-	on = true
-	tb = tableOf(growth(snap(nil)))
-	T.eq(#tb.header, 3, "nothing saved yet: no column")
+	T.eq(heads(tb), "town,level")
 end)
 
 T.test("texts: no 本体 in the player-facing texts", function()

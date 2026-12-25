@@ -325,11 +325,11 @@
 			"defaultIndex": 0
 		},
 		{
-			"key": "industry_closure__attract_cooldown",
-			"name": "hummer_age_of_mobility_industry_closure__attract_cooldown_name",
-			"tooltip": "hummer_age_of_mobility_industry_closure__attract_cooldown_tip",
+			"key": "industry_closure__attract_ship_years",
+			"name": "hummer_age_of_mobility_industry_closure__attract_ship_years_name",
+			"tooltip": "hummer_age_of_mobility_industry_closure__attract_ship_years_tip",
 			"uiType": "ComboBox",
-			"values": ["hummer_age_of_mobility_industry_closure__attract_cooldown_v1", "hummer_age_of_mobility_industry_closure__attract_cooldown_v2", "hummer_age_of_mobility_industry_closure__attract_cooldown_v3", "hummer_age_of_mobility_industry_closure__attract_cooldown_v4"],
+			"values": ["hummer_age_of_mobility_industry_closure__attract_ship_years_v1", "hummer_age_of_mobility_industry_closure__attract_ship_years_v2", "hummer_age_of_mobility_industry_closure__attract_ship_years_v3", "hummer_age_of_mobility_industry_closure__attract_ship_years_v4"],
 			"defaultIndex": 2
 		},
 		{
@@ -381,14 +381,6 @@
 			"defaultIndex": 1
 		},
 		{
-			"key": "express_fare__coef",
-			"name": "hummer_age_of_mobility_express_fare__coef_name",
-			"tooltip": "hummer_age_of_mobility_express_fare__coef_tip",
-			"uiType": "ComboBox",
-			"values": ["hummer_age_of_mobility_express_fare__coef_v1", "hummer_age_of_mobility_express_fare__coef_v2", "hummer_age_of_mobility_express_fare__coef_v3", "hummer_age_of_mobility_express_fare__coef_v4", "hummer_age_of_mobility_express_fare__coef_v5"],
-			"defaultIndex": 2
-		},
-		{
 			"key": "express_fare__modes",
 			"name": "hummer_age_of_mobility_express_fare__modes_name",
 			"tooltip": "hummer_age_of_mobility_express_fare__modes_tip",
@@ -402,30 +394,6 @@
 			"tooltip": "hummer_age_of_mobility_vehicle_aging_tip",
 			"uiType": "Button",
 			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
-			"defaultIndex": 1
-		},
-		{
-			"key": "vehicle_aging__maintenance",
-			"name": "hummer_age_of_mobility_vehicle_aging__maintenance_name",
-			"tooltip": "hummer_age_of_mobility_vehicle_aging__maintenance_tip",
-			"uiType": "ComboBox",
-			"values": ["hummer_age_of_mobility_vehicle_aging__maintenance_v1", "hummer_age_of_mobility_vehicle_aging__maintenance_v2", "hummer_age_of_mobility_vehicle_aging__maintenance_v3"],
-			"defaultIndex": 1
-		},
-		{
-			"key": "vehicle_aging__emissions",
-			"name": "hummer_age_of_mobility_vehicle_aging__emissions_name",
-			"tooltip": "hummer_age_of_mobility_vehicle_aging__emissions_tip",
-			"uiType": "ComboBox",
-			"values": ["hummer_age_of_mobility_vehicle_aging__emissions_v1", "hummer_age_of_mobility_vehicle_aging__emissions_v2", "hummer_age_of_mobility_vehicle_aging__emissions_v3"],
-			"defaultIndex": 1
-		},
-		{
-			"key": "vehicle_aging__ramp_years",
-			"name": "hummer_age_of_mobility_vehicle_aging__ramp_years_name",
-			"tooltip": "hummer_age_of_mobility_vehicle_aging__ramp_years_tip",
-			"uiType": "ComboBox",
-			"values": ["hummer_age_of_mobility_vehicle_aging__ramp_years_v1", "hummer_age_of_mobility_vehicle_aging__ramp_years_v2", "hummer_age_of_mobility_vehicle_aging__ramp_years_v3"],
 			"defaultIndex": 1
 		},
 		{
@@ -642,6 +610,30 @@
 			"tooltip": "hummer_age_of_mobility_ship_rework_tip",
 			"uiType": "Button",
 			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "industry_unlock",
+			"name": "hummer_age_of_mobility_industry_unlock_name",
+			"tooltip": "hummer_age_of_mobility_industry_unlock_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "cargo_base_fare",
+			"name": "hummer_age_of_mobility_cargo_base_fare_name",
+			"tooltip": "hummer_age_of_mobility_cargo_base_fare_tip",
+			"uiType": "Button",
+			"values": ["hummer_age_of_mobility_off", "hummer_age_of_mobility_on"],
+			"defaultIndex": 1
+		},
+		{
+			"key": "cargo_base_fare__amount",
+			"name": "hummer_age_of_mobility_cargo_base_fare__amount_name",
+			"tooltip": "hummer_age_of_mobility_cargo_base_fare__amount_tip",
+			"uiType": "ComboBox",
+			"values": ["hummer_age_of_mobility_cargo_base_fare__amount_v1", "hummer_age_of_mobility_cargo_base_fare__amount_v2", "hummer_age_of_mobility_cargo_base_fare__amount_v3"],
 			"defaultIndex": 1
 		}
 	]

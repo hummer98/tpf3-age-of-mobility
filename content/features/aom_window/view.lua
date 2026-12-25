@@ -9,7 +9,13 @@ local tabs = require "hummer_age_of_mobility::/features/aom_window/tabs.lua"
 local about = require "hummer_age_of_mobility::/features/aom_window/about.lua"
 local priceIndex = require "hummer_age_of_mobility::/core/price_index.lua"
 local text = require "hummer_age_of_mobility::/core/text.lua"
+local number = require "hummer_age_of_mobility::/core/number.lua"
+local l10n = require "hummer_age_of_mobility::/core/l10n.lua"
 local hints = require "hummer_age_of_mobility::/features/aom_window/hints.lua"
+local agingModel = require "hummer_age_of_mobility::/features/vehicle_aging/model.lua"
+local vehicleNames = require "hummer_age_of_mobility::/features/aom_window/vehicle_names.lua"
+local statsView = require "hummer_age_of_mobility::/features/aom_window/stats_view.lua"
+local valuesView = require "hummer_age_of_mobility::/features/aom_window/values_view.lua"
 
 local M = {}
 
@@ -52,6 +58,20 @@ M.EV_HIDE = "aom_window.hide"     -- by hand only (a test event, dev_tests on or
                                   -- a hidden welcome is not "closed" to the GUI script: no era popup comes by
                                   -- itself until a load (the popup's test view still opens one)
 
+-- The statistics tab (D-20261215-11, stats_view.lua):
+-- the window tells the GUI script that it shows the tab or no longer does
+-- ({ open, filter }: the tab on screen, the filter chosen), so the GUI
+-- reader (stats_live.lua) reads only while it is seen
+M.EV_STATS = "aom_window.stats"
+-- GUI script -> react: the reader has new figures, read the snapshot again
+M.EV_STATS_READY = "aom_window.stats_ready"
+-- test events sent by hand (dev_tests on), as the test views: choose the
+-- filter ({ filter = "all" | "ROAD" | ... }), press a line's button of
+-- table 3 ({ list = "losing" | "top", row = n })
+M.EV_STATS_FILTER = "aom_window.stats_filter"
+M.EV_STATS_LINE = "aom_window.stats_line"
+M.STATS_TAB = tabs.STATS.key
+
 -- the welcome tab's key (tabs.INTRO.key)
 M.INTRO_TAB = tabs.INTRO.key
 -- the About page's key: the tab of the AoM tag (ui.lua windowHeader),
@@ -59,25 +79,11 @@ M.INTRO_TAB = tabs.INTRO.key
 -- welcome or a rule tab and the tabs keep their order (D-20261118-22)
 M.ABOUT_TAB = "about"
 
--- The text goes out unbroken: the game wraps it (textAutoWrap in
--- window.css.lua / era_popup.css.lua) at the TextView's width, measured
--- with the real glyphs. Breaking it here by a character count left the
--- welcome text in the left 70 % of the window at 1.5x UI scale (the
--- count cannot know the font's width; decision 2026-11-16).
-M.MAX_ROWS = 30
 -- the rows of each of the era popup's vehicle lists shown folded
 M.POPUP_VEHICLES = 5
 
--- the six ratings of base town_util.GetRatings, in its order; names are
--- base's own strings (_("Reputation") ...), these the fallback
-M.RATINGS = {
-	{ key = "urban_care", base = "Reputation", ja = "評判", en = "Reputation" },
-	{ key = "traffic_congestion", base = "Traffic", ja = "交通", en = "Traffic" },
-	{ key = "people_happiness", base = "Happiness", ja = "幸福度（住民の満足）", en = "Happiness" },
-	{ key = "cargo_delivery", base = "Delivery", ja = "配達", en = "Delivery" },
-	{ key = "noise", base = "Noise", ja = "騒音", en = "Noise" },
-	{ key = "pollution", base = "Pollution", ja = "公害", en = "Pollution" },
-}
+-- the six ratings of a town (values_view.lua)
+M.RATINGS = valuesView.RATINGS
 
 -- deep equality of two snapshots (plain tables, strings, numbers, booleans)
 function M.same(a, b)
@@ -110,7 +116,12 @@ local function chars(s)
 	return out
 end
 
--- s as a TextView's text: unbroken (the game wraps it), "" for nil
+-- s as a TextView's text, "" for nil.
+-- The text goes out unbroken: the game wraps it (textAutoWrap in
+-- window.css.lua / era_popup.css.lua) at the TextView's width, measured
+-- with the real glyphs. Breaking it here by a character count left the
+-- welcome text in the left 70 % of the window at 1.5x UI scale (the
+-- count cannot know the font's width; decision 2026-11-16).
 function M.text(s)
 	if s == nil then return "" end
 	return tostring(s)
@@ -184,13 +195,13 @@ end
 
 -- The banner on top of the welcome's first page (a band of the mod's
 -- official picture with its title; made by an external script). TGA
--- like base's GUI pictures, 2072x710 px: 2x the page's 1036 x 355 units
+-- like base's GUI pictures, 2072x400 px: 2x the page's 1036 x 200 units
 -- (window.css.lua aom-banner), sharp up to 2x UI scale. One picture for
 -- every language: the logo is the mod's name, the heading under it says
 -- it in the player's language. Without a path the page is text only. A
 -- path the game cannot load is a "Texture error" warning in its log, not
 -- a crash; what it then draws (nothing or a placeholder) is not checked
--- in the game yet, but the CSS caps it at 1036 x 355, so the window keeps
+-- in the game yet, but the CSS caps it at 1036 x 200, so the window keeps
 -- its size and the text still shows under it. Kept beside the feature's
 -- code (content/features/aom_window/) so commit_feature.sh takes it along.
 M.WELCOME_IMAGE = "hummer_age_of_mobility::/features/aom_window/welcome_header.tga"
@@ -199,7 +210,9 @@ M.WELCOME_IMAGE = "hummer_age_of_mobility::/features/aom_window/welcome_header.t
 -- (blocks: the first page's, for readers of a plain tab). A paragraph
 -- with needs only while one of those features is on; an empty page goes.
 -- The first page starts with the banner ({ kind = "image", path }). A
--- background paragraph (bg) whose text is missing is left out. A check
+-- background paragraph (bg) whose text is missing is left out. A small
+-- heading (sub) comes with the first paragraph shown under it, so none
+-- stands over nothing and a page of headings alone goes too. A check
 -- (check = "hints": the rule hints' switch) is { kind = "check", key,
 -- label, note, value = input.hintsOn }.
 function M.introTab(input, ui)
@@ -208,12 +221,17 @@ function M.introTab(input, ui)
 	local pages = {}
 	for i, page in ipairs(intro.pages) do
 		local blocks = {}
+		-- the small heading waiting for its first paragraph
+		local pending = nil
 		for j, p in ipairs(page.paras) do
 			local on = p.needs == nil
 			for _, id in ipairs(p.needs or {}) do
 				if input.isOn(id) == true then on = true end
 			end
-			if on then
+			if p.sub then
+				pending = { kind = "sub", text = M.text(input.tr(M.ID, tabs.introKey(i, j), p.sub)) }
+			elseif on then
+				local before = #blocks
 				if p.check == "hints" then
 					local function t(k) return input.tr(M.ID, hints.stringKey(k), hints.TEXTS[k]) end
 					blocks[#blocks + 1] = { kind = "check", key = p.check, label = t("check"), note = t("check_note"), value = input.hintsOn ~= false }
@@ -227,6 +245,10 @@ function M.introTab(input, ui)
 				else
 					local s = input.tr(M.ID, tabs.introKey(i, j), p)
 					blocks[#blocks + 1] = { kind = "p", text = M.text(p.item and (text.bullet(input.lang) .. s) or s) }
+				end
+				if pending and #blocks > before then
+					table.insert(blocks, before + 1, pending)
+					pending = nil
 				end
 			end
 		end
@@ -267,16 +289,15 @@ function M.showDue(pending, seenGame, seenGui)
 	return d
 end
 
--- The decades to read again: from the decade the save recorded its region
--- in up to the current one, inside the written range. nil year: none.
-function M.decades(eraSlice, year, texts, region)
+-- The decades the era tab's buttons open: every written decade from the
+-- first one (1900s) up to this year's, so a game begun in 1950 can read
+-- the past too (D-20261127-15). Not cut at the save's recordedYear.
+-- nil year: none.
+function M.decades(year, texts, region)
 	local now = region.decade(year)
 	if not now then return {} end
-	local first = type(eraSlice) == "table" and region.decade(eraSlice.recordedYear) or nil
-	first = first or now
-	if first > now then first = now end
 	local out = {}
-	for d = math.max(first, texts.FIRST_DECADE), math.min(now, texts.LAST_DECADE), 10 do
+	for d = texts.FIRST_DECADE, math.min(now, texts.LAST_DECADE), 10 do
 		out[#out + 1] = d
 	end
 	return out
@@ -298,8 +319,9 @@ end
 -- removed (Vehicles No End Year) was still told.
 --   src     the texts' Japanese lines (the keys of models.meta)
 --   lines   the same lines as shown (translated; one per source line)
---   lang    "ja" or "en" (a sale-end line left with fewer names is made
---           again in this language, as era_vehicles.lua endLine does)
+--   lang    a sale-end line left with fewer names is made again in this
+--           language, as era_vehicles.lua endLine does (the names:
+--           vehicle_names.lua)
 --   models  { meta = era_vehicle_models.lua, look = function(name) ->
 --           found (true / false / nil: cannot tell), yearTo }
 -- A line without meta (written by hand, or texts newer than the models),
@@ -361,7 +383,7 @@ function M.vehicleLines(src, lines, lang, models)
 			local ends, year = soundEnds(m), tonumber(m.year)
 			local keep, all = {}, true
 			for _, e in ipairs(ends or {}) do
-				if stillEnds(look, e.files, year) then keep[#keep + 1] = text.pick(e, lang) else all = false end
+				if stillEnds(look, e.files, year) then keep[#keep + 1] = vehicleNames.pick(e, lang) else all = false end
 			end
 			if all then out[#out + 1] = l
 			elseif #keep > 0 then out[#out + 1] = endLine(year, keep, lang) end
@@ -438,7 +460,7 @@ function M.vehicleRows(src, lines, lang, models)
 				local year = tonumber(m.year)
 				for _, e in ipairs(ends) do
 					if type(look) ~= "function" or stillEnds(look, e.files, year) then
-						out.ended[#out.ended + 1] = { kind = M.vehicleKind(e.files), text = endRow(year, text.pick(e, lang), lang) }
+						out.ended[#out.ended + 1] = { kind = M.vehicleKind(e.files), text = endRow(year, vehicleNames.pick(e, lang), lang) }
 					end
 				end
 			else
@@ -469,7 +491,7 @@ end
 -- emission lines, sensitivity / controls = true with the pollution
 -- sensitivity / pollution control lines, boosts = true with the boost's
 -- levels, cleanMaintenance / cleanDepot = true with the clean building
--- line, express = true or a factor with
+-- line, express = true with
 -- express_fare's threshold lines, subsidy = true or a factor with
 -- transit_subsidy's line; nil: the defaults); models: the game's models
 -- for the new vehicles (M.vehicleRows; nil: every line shown).
@@ -536,19 +558,14 @@ end
 -- the snapshot
 ------------------------------------------------------------------------
 
-local function pct(v)
-	v = tonumber(v)
-	return v and string.format("%d%%", math.floor(v * 100 + 0.5)) or nil
-end
-
 local function kmh(ms)
 	return string.format("%.0f", (tonumber(ms) or 0) * 3.6)
 end
 
 -- the expected speed table's km/h as written there (4.2, 15.0): rounding
 -- to whole km/h would make neighbouring decades look the same
-local function tableKmh(v)
-	return string.format("%.1f", tonumber(v) or 0)
+local function tableKmh(v, lang)
+	return number.decimal(v, 1, lang)
 end
 
 -- The era_and_region region the expected speeds are read for: the saved
@@ -574,63 +591,6 @@ local function regionLabel(input, r)
 	return tostring(r)
 end
 
-local function cap(rows, ui)
-	local out = {}
-	for i = 1, math.min(#rows, M.MAX_ROWS) do out[i] = rows[i] end
-	local more = #rows > M.MAX_ROWS and M.fill(ui("more_towns"), #rows - M.MAX_ROWS) or nil
-	return out, more
-end
-
--- a table block with only the columns some row has a value for
--- (columns: { { key, label } }, rows: { { key = text } })
--- (columns: { { key, label, numeric, weight } }: a numeric column is
--- centred, apart from its neighbours (the UI review 27: right aligned, it
--- ran into the next column's text); weight: the column's share of the text
--- width among the columns kept (default 1; the UI review 28))
-local function tableBlock(columns, rows, ui)
-	local keep = {}
-	for _, c in ipairs(columns) do
-		for _, r in ipairs(rows) do
-			if r[c[1]] ~= nil then
-				keep[#keep + 1] = c
-				break
-			end
-		end
-	end
-	if #rows == 0 or #keep <= 1 then return { kind = "p", text = ui("no_towns") } end
-	local shown, more = cap(rows, ui)
-	local header, out, center, weights = {}, {}, {}, {}
-	for i, c in ipairs(keep) do
-		header[#header + 1] = c[2]
-		if c[3] then center[i] = true end
-		weights[i] = tonumber(c[4]) or 1
-	end
-	-- a value a town lacks: "—", as the window's other tables (the UI review 16)
-	for _, r in ipairs(shown) do
-		local cells = {}
-		for _, c in ipairs(keep) do cells[#cells + 1] = r[c[1]] or ui("dash") end
-		out[#out + 1] = cells
-	end
-	-- striped as the window's other tables (the UI review 27)
-	return { kind = "table", header = header, rows = out, more = more, center = next(center) and center or nil, weights = weights, striped = true }
-end
-
--- 1234567 -> "1,234,567"
-function M.money(v)
-	v = math.floor((tonumber(v) or 0) + 0.5)
-	local s = tostring(math.abs(v))
-	local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
-	if out:sub(1, 1) == "," then out = out:sub(2) end
-	return (v < 0 and "-" or "") .. out
-end
-
-local function townName(input, id)
-	for _, t in ipairs(input.towns or {}) do
-		if tostring(t.id) == tostring(id) then return t.name end
-	end
-	return input.nameOf and input.nameOf(tonumber(id) or id) or tostring(id)
-end
-
 local live = {}
 
 function live.speed(input, ui, blocks)
@@ -641,108 +601,18 @@ function live.speed(input, ui, blocks)
 		local e = model.expectedFor(input.year, speedRegion(input))
 		-- between towns only (D-20261126-04): the model still gives the
 		-- in-town value, which no longer rates anything
-		blocks[#blocks + 1] = { kind = "p", text = M.fill(ui("expected_now"), tableKmh(e.intercityKmh)) }
+		blocks[#blocks + 1] = { kind = "p", text = M.fill(ui("expected_now"), tableKmh(e.intercityKmh, input.lang)) }
 	end
-	local hist = type(input.psx) == "table" and type(input.psx.hist) == "table" and input.psx.hist or {}
-	local rows = {}
-	-- arrivals from other towns only (h.o): trips within a town are not
-	-- rated (D-20261126-04), so a town without them has no row
-	for key, h in pairs(hist) do
-		if type(h) == "table" then
-			local mo, no = model.mean(h.o)
-			if mo then
-				local xo = model.multiplier(mo, no)
-				rows[#rows + 1] = {
-					town = townName(input, key),
-					rout = string.format("%.2f", mo),
-					mult = string.format("x%.2f", xo),
-					sort = xo,
-				}
-			end
-		end
-	end
-	table.sort(rows, function(a, b)
-		if a.sort ~= b.sort then return a.sort > b.sort end
-		return tostring(a.town) < tostring(b.town)
-	end)
-	blocks[#blocks + 1] = tableBlock({ { "town", ui("col_town"), false, 2 },
-		{ "rout", ui("col_ratio_out"), true }, { "mult", ui("col_mult"), true } }, rows, ui)
 end
 
-function live.pollution(input, ui, blocks)
-	-- the towns' pollution ratings (vanilla's measure over the town area;
-	-- exposure_pollution_rating only scales the sensitivity, D-20261118-01,
-	-- so it has no per-town values of its own to show)
-	local rows = {}
-	for _, t in ipairs(input.towns or {}) do
-		local p = t.ratings and tonumber(t.ratings.pollution)
-		-- NaN would break the sort's order
-		if p ~= nil and p == p then
-			rows[#rows + 1] = { town = t.name, rating = pct(p), sort = p }
-		end
-	end
-	-- the worst rated first
-	table.sort(rows, function(a, b)
-		if a.sort ~= b.sort then return a.sort < b.sort end
-		return tostring(a.town) < tostring(b.town)
-	end)
-	blocks[#blocks + 1] = tableBlock({ { "town", ui("col_town"), false, 2 }, { "rating", ui("col_pollution"), true } }, rows, ui)
-end
-
-function live.growth(input, ui, blocks)
-	local rows = {}
-	-- prosperity_xp's towns (Lv12+): steadily delivered / demanded types
-	-- and the experience bonus, as its town card shows them
-	local pros = input.isOn("prosperity_xp") == true and type(input.prosperity) == "table" and type(input.prosperity.towns) == "table" and input.prosperity.towns or {}
-	for _, t in ipairs(input.towns or {}) do
-		local p = pros[tostring(t.id)]
-		local prosperity = nil
-		if type(p) == "table" and tonumber(p.need) and tonumber(p.need) > 0 then
-			prosperity = M.fill(ui("prosperity_cell"), tonumber(p.have) or 0, tonumber(p.need), math.floor(((tonumber(p.mult) or 1) - 1) * 100 + 0.5))
-		end
-		local low, lowKey
-		for _, r in ipairs(M.RATINGS) do
-			local v = t.ratings and tonumber(t.ratings[r.key])
-			if v and (low == nil or v < low) then low, lowKey = v, r end
-		end
-		rows[#rows + 1] = {
-			town = t.name,
-			level = t.level and tostring(t.level) or nil,
-			lowest = low and ((input.ratingName and input.ratingName(lowKey) or text.pick(lowKey, input.lang)) .. " " .. pct(low)) or nil,
-			demands = t.demands and tostring(t.demands) or nil,
-			prosperity = prosperity,
-			sort = tonumber(t.level) or -1,
-		}
-	end
-	table.sort(rows, function(a, b)
-		if a.sort ~= b.sort then return a.sort > b.sort end
-		return tostring(a.town) < tostring(b.town)
-	end)
-	-- 2 : 1 : 2 : 1 : 2 of the text width (five fixed columns ran 44 past it)
-	blocks[#blocks + 1] = tableBlock({ { "town", ui("col_town"), false, 2 }, { "level", ui("col_level"), true },
-		{ "lowest", ui("col_lowest"), false, 2 }, { "demands", ui("col_demands"), true }, { "prosperity", ui("col_prosperity"), false, 2 } }, rows, ui)
-end
-
--- vanilla's inflation setting as the indices read it (input.inflation:
--- price_index.currentRates() of this GUI; level nil = unreadable, normal),
--- while price_index is on; then vehicle_aging's last month (its saved
--- slice .last), while it is on
+-- the graph of prices and wages, then vanilla's inflation setting as the
+-- indices read it (input.inflation: price_index.currentRates() of this
+-- GUI; level nil = unreadable, normal), while price_index is on
 -- name | value rows (the UI review 19), the explanations in the rules
-function live.economy(input, ui, blocks)
-	local rows = {}
-	if input.isOn("price_index") == true and type(input.inflation) == "table" then
-		rows[#rows + 1] = { ui("value_inflation"), priceIndex.levelText(input.inflation.level, input.lang) }
-	end
-	if input.isOn("vehicle_aging") == true then
-		local last = type(input.aging) == "table" and type(input.aging.last) == "table" and input.aging.last or nil
-		if not last or not tonumber(last.total) then
-			rows[#rows + 1] = { ui("value_aged"), ui("aging_none") }
-		else
-			rows[#rows + 1] = { ui("value_aged"), M.fill(ui("value_aged_cell"), tostring(math.floor(tonumber(last.aged) or 0)), tostring(math.floor(last.total))) }
-			rows[#rows + 1] = { M.fill(ui("value_aging_bill"), tostring(last.year or "?")), M.fill(ui("money"), M.money(last.bill)) }
-		end
-	end
-	if #rows > 0 then blocks[#blocks + 1] = { kind = "values", rows = rows } end
+function live.economy(input, ui, blocks, nowHeading)
+	if input.isOn("price_index") ~= true or type(input.inflation) ~= "table" then return end
+	blocks[#blocks + 1] = valuesView.index(input, ui, nowHeading)
+	blocks[#blocks + 1] = { kind = "values", rows = { { ui("value_inflation"), priceIndex.levelText(input.inflation.level, input.lang) } } }
 end
 
 function live.era(input, ui, blocks)
@@ -777,50 +647,11 @@ end
 -- rule tables of a tab (tabs.lua rules), under its feature lines
 local rules = {}
 
--- The cars of the game by decade, apart from the expected speeds (decision
--- 2026-11-16: the cars as they are, the expected speed table on its own;
--- then: every car of a decade, not only the fastest): per decade of the
--- expected table, each residents' car whose availability starts in it
--- (model.carsByDecade on the cars the game script read; the same in every
--- region), one row per car, the decade named on its first row. Decades
--- without a new car have no row. All cars are listed however many MOD cars
--- a decade has: the table is the game's data as it is, and a cut would
--- hide the very cars a player added; within a decade they go by year, the
--- faster first, so a long decade still reads in order. The design's
--- fallback figures are not game data: while only they are there, a line
--- says the cars are not read yet.
-local function carBlocks(model, decades, now, ui, blocks)
-	if type(model.carsByDecade) ~= "function" then return end
-	blocks[#blocks + 1] = { kind = "sub", text = ui("cars_heading") }
-	local rows = {}
-	local ok, groups = pcall(model.carsByDecade, decades)
-	if ok and type(groups) == "table" then
-		for _, g in ipairs(groups) do
-			local d = type(g) == "table" and tonumber(g.decade) or nil
-			local named = false
-			for _, c in ipairs(d and type(g.cars) == "table" and g.cars or {}) do
-				local v = type(c) == "table" and tonumber(c.kmh) or nil
-				if v then
-					local label = named and "" or ((d == now and M.NOW_MARK or M.NOW_PAD) .. M.fill(ui("year_row"), d))
-					named = true
-					local y = tonumber(c.year)
-					rows[#rows + 1] = { label, c.name ~= nil and tostring(c.name) or "-", M.fill(ui("kmh"), string.format("%.0f", v)),
-						(y and y > 0) and tostring(math.floor(y)) or "-" }
-				end
-			end
-		end
-	end
-	if #rows == 0 then
-		blocks[#blocks + 1] = { kind = "p", text = M.text(ui("cars_none")) }
-		return
-	end
-	blocks[#blocks + 1] = { kind = "p", text = M.text(ui("cars_note")) }
-	blocks[#blocks + 1] = { kind = "table", header = { ui("col_year"), ui("col_car_name"), ui("col_car_top"), ui("col_car_from") }, rows = rows }
-end
-
 -- the regions on the speed chart, in the order they reach the ceiling
 -- (North America first, then Europe, then Japan: expected_speed.lua)
 M.CHART_REGIONS = { "north_america", "europe", "japan" }
+-- the unit over the chart's scale (a run-time text)
+M.CHART_UNIT = { ja = "km/h", en = "km/h" }
 
 -- A "nice" scale for values up to max: the smallest step of 0.5, 1, 2, 5,
 -- 10 ... that needs at most 5 steps; top = steps * step. Returns top, step.
@@ -895,13 +726,16 @@ local function speedChart(model, input, ui, r, decades, now)
 			if s.current then cur = lines[#lines] end
 		end
 		local top, step = M.scale(max)
-		local c = { key = field, title = ui(class[2]), top = top, step = step, lines = lines }
+		-- the scale's labels, one a grid line from 0 up (ui.lua chartPieces)
+		local scale = {}
+		for i = 0, math.floor(top / step + 0.5) do scale[i + 1] = number.write(string.format("%g", i * step), input.lang) end
+		local c = { key = field, title = ui(class[2]), top = top, step = step, scale = scale, lines = lines }
 		if cur then
-			if nowIndex then c.value = M.fill(ui("kmh"), tableKmh(cur.values[nowIndex])) end
+			if nowIndex then c.value = M.fill(ui("kmh"), tableKmh(cur.values[nowIndex], input.lang)) end
 			local k = M.plateauIndex(cur.values)
 			if k then
 				c.plateau = k
-				c.note = M.fill(ui("chart_plateau"), cur.label, decades[k], tableKmh(cur.values[k]))
+				c.note = M.fill(ui("chart_plateau"), cur.label, decades[k], tableKmh(cur.values[k], input.lang))
 			end
 		end
 		charts[#charts + 1] = c
@@ -913,17 +747,16 @@ local function speedChart(model, input, ui, r, decades, now)
 	local labels = {}
 	for i, d in ipairs(decades) do labels[i] = tostring(d) end
 	return { kind = "speedchart", decades = decades, labels = labels, now = nowIndex, charts = charts, legend = legend,
-		nowLabel = ui("chart_now"), plateauLabel = ui("chart_plateau_mark"),
+		unit = text.runtime(M.ID, "chart_unit", M.CHART_UNIT, input.lang), nowLabel = ui("chart_now"), plateauLabel = ui("chart_plateau_mark"),
 		scaleNote = M.text(ui("chart_scale_note")) }
 end
 
 -- The expected speeds by decade, as passenger_speed_xp rates with them:
 -- a chart of the three regions' step lines (speedChart), then
 -- model.expectedTable of the save's region as a table folded under it (one
--- row per decade, this year's decade marked; ui.lua shows it on a click);
--- the game's cars follow in a table of their own (carBlocks), so no car
--- figure sits next to an expected speed. A table that cannot be read
--- leaves one line; a chart that cannot be built leaves the table open.
+-- row per decade, this year's decade marked; ui.lua shows it on a click).
+-- A table that cannot be read leaves one line; a chart that cannot be
+-- built leaves the table open.
 function rules.expected(input, ui, blocks)
 	local model = input.models and input.models.speed
 	if type(model) ~= "table" or type(model.expectedTable) ~= "function" or input.isOn("passenger_speed_xp") ~= true then return end
@@ -942,7 +775,7 @@ function rules.expected(input, ui, blocks)
 		local d = type(e) == "table" and tonumber(e.decade) or nil
 		if d then
 			decades[#decades + 1] = d
-			rows[#rows + 1] = { (d == now and M.NOW_MARK or M.NOW_PAD) .. M.fill(ui("year_row"), d), M.fill(ui("kmh"), tableKmh(e.intercityKmh)) }
+			rows[#rows + 1] = { (d == now and M.NOW_MARK or M.NOW_PAD) .. M.fill(ui("year_row"), d), M.fill(ui("kmh"), tableKmh(e.intercityKmh, input.lang)) }
 		end
 	end
 	local header = { ui("col_year"), ui("col_expected_out") }
@@ -969,29 +802,57 @@ function rules.expected(input, ui, blocks)
 	-- weights 1 : 4 (aom-w1of5 / aom-w4of5): the plain cells' 140 cut the
 	-- between-towns heading at the large font ("Expected betwee", English,
 	-- 2026-11-26); with the in-town column gone the row has room, and the
-	-- year keeps about the plain first cell's 200, so it still lines up
-	-- with the cars' table under it
+	-- year keeps about the plain first cell's 200
 	blocks[#blocks + 1] = { kind = "table", header = header, rows = rows, weights = { 1, 4 },
 		fold = folded and "expected" or nil, show = ui("table_show"), hide = ui("table_hide"), note = folded and note or nil }
-	carBlocks(model, decades, now, ui, blocks)
 end
 
--- The growth tab's six ratings: what lowers each in vanilla and what this
--- mod does to it ("—" where nothing: J-13). Names as live.growth gives them
--- (base's own, else the fallback).
-function rules.ratings(input, ui, blocks)
-	local rows = {}
-	for _, r in ipairs(M.RATINGS) do
-		local name = input.ratingName and input.ratingName(r) or text.pick(r, input.lang)
-		local lowers = tabs.RATING_LOWERS[r.key]
-		local mod = tabs.RATING_MOD[r.key]
-		local modText = ui("dash")
-		if mod and input.isOn(mod.needs) == true then modText = input.tr(M.ID, "rating_mod_" .. r.key, mod) end
-		rows[#rows + 1] = { M.text(name), M.text(lowers and input.tr(M.ID, "rating_lowers_" .. r.key, lowers) or ui("dash")), M.text(modText) }
+-- Tables a rule group ends with (tabs.lua group.table = key): fn(input, ui)
+-- -> blocks, put after the group's rows (under its fold where the tab
+-- folds); none when it returns nothing
+local groupTables = {}
+
+-- The express fare thresholds by decade (D-20261201-12), under the express
+-- fare rules: one row per row of express_fare's model.DECADES, read from
+-- the model (input.models.express) so the window shows what the lines are
+-- rated with; this year's decade marked as the expected speed table marks
+-- it (M.NOW_MARK; from the 1990s on the last row, which holds from then).
+-- The last row says it holds on (express_row_last). Nothing without the
+-- model (the feature not in the index).
+function groupTables.express(input, ui)
+	local m = type(input.models) == "table" and input.models.express or nil
+	if type(m) ~= "table" or type(m.decadeRows) ~= "function" then return nil end
+	local ok, list = pcall(m.decadeRows)
+	if not ok or type(list) ~= "table" or #list == 0 then return nil end
+	local year = tonumber(input.year)
+	local now = nil
+	if year and type(m.decadeRow) == "function" then
+		local okR, r = pcall(m.decadeRow, year)
+		now = okR and type(r) == "table" and r.decade or nil
 	end
-	blocks[#blocks + 1] = { kind = "sub", text = ui("ratings_heading") }
-	blocks[#blocks + 1] = { kind = "table", header = { ui("col_rating"), ui("col_rating_lowers"), ui("col_rating_mod") }, rows = rows, wide = true, striped = true }
+	local rows = {}
+	for i, r in ipairs(list) do
+		local d = type(r) == "table" and tonumber(r.decade) or nil
+		if d then
+			local label = M.fill(ui(i == #list and "express_row_last" or "year_row"), d)
+			rows[#rows + 1] = { (d == now and M.NOW_MARK or M.NOW_PAD) .. label,
+				-- whole km/h, as the line window and the rating have them
+				M.fill(ui("kmh"), string.format("%d", math.floor((tonumber(r.express) or 0) + 0.5))),
+				M.fill(ui("kmh"), string.format("%d", math.floor((tonumber(r.limited) or 0) + 0.5))),
+				"+" .. number.percent(math.floor(((tonumber(r.mult) or 1) - 1) * 100 + 0.5), input.lang) }
+		end
+	end
+	if #rows == 0 then return nil end
+	return {
+		{ kind = "sub", text = ui("express_table_heading") },
+		-- four even shares (aom-w1of4): the plain cells' 140 would cut
+		-- "Limited express rate" at the large font (about 168), as it cut
+		-- the expected speed table's heading (2026-11-26)
+		{ kind = "table", header = { ui("col_year"), ui("col_express_kmh"), ui("col_limited_kmh"), ui("col_limited_rate") }, rows = rows,
+			weights = { 1, 1, 1, 1 } },
+	}
 end
+M.groupTables = groupTables
 
 -- The era tab's table: what the cultural region changes, a row per feature
 -- in the index; nothing when none is
@@ -1007,29 +868,11 @@ function rules.regions(input, ui, blocks)
 	blocks[#blocks + 1] = { kind = "table", header = { ui("col_region_what"), ui("col_region_diff") }, rows = rows, wide = true, striped = true }
 end
 
--- The economy tab's table: each level of vanilla's inflation setting (its
--- own names, J-4) with the yearly growth of prices and wages, while
--- price_index is in the index
-function rules.inflation(input, ui, blocks)
-	if input.isOn("price_index") == nil then return end
-	local rows = {}
-	for i, l in ipairs(priceIndex.LEVELS) do
-		local r = priceIndex.rates(i)
-		rows[#rows + 1] = { text.pick(l, input.lang, text.runtimeKey("core", "price_level_name_" .. i)), priceIndex.percent(r.price), priceIndex.percent(r.wage) }
-	end
-	blocks[#blocks + 1] = { kind = "sub", text = ui("inflation_heading") }
-	-- as wide as the values table, the rates on the right (the UI review 21)
-	blocks[#blocks + 1] = { kind = "table", header = { ui("col_inflation"), ui("col_price_rate"), ui("col_wage_rate") }, rows = rows,
-		wide = true, striped = true, right = { [2] = true, [3] = true } }
-end
-
 -- a share as a percent, one decimal when it has one (12.5%)
-local function pctFine(v)
+local function pctFine(v, lang)
 	v = tonumber(v)
 	if not v or v ~= v then return nil end
-	local x = math.floor(v * 1000 + 0.5) / 10
-	if x == math.floor(x) then return string.format("%d%%", x) end
-	return string.format("%.1f%%", x)
+	return number.percent(number.short(math.floor(v * 1000 + 0.5) / 10, 1, lang), lang)
 end
 
 -- a value worked out by fn, or "—" when it cannot be (no year, a module
@@ -1054,14 +897,14 @@ function M.valueTab(id)
 end
 
 -- The values of this year the features work with that the window did not
--- show before (J-12): the price and wage index (price_index), the
+-- show before (J-12): the
 -- residents' pollution sensitivity (exposure_pollution_rating), the
 -- express fare thresholds (express_fare). No subsidy share: transit_subsidy
 -- is off and kept out of the window (D-20261126-21), and with it off the
 -- row could never show. A row only while its feature is on (a feature that is off
 -- does not apply its value to this game); "—" when it cannot be read. Read
--- as the features read them: the indices from this GUI's inflation rates
--- (input.inflation, price_index.currentRates), the sensitivity from the era
+-- as the features read them (the price and wage indices are the graph's,
+-- values_view.index): the sensitivity from the era
 -- slice and the year with the feature's own module
 -- (input.models.exposure), the thresholds from
 -- express_fare's saved slice (input.express.th, written by its monthly
@@ -1089,19 +932,9 @@ function M.values(input, ui, tabKey)
 			local v = m.regionEraFactor(input.era, year)
 			if type(v) ~= "number" then return nil end
 			local name = regionName()
-			if not name then return M.fill(ui("value_sensitivity_cell_noregion"), math.floor(year / 10) * 10, pctFine(v)) end
-			return M.fill(ui("value_sensitivity_cell"), name, math.floor(year / 10) * 10, pctFine(v))
+			if not name then return M.fill(ui("value_sensitivity_cell_noregion"), math.floor(year / 10) * 10, pctFine(v, input.lang)) end
+			return M.fill(ui("value_sensitivity_cell"), name, math.floor(year / 10) * 10, pctFine(v, input.lang))
 		end)
-	end
-	if here("price_index") then
-		for _, spec in ipairs({ { "value_price", "priceAt" }, { "value_wage", "wageAt" } }) do
-			add(spec[1], function()
-				if not year or type(input.inflation) ~= "table" then return nil end
-				local v = priceIndex[spec[2]](year, input.inflation)
-				if type(v) ~= "number" or v ~= v then return nil end
-				return M.fill(ui("value_index"), string.format("%.2f", v))
-			end)
-		end
 	end
 	if here("express_fare") then
 		add("value_express", function()
@@ -1110,21 +943,15 @@ function M.values(input, ui, tabKey)
 			-- half up (string.format rounds half to even: 64.5 gave 64)
 			local l, e = tostring(math.floor(th.limited + 0.5)), tostring(math.floor(th.express + 0.5))
 			-- from 1981 the super tier's threshold first (express_fare
-			-- saves it in th.super once open; never the floor then)
+			-- saves it in th.super once open)
 			local sup = type(th.super) == "number" and th.super or nil
 			if sup and sup > 0 then
 				local su = tostring(math.floor(sup + 0.5))
 				if type(th.year) == "number" then return M.fill(ui("value_express_year_super"), su, l, e, math.floor(th.year)) end
 				return M.fill(ui("value_express_cell_super"), su, l, e)
 			end
-			-- the floor (express_fare model.LIMITED_FLOOR_KMH) rather than
-			-- the car x factor: said, as the line window does. The flag
-			-- alone: a slice saved before the floor has no floor in it,
-			-- and the next month's rating writes the flag.
-			local floor = th.floor == true
-			local suffix = floor and "_floor" or ""
-			if type(th.year) == "number" then return M.fill(ui("value_express_year" .. suffix), l, e, math.floor(th.year)) end
-			return M.fill(ui("value_express_cell" .. suffix), l, e)
+			if type(th.year) == "number" then return M.fill(ui("value_express_year"), l, e, math.floor(th.year)) end
+			return M.fill(ui("value_express_cell"), l, e)
 		end)
 	end
 	return out
@@ -1269,10 +1096,10 @@ function M.stepTable(input, ui, kind, group)
 			-- factor of its own too)
 			local effect = ui("dash")
 			if kind == "boost" and tonumber(s.boost) then
-				effect = string.format("+%d%%", math.floor(tonumber(s.boost) * 100 + 0.5))
+				effect = "+" .. number.percent(math.floor(tonumber(s.boost) * 100 + 0.5), input.lang)
 			elseif kind ~= "boost" and tonumber(s.f) then
 				-- pollution and noise times f: the share taken away
-				effect = string.format("-%d%%", math.floor((1 - tonumber(s.f)) * 100 + 0.5))
+				effect = "-" .. number.percent(math.floor((1 - tonumber(s.f)) * 100 + 0.5), input.lang)
 			end
 			rows[#rows + 1] = { level = tostring(i), year = tonumber(s.year) and tostring(math.floor(s.year)) or ui("dash"),
 				tech = M.text(stepName(input, kind, group, i, s)), chips = chips, alt = alt and M.text(alt) or nil, effect = effect }
@@ -1329,7 +1156,7 @@ function M.boostPollution(input)
 	local a = type(first) == "table" and tonumber(first.pollution) or nil
 	local b = type(last) == "table" and tonumber(last.pollution) or nil
 	if not (a and b) then return nil end
-	return string.format("%g", a), #steps, string.format("%g", b)
+	return number.write(string.format("%g", a), input.lang), #steps, number.write(string.format("%g", b), input.lang)
 end
 
 -- This game's perishable cargo (input.freshCargo: { { id, seconds, name,
@@ -1357,6 +1184,14 @@ end
 
 -- a paragraph or row with needs only while one of them is in the index
 -- (on or off: the tab explains its rules with their state)
+-- whether every feature of needs is switched on
+function M.allOn(input, needs)
+	for _, id in ipairs(needs or {}) do
+		if input.isOn(id) ~= true then return false end
+	end
+	return true
+end
+
 local function needed(input, needs)
 	if needs == nil then return true end
 	for _, id in ipairs(needs) do
@@ -1371,9 +1206,71 @@ end
 -- group titles, then the tab's table), the values of this game, the hints;
 -- then the tab's features with their state. A part with nothing in it
 -- goes with its heading. present: the tab's features in the index.
+-- The attraction's numbers for its rows: the wait's shortest and longest
+-- days and the next attraction's years, as text, in this game's calendar
+-- (input.attract: { days = { lo, hi }, years }, as the dialog counts them,
+-- job.shownDays and pace.CAP_MS / the calendar's year); the default
+-- calendar's (job.WAIT_DAYS, pace.CAP_YEARS) when it is not given. The
+-- years whole as they are, else to one decimal.
+function M.attractNumbers(input)
+	local job = require "hummer_age_of_mobility::/features/industry_closure/job.lua"
+	local pace = require "hummer_age_of_mobility::/features/industry_closure/pace.lua"
+	local a = type(input) == "table" and type(input.attract) == "table" and input.attract or {}
+	local d = type(a.days) == "table" and a.days or {}
+	local lo, hi = tonumber(d[1]) or job.WAIT_DAYS[1], tonumber(d[2]) or job.WAIT_DAYS[2]
+	local y = tonumber(a.years)
+	if not y or y ~= y or y <= 0 or y == math.huge then y = pace.CAP_YEARS end
+	local yt = number.short(math.floor(y * 10 + 0.5) / 10, 1, type(input) == "table" and input.lang or nil)
+	return { tostring(math.floor(lo)), tostring(math.floor(hi)), yt }
+end
+
+-- "x2" / "2倍" and "10 years" / "10年" of the rows below (run-time texts,
+-- M.agingStrings). The years with their number in the text, one text a
+-- number: a language whose noun changes with the number (Russian 10 лет,
+-- 2 года) writes each as it is. The numbers are the model's fixed rates.
+M.AGING_TIMES = { ja = "{1}倍", en = "x{1}" }
+local function agingYears(y)
+	local n = agingModel.yearsText(y)
+	return { ja = n .. "年", en = n .. (n == "1" and " year" or " years") }
+end
+function M.agingYearsKey(y) return "aging_years_" .. (agingModel.yearsText(y):gsub("%.", "_")) end
+function M.agingStrings()
+	local r = agingModel.rates()
+	local out = { aging_times = M.AGING_TIMES }
+	for _, y in ipairs({ r.pollutionYears, r.noiseYears }) do out[M.agingYearsKey(y)] = agingYears(y) end
+	return out
+end
+
+-- Vehicle ageing's numbers for its economy rows (tabs.lua agingNums),
+-- from vehicle_aging's model.rates (fixed values), so the rows show what
+-- the game script bills and sends.
+-- kind "cost": { a year's rise "10%", the scale after 10 and 20 years };
+-- "emissions": { pollution's years, its maximum, noise's years, its maximum }
+function M.agingNumbers(input, kind)
+	local r = agingModel.rates()
+	local lang = type(input) == "table" and input.lang or nil
+	local function times(x) return text.fill(text.runtime(M.ID, "aging_times", M.AGING_TIMES, lang), agingModel.scaleText(x, lang)) end
+	local function years(y) return text.runtime(M.ID, M.agingYearsKey(y), agingYears(y), lang) end
+	if kind == "cost" then
+		return { number.percent(agingModel.percentText(agingModel.costScale(1, r)), lang), times(agingModel.costScale(10, r)), times(agingModel.costScale(20, r)) }
+	end
+	return { years(r.pollutionYears), times(r.pollutionMax), years(r.noiseYears), times(r.noiseMax) }
+end
+
+-- what stands above a tab's background (tab.top)
+local top = {}
+
+function top.growth(input, ui, blocks)
+	valuesView.unlock(input, ui, blocks, function(c) return chip(input, c) end)
+	valuesView.towns(input, ui, blocks)
+end
+
 function M.ruleTab(input, ui, tab, present, nowHeading)
 	local blocks = {}
 	local key = "tab_" .. tab.key
+	-- what the player may do next, before the background and the rules
+	-- (D-20261225-04)
+	if tab.top and top[tab.top] then top[tab.top](input, ui, blocks) end
 	local backgrounds = M.backgroundsOf(input)
 	local psm = input.models and input.models.speed
 	local tu = type(psm) == "table" and type(psm.TUNING) == "table" and psm.TUNING or {}
@@ -1381,7 +1278,7 @@ function M.ruleTab(input, ui, tab, present, nowHeading)
 	local function speedFill(s)
 		if tab.key ~= "speed" then return s end
 		return M.fill(s, tostring(math.floor((tu.transferPenalty or 300) / 60 + 0.5)),
-			tostring(tu.months or 12), tostring(tu.ratioFull or 2), tostring(tu.maxMultiplier or 1.5))
+			tostring(tu.months or 12), number.write(tu.ratioFull or 2, input.lang), number.write(tu.maxMultiplier or 1.5, input.lang))
 	end
 	-- the background: paragraphs under their small headings ({ sub }); a
 	-- heading whose paragraphs are all left out goes too
@@ -1441,13 +1338,36 @@ function M.ruleTab(input, ui, tab, present, nowHeading)
 		local rows = {}
 		for _, r in ipairs(g.rows) do
 			n = n + 1
-			if needed(input, r.needs) then
+			-- r.whenOn: a row only while its features are on (the town
+			-- pyramid's, D-20261129-03's follow-up), not merely in the mod
+			if needed(input, r.needs) and not (r.whenOn and not M.allOn(input, r.needs)) then
 				local cond = input.tr(M.ID, key .. "_r" .. n .. "_cond", r.cond)
 				local res = r.res and input.tr(M.ID, key .. "_r" .. n .. "_res", r.res) or ""
 				-- the boost's pollution factors from its steps, when they carry them
 				if r.tmpl then
 					local f1, last, fl = M.boostPollution(input)
 					if f1 then res = M.fill(input.tr(M.ID, key .. "_r" .. n .. "_tmpl", r.tmpl), f1, last, fl) end
+				end
+				-- the attraction's numbers in {2}..{4}, before the setting's
+				-- {1} (M.fill would empty what it is not given)
+				if r.nums == "attract" then
+					local n = M.attractNumbers(input)
+					local function put(t) return (tostring(t):gsub("{([234])}", function(i) return n[tonumber(i) - 1] end)) end
+					cond, res = put(cond), put(res)
+				elseif r.nums == "aging_cost" or r.nums == "aging_emissions" then
+					local n = M.agingNumbers(input, r.nums == "aging_cost" and "cost" or "emissions")
+					local up = table.unpack or unpack
+					cond, res = M.fill(cond, up(n)), M.fill(res, up(n))
+				end
+				-- numbers of a feature's own table ({1}..: tabs.lua values);
+				-- not with r.option on the same row (M.fill would empty the
+				-- setting's {1} first)
+				if type(r.values) == "function" then
+					local ok, v = pcall(r.values, input.lang)
+					if ok and type(v) == "table" then
+						local up = table.unpack or unpack
+						cond, res = M.fill(cond, up(v)), M.fill(res, up(v))
+					end
 				end
 				-- the setting the row names, as chosen (shown off too: it is
 				-- what the feature would use)
@@ -1480,8 +1400,10 @@ function M.ruleTab(input, ui, tab, present, nowHeading)
 		end
 		-- a group's table of levels before its rows (g.steps), the note on
 		-- its cargo under it
-		-- (D-20261120-26: a table per group, each under its small heading)
-		if g.steps and #rows > 0 then
+		-- (D-20261120-26: a table per group, each under its small heading);
+		-- not for another feature's row alone in the group (greenify_off's
+		-- under pollution control, D-20261225-12)
+		if g.steps and #rows > 0 and needed(input, { "industry_upgrades" }) then
 			local at = 1
 			for _, x in ipairs(M.stepTables(input, ui, g.steps)) do
 				if x.title then
@@ -1493,6 +1415,12 @@ function M.ruleTab(input, ui, tab, present, nowHeading)
 				at = at + 1
 			end
 			if at > 1 then table.insert(rows, at, { kind = "note", text = M.text(ui("step_note_" .. g.steps)), needs = { "industry_upgrades" } }) end
+		end
+		-- a group's own table after its rows (g.table: groupTables), only
+		-- under rows shown
+		if g.table and #rows > 0 and groupTables[g.table] then
+			local okT, tbs = pcall(groupTables[g.table], input, ui)
+			for _, tb in ipairs(okT and type(tbs) == "table" and tbs or {}) do rows[#rows + 1] = tb end
 		end
 		if #rows > 0 then
 			local title = g.title and input.tr(M.ID, key .. "_g" .. gi, g.title) or nil
@@ -1533,7 +1461,10 @@ function M.ruleTab(input, ui, tab, present, nowHeading)
 	-- with only ship_rework, would show it alone)
 	local nowAt = #blocks + 1
 	blocks[nowAt] = { kind = "h", text = nowHeading }
-	if tab.live and live[tab.live] then live[tab.live](input, ui, blocks) end
+	if tab.live and live[tab.live] then live[tab.live](input, ui, blocks, nowHeading) end
+	-- the graph brings its own heading, and this one for when it cannot be
+	-- drawn (ui.lua)
+	if blocks[nowAt + 1] and blocks[nowAt + 1].kind == "indexchart" then table.remove(blocks, nowAt) end
 	local vrows = M.values(input, ui, tab.key)
 	if #vrows > 0 then
 		-- one table with the live block's rows when it ends in one
@@ -1541,8 +1472,7 @@ function M.ruleTab(input, ui, tab, present, nowHeading)
 		if last and last.kind == "values" then
 			for _, r in ipairs(vrows) do last.rows[#last.rows + 1] = r end
 		else
-			-- apart from a table right above it (the UI review 28)
-			blocks[#blocks + 1] = { kind = "values", rows = vrows, gapBefore = last and last.kind == "table" or nil }
+			blocks[#blocks + 1] = { kind = "values", rows = vrows }
 		end
 	end
 	if #blocks == nowAt then blocks[nowAt] = nil end
@@ -1691,16 +1621,16 @@ end
 --   optionValue(id, key)  that setting's value as chosen (nil when unknown;
 --                a tab line's option.alt)
 --   year         the game year (nil when unreadable)
---   era, psx, aging, prosperity   ctx.peek of era_and_region,
---                passenger_speed_xp, vehicle_aging, prosperity_xp (nil when
---                nothing saved)
---   towns        live.lua rows { id, name, level, ratings, demands } (nil)
+--   era, psx, prosperity   ctx.peek of era_and_region,
+--                passenger_speed_xp, prosperity_xp (nil when nothing
+--                saved)
+--   towns        live.lua rows { id, name, level, ratings } (nil)
 --   ratingName(r)  a rating's name (base's _()), nil for the fallback
---   nameOf(id)   a town's name for an id not in towns
---   models       { speed, exposure } model modules (speed:
+--   models       { speed, exposure, express } model modules (speed:
 --                passenger_speed_xp/model.lua, exposure:
 --                exposure_pollution_rating/exposure.lua; no subsidy share,
---                D-20261126-21)
+--                D-20261126-21; express: express_fare/model.lua, its
+--                thresholds by decade)
 --   inflation    price_index.currentRates() of this GUI (nil: unreadable)
 --   express      ctx.peek of express_fare (its saved thresholds .th)
 --   backgrounds  the approved background paragraphs (backgrounds.lua);
@@ -1708,6 +1638,9 @@ end
 --   texts, region   era_and_region's modules
 --   welcome      true while the welcome page is due (marked seen on close)
 --   version, build  core.VERSION / core.BUILD (the About page's version line)
+--   stats        the statistics tab's figures (stats_live.snapshot; nil
+--                before its first read): the tab { key, title, stats =
+--                stats_view.model }
 function M.snapshot(input)
 	local function ui(key) return input.tr(M.ID, key, tabs.UI[key]) end
 	local snap = { title = ui("window_title"), tooltip = ui("button_tooltip"), close = ui("close"), tabs = {}, eras = {},
@@ -1732,13 +1665,21 @@ function M.snapshot(input)
 		if #present > 0 then
 			snap.tabs[#snap.tabs + 1] = { key = tab.key, title = input.tr(M.ID, "tab_" .. tab.key, tab.title), blocks = M.ruleTab(input, ui, tab, present, snap.now) }
 		end
+		-- the statistics tab after its neighbour (with the window, as the
+		-- welcome: it reads the game, no feature of its own). input.stats:
+		-- the GUI reader's last figures (stats_live.snapshot), nil before
+		-- the first read (every value "-", the lines calculating)
+		if tab.key == tabs.STATS.after and input.isOn(M.ID) ~= nil then
+			snap.tabs[#snap.tabs + 1] = { key = tabs.STATS.key, title = input.tr(M.ID, "tab_" .. tabs.STATS.key, tabs.STATS.title),
+				stats = statsView.model(input.stats, input.lang, ui) }
+		end
 	end
 	-- the About page, the AoM tag's tab (with the window: it is this
 	-- window's own page, as the welcome)
 	if input.isOn(M.ID) ~= nil then snap.about = M.aboutTab(input) end
 	-- the decade buttons of the era tab (each opens the popup)
 	if input.texts and input.region and input.isOn("era_and_region") ~= nil then
-		for _, d in ipairs(M.decades(input.era, input.year, input.texts, input.region)) do
+		for _, d in ipairs(M.decades(input.year, input.texts, input.region)) do
 			snap.eras[#snap.eras + 1] = { decade = d, label = M.fill(ui("decade_label"), d) }
 		end
 	end
@@ -1762,7 +1703,9 @@ end
 --       than limit shows its first limit rows and opens / folds) }, in the
 --     order background, new vehicles, sale ends, game changes (the UI
 --     design's canvas 5), the empty ones left out,
---     sourcesLabel, sources = { text }, borrowed, button (the decade's
+--     sourcesLabel, sources = { text }, sourcesAnyFont (true where the
+--     language's font lacks the Japanese in the titles, which are never
+--     translated; nil elsewhere), borrowed, button (the decade's
 --     flavour text, "Close" without one), buttonTip (its tooltip: whose
 --     words the flavour text is; nil without either), pending }
 function M.popup(input)
@@ -1778,10 +1721,8 @@ function M.popup(input)
 	local speeds = input.isOn("passenger_speed_xp") == true
 	-- the vehicle emission steps only while vehicle_emissions sets them
 	local emissions = input.isOn("vehicle_emissions") == true
-	-- the express fare threshold only while express_fare rates with it,
-	-- with the factor the game script rated with (input.expressCoef, from
-	-- its saved slice) where there is one
-	local express = input.isOn("express_fare") == true and (tonumber(input.expressCoef) or true)
+	-- the express fare threshold only while express_fare rates with it
+	local express = input.isOn("express_fare") == true
 	-- the pollution sensitivity line only while exposure_pollution_rating
 	-- rates with the table; the pollution control lines only while a
 	-- measure can be fitted (industry_upgrades with emission_factors)
@@ -1826,6 +1767,7 @@ function M.popup(input)
 		sections = {},
 		sourcesLabel = ui("sources"),
 		sources = e.sources,
+		sourcesAnyFont = not l10n.hasCjkFont(input.lang) or nil,
 		borrowed = e.borrowed,
 		button = line or ui("close"),
 		buttonTip = line and e.buttonTip or nil,

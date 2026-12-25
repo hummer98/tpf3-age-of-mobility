@@ -12,8 +12,8 @@
 -- the player's language (a published mod, tf3_buy_industries, appends to a
 -- construction's description the same way). The sentence comes from
 -- strings.json by the feature's key (text.get), in the same language, and
--- goes after vanilla's: in Japanese with no space (Japanese puts none
--- between sentences), in English and any other language with one space.
+-- goes after vanilla's: with no space in Japanese and Chinese (they put
+-- none between sentences), in any other language with one space.
 -- Called by apply.loadModel, which is
 -- installed only while ship_rework is on: off, nothing is added.
 local text = require "hummer_age_of_mobility::/core/text.lua"
@@ -105,9 +105,12 @@ function M.note(row, lang)
 	return s ~= "" and s or nil
 end
 
--- what goes between vanilla's description and the sentence in lang
-function M.joiner(lang)
-	return lang == "ja" and "" or " "
+-- what goes between vanilla's description and the sentence in lang. note:
+-- the sentence; one that starts in ASCII gets its space in Chinese too (the
+-- English one, shown until it is translated)
+function M.joiner(lang, note)
+	local first = type(note) == "string" and note:byte(1) or 128
+	return text.isCjk(lang) and first >= 128 and "" or " "
 end
 
 -- Adds the row's sentence to data's description; a description that
@@ -130,7 +133,7 @@ function M.apply(_fileName, data, row, done)
 	elseif old:sub(-#note) == note then
 		return {}
 	else
-		d.description = old .. M.joiner(lang) .. note
+		d.description = old .. M.joiner(lang, note) .. note
 	end
 	return { "description + note" }
 end

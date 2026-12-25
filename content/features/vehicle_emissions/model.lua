@@ -37,7 +37,16 @@ M.YEAR_DROP = { pollution = 0.5, noise = 0.35 }
 --   electric_noise: electric vehicles' noise falls non-linearly with the
 --     traction technology (D-20261116-56: choppers 1970, VVVF 1990,
 --     permanent magnet motors 2010); it replaces the linear noise factor
--- group: the decade introduction lines of era_and_region (texts.lua).
+--   combustion_noise: combustion engines' noise (road, tram, locomotive,
+--     railcar; ships and aircraft have classes of their own) falls a
+--     little more than the linear factor, in steps (D-20261129-09 addendum:
+--     "as time goes on diesel gets cleaner and quieter"): the
+--     linear factor alone took it from 0.90 in 1900 to 0.67 in 2020, a
+--     smaller fall than electric's 0.5. On top of the linear factor, the
+--     same years in every region
+-- group: the decade introduction lines of era_and_region (texts.lua):
+-- every step, the noise ones too, is told in the introduction of its
+-- decade (D-20261116-58; the combustion noise lines D-20261129-17).
 -- All values provisional.
 --   regions: steps of a region where they differ from `steps` (Europe's,
 --     the default region of era_and_region). D-20261116-64: in North
@@ -71,6 +80,8 @@ M.STEPS = {
 	{ id = "electric_noise", group = "electric", metric = "noise", classes = { electric = true, battery = true },
 		replace = true,
 		steps = { { from = 1970, f = 0.85 }, { from = 1990, f = 0.6 }, { from = 2010, f = 0.5 } } },
+	{ id = "combustion_noise", group = "combustion_noise", metric = "noise", classes = { combustion = true },
+		steps = { { from = 1970, f = 0.9 }, { from = 1990, f = 0.8 }, { from = 2010, f = 0.7 } } },
 }
 
 -- the steps of a rule in region (nil or unknown: the default steps)
@@ -116,7 +127,9 @@ M.CLASSES = {
 	-- steam or electric the difference is tiny). The 1970 step of the former
 	-- early -> late diesel classes is gone with it: the regulation steps
 	-- (M.STEPS) now carry the cleaner engines, announced by decade, and a
-	-- second, unannounced step in 1970 would only blur them.
+	-- second pollution step in 1970 would only blur them. The noise step of
+	-- 1970 (combustion_noise in M.STEPS) is another matter: a noise step,
+	-- announced by decade like the electric ones, whose years it takes.
 	{ id = "combustion", ja = "内燃機関（ガソリン・ディーゼル）", group = "land", span = { 1885, 2030 },
 		pollution = { idle = 7, speed = 3, power = 9.5 }, noise = { idle = 12, speed = 20, power = 15 },
 		why = "ガソリンとディーゼルを1つに（蒸気や電気と比べると差は小さい）。負荷で黒煙（power 大）、高回転・高速域で騒音が大きい（speed 大）。道路の車両は1990・2000・2010年の規制の節目で公害が段階的に下がり、鉄道は2000・2010年に遅れて小さく下がる" },
@@ -349,6 +362,165 @@ function M.sizeFactor(kind, row)
 	return clamp(math.sqrt(v / s.ref), s.clamp)
 end
 
+-- The model's own noise (D-20261129-09 addendum): the rules above give
+-- every model of a drive and year the same noise (top speed apart), so a
+-- small old tram could be louder than a big one the purchase window calls
+-- loud. Vanilla's noise score (metadata.emissions.noise.score, 0-100) knows
+-- the models apart, but it grows with the era by itself (an electric tram's
+-- median about 11.5 in 1900, 77.5 in 2020) and ignores the drive, so it is
+-- used only within an era and a drive: the model's score divided by the
+-- median score of its kind and drive at its year (the table's noiseRef),
+-- clamped, multiplies all three noise terms. The drive and the era stay
+-- with the base values and the year factor.
+--   kinds    the kinds that get it, each with the one drive that gets it and
+--            whose scores make the median (the most common drive of the
+--            kind; another drive of the kind has too few models for a
+--            median, and mixing drives would count the drive twice).
+--            Locomotives have the power factor, multiple units' scores
+--            differ little (raw ratio quartiles 0.96-1.12), trailers, ships
+--            and aircraft are left out: 1 for them. Trucks too
+--            (D-20261129-09 spec 8.2): the same body with other loads
+--            splits the scores, so their medians do not follow the years
+--   clamp    the ratio's range; a model introduced after noiseRef's last
+--            decade gets at most 1 (spec 8.3: there the growth of the
+--            scores is unknown, so a new model would lean loud, against
+--            "newer combustion is quieter")
+--   window   noiseRef's median at a decade takes the models introduced
+--            within this many years of it
+--   minCount a decade with fewer models is left out of noiseRef
+--   decades  the decades noiseRef is made for (first, last, step)
+-- The same for other mods' models (their score read from the model; for
+-- -1 the score back from vanilla's values, scoreFromValues; 1 without
+-- either). All values provisional.
+M.MODEL_NOISE = {
+	kinds = { tram = "electric", bus = "combustion" },
+	clamp = { 0.67, 1.5 },
+	window = 15,
+	minCount = 3,
+	decades = { 1900, 2030, 10 },
+}
+
+local function median(list)
+	local s = {}
+	for i, v in ipairs(list) do s[i] = v end
+	table.sort(s)
+	local n = #s
+	if n == 0 then return nil end
+	if n % 2 == 1 then return s[(n + 1) / 2] end
+	return (s[n / 2] + s[n / 2 + 1]) / 2
+end
+M.median = median
+
+-- noiseRef from samples { { kind =, class =, year =, score = }, ... }:
+-- { [kind] = { [decade] = median score } } for the kinds of MODEL_NOISE,
+-- only samples of the kind's drive with a score above 0 (the builder hands
+-- the inventory's vanilla and official mod models; the DLC is left out,
+-- D-20261125-09). A kind without any decade is left out; values not rounded.
+function M.noiseRefOf(samples)
+	local N = M.MODEL_NOISE
+	local out = {}
+	for kind, cls in pairs(N.kinds) do
+		local t
+		for d = N.decades[1], N.decades[2], N.decades[3] do
+			local s = {}
+			for _, x in ipairs(type(samples) == "table" and samples or {}) do
+				local sc, y = tonumber(x.score), tonumber(x.year)
+				if x.kind == kind and x.class == cls and sc and sc > 0 and y and math.abs(y - d) <= N.window then s[#s + 1] = sc end
+			end
+			if #s >= N.minCount then
+				t = t or {}
+				t[d] = median(s)
+			end
+		end
+		out[kind] = t
+	end
+	return out
+end
+
+-- the median score of kind at year in noiseRef: straight between its
+-- decades, the first one's before it, the last one's after it; nil when
+-- noiseRef has none for kind. Second result: true when year is after the
+-- last decade
+function M.noiseRefAt(ref, kind, year)
+	local t = type(ref) == "table" and ref[kind] or nil
+	if type(t) ~= "table" then return nil end
+	local ds = {}
+	for d, v in pairs(t) do
+		if type(d) == "number" and type(v) == "number" then ds[#ds + 1] = d end
+	end
+	if #ds == 0 then return nil end
+	table.sort(ds)
+	local y = num(year)
+	if y <= ds[1] then return t[ds[1]] end
+	if y >= ds[#ds] then return t[ds[#ds]], y > ds[#ds] end
+	for i = 1, #ds - 1 do
+		local a, b = ds[i], ds[i + 1]
+		if y <= b then return t[a] + (t[b] - t[a]) * (y - a) / (b - a) end
+	end
+	return t[ds[#ds]]
+end
+
+-- The noise ratio of a model (MODEL_NOISE): 1 for a kind or drive that does
+-- not get it, without a score above 0 (a model that states none, or -1 for
+-- "estimate it") or without noiseRef for the kind; at most 1 after
+-- noiseRef's last decade
+function M.noiseRatio(kind, classId, score, year, ref)
+	local want = M.MODEL_NOISE.kinds[kind]
+	if not want or want ~= classId then return 1 end
+	local s = tonumber(score)
+	if not s or s ~= s or s <= 0 then return 1 end
+	local m, beyond = M.noiseRefAt(ref, kind, year)
+	if not m or m ~= m or m <= 0 then return 1 end
+	local r = clamp(s / m, M.MODEL_NOISE.clamp)
+	if beyond and r > 1 then r = 1 end
+	return r
+end
+
+-- Vanilla's noise ranges by carrier (base model_metadata_util.lua
+-- mapAndSplitTransportVehicleEmission): base maps a score of 0-100 onto
+-- min..max and splits it into idle / speed / power, so the three add up to
+-- the mapped score.
+M.VANILLA_NOISE_RANGE = {
+	road = { 0, 120 }, tram = { 0, 120 }, rail = { 0, 240 }, water = { 0, 150 }, air = { 500, 2000 },
+}
+
+-- The score back from a model's noise values as vanilla made them
+-- (D-20261129-09 spec 8.1: a model with score -1, which base fills from its
+-- estimate): (idle + speed + power - min) / (max - min) x 100; nil without
+-- the three numbers or a range for carrier
+function M.scoreFromValues(carrier, t)
+	local r = M.VANILLA_NOISE_RANGE[carrier]
+	if not r or type(t) ~= "table" then return nil end
+	local sum = 0
+	for _, c in ipairs({ "idle", "speed", "power" }) do
+		local v = tonumber(t[c])
+		if not v or v ~= v then return nil end
+		sum = sum + v
+	end
+	return (sum - r[1]) / (r[2] - r[1]) * 100
+end
+
+-- PCC cars (D-20261130-10): vanilla's data has no "PCC" flag, so a model is
+-- one when its English name, its name or its file's base name has "pcc" as
+-- a word (any case; letters and digits around it make it part of another
+-- word, "_" separates: pcc_1643_pittsburgh, pcc_a_7_v2), or by base name the
+-- Tatra T4 (a descendant of Tatra's licensed PCC design, T1 / T3) and its
+-- four freight bodies.
+-- By base name like NAMED, so another mod's tatra_t4.mdl is one as well.
+-- For other mods' models (apply.lua) the name is the one the game resolved
+-- in the player's language, and a translation may drop "PCC" (vanilla's
+-- Japanese Pittsburgh has none), so the file name is the reliable sign
+-- there; the table's own models do not take that path.
+local PCC_NAMED = { tatra_t4 = true, tatra_t4_bulk = true, tatra_t4_stake = true, tatra_t4_tank = true, tatra_t4_box = true }
+M.PCC_NAMED = PCC_NAMED
+local function hasPccWord(s)
+	return type(s) == "string" and s:lower():find("%f[%w]pcc%f[%W]") ~= nil
+end
+function M.isPcc(row)
+	local name = baseName(row.file)
+	return PCC_NAMED[name] == true or hasPccWord(row.name_en) or hasPccWord(row.name) or hasPccWord(name)
+end
+
 -- Hand exceptions: multipliers on the formula's result, with the reason.
 -- match(row, classId, kind) -> true; mult = { pollution = {idle=,speed=,power=} | number, noise = ... }
 M.EXCEPTIONS = {
@@ -357,6 +529,15 @@ M.EXCEPTIONS = {
 		match = function(row, cls, kind) return cls == "steam" and kind == "tram" end,
 		mult = { pollution = 0.7, noise = 0.8 },
 		why = "路面の蒸気機関は街中を走るため、覆いと復水器で煙と音を抑えていた（蒸気トラムの規制）",
+	},
+	{
+		-- the first electric noise step is 1970, so without this a tram of
+		-- 1945-1965 was no quieter than one of 1920 and gave no reason to
+		-- replace it; x0.75 is provisional (D-20261130-10), pollution as is
+		id = "pcc",
+		match = function(row, cls, kind) return cls == "electric" and kind == "tram" and M.isPcc(row) end,
+		mult = { noise = 0.75 },
+		why = "PCC カーは静かさをねらって設計された量産のトラム（弾性車輪・防振の台車・滑らかな加減速）。タトラ T4 は PCC の技術を受け継ぐ車両",
 	},
 	{
 		id = "freight_wagon_cast_iron",
@@ -438,9 +619,11 @@ M.METRICS = METRICS
 
 local function round(x) return math.floor(x * 1000 + 0.5) / 1000 end
 
--- Values of one inventory row in region (nil: the default region):
+-- Values of one inventory row in region (nil: the default region), with
+-- noiseRef (M.noiseRefOf; nil: no model noise ratio, 1) and the model's
+-- noise score in row.noise_score_final (the inventory's column):
 -- { class, kind, estimated, estimateWhy, factors = {...}, pollution = {...}, noise = {...}, exceptions = { ids } }
-function M.compute(row, region)
+function M.compute(row, region, noiseRef)
 	local kind = M.kindOf(row)
 	if not kind then return nil end
 	local cls, est, estWhy = M.classify(row)
@@ -449,14 +632,16 @@ function M.compute(row, region)
 	local sf = M.speedFactor(kind, row.topSpeed_kmh)
 	local zf = M.sizeFactor(kind, row)
 	local lf = M.locoPowerFactor(kind, row.power_kW)
+	local nf = M.noiseRatio(kind, cls, row.noise_score_final, row.yearFrom, noiseRef)
 	local r = { class = cls, kind = kind, estimated = est and true or false, estimateWhy = estWhy, exceptions = {}, exceptionWhy = {},
-		factors = { speed = sf, size = zf, locoPower = lf } }
+		factors = { speed = sf, size = zf, locoPower = lf, modelNoise = nf } }
 	for _, m in ipairs(METRICS) do
 		local yf = M.yearFactor(cls, row.yearFrom, m, kind, region)
 		r.factors["year_" .. m] = yf
 		r[m] = {}
 		for _, comp in ipairs(COMPONENTS) do
 			local v = c[m][comp] * k[m] * yf * zf
+			if m == "noise" then v = v * nf end
 			if comp == "speed" then v = v * sf end
 			if comp == "power" then v = v * lf end
 			r[m][comp] = v

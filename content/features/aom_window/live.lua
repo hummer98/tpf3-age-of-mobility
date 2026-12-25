@@ -28,25 +28,7 @@ end
 -- seconds of application time, nil when it cannot be read (core/clock.lua)
 M.now = clock.now
 
-local function count(t)
-	local n = 0
-	for _ in pairs(type(t) == "table" and t or {}) do n = n + 1 end
-	return n
-end
-
--- the number of cargo types a town demands, over its three land uses
-local function demands(tu, town)
-	local sd = tu.getCargoSupplyDemands(town)
-	local seen = {}
-	for _, lu in ipairs({ "residential", "commercial", "industrial" }) do
-		for _, e in ipairs(engine.vec(sd[lu])) do
-			if type(e) == "table" and e.cargoTypeId ~= nil then seen[tostring(e.cargoTypeId)] = true end
-		end
-	end
-	return count(seen)
-end
-
--- { { id, name, level, ratings = { key = 0..1 }, demands }, ... }
+-- { { id, name, level, ratings = { key = 0..1 } }, ... }
 function M.read()
 	local list = {}
 	local okL, towns = pcall(engine.entitiesWith, api.type.ComponentType.TOWN)
@@ -59,6 +41,11 @@ function M.read()
 		local ok, s = pcall(tu.externalGetTownsState)
 		if ok then townsState = s end
 	end
+	-- base's findTownState looks a town up in that state; its getTownState
+	-- (kept for mods) ignores the state handed in and reads the whole state
+	-- again on every call, a few ms a town. Older bases have no
+	-- findTownState: their getTownState uses the state handed in.
+	local find = tu and type(tu.findTownState) == "function" and tu.findTownState or nil
 	for _, town in ipairs(towns) do
 		local row = { id = town, name = engine.nameOf(town) }
 		if tcu then
@@ -68,7 +55,14 @@ function M.read()
 			if ok and tonumber(level) then row.level = math.floor(level) end
 		end
 		if tu and townsState then
-			local ok, ts = pcall(tu.getTownState, townsState, town)
+			local ok, ts
+			if find then
+				-- index, state; nil or -1 alone when the town has none
+				local okF, _, s = pcall(find, townsState, town)
+				ok, ts = okF, s
+			else
+				ok, ts = pcall(tu.getTownState, townsState, town)
+			end
 			local cached = ok and type(ts) == "table" and ts.cachedRatings or nil
 			if type(cached) == "table" then
 				local r = {}
@@ -78,10 +72,6 @@ function M.read()
 				end
 				if next(r) then row.ratings = r end
 			end
-		end
-		if tu then
-			local ok, n = pcall(demands, tu, town)
-			if ok then row.demands = n end
 		end
 		list[#list + 1] = row
 	end

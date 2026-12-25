@@ -36,9 +36,11 @@
 -- build's pre and post event (price_index.lua).
 local priceIndex = require "hummer_age_of_mobility::/core/price_index.lua"
 local engine = require "hummer_age_of_mobility::/core/engine.lua"
+local billRing = require "hummer_age_of_mobility::/core/bill_ring.lua"
 local clock = require "hummer_age_of_mobility::/core/clock.lua"
 local perf = require "hummer_age_of_mobility::/core/perf.lua"
 local ledger = require "hummer_age_of_mobility::/features/price_index/ledger.lua"
+local bill = require "hummer_age_of_mobility::/features/price_index/bill.lua"
 local model = require "hummer_age_of_mobility::/features/transit_subsidy/model.lua"
 local fleet = require "hummer_age_of_mobility::/features/transit_subsidy/fleet.lua"
 local rates = require "hummer_age_of_mobility::/features/transit_subsidy/rates.lua"
@@ -48,8 +50,8 @@ local F = {}
 F.id = "transit_subsidy"
 F.name = { ja = "公共交通への補助", en = "Public transport subsidy" }
 F.description = {
-	ja = "旅客を運ぶ路線（バス・トラム・旅客列車・旅客船・旅客機）の車両の費用の一部を、毎月、補助金として払い戻します。対象は車両の運行費・整備費（物価指数で上がった分を含む）と、乗務員の固定費・経年劣化の上乗せで、貨物は対象外です。割合は文化圏と年代で決まり（欧州：1960年代10%・1970年代25%・1980年代から40%、北米：1970年代から20%、日本：1970年代から5%、それより前は0%）、設定の倍率をかけます。文化圏を途中で変えたときは5年かけて移ります。財務では補助金の行に入り、バニラの補助金には触りません。割合が変わる10年には時代紹介に1行出ます。",
-	en = "Every month a share of what the vehicles of passenger lines (buses, trams, passenger trains, ships and planes) cost comes back as a subsidy: vehicles' running and maintenance costs (with what the price index adds) plus the fixed (crew) cost and ageing surcharge. Freight gets none. The share depends on the cultural region and the decade (Europe: 10% in the 1960s, 25% in the 1970s, 40% from the 1980s; North America: 20% from the 1970s; Japan: 5% from the 1970s; 0% before), times the setting's factor, and moves over 5 years when the cultural region is changed. It shows in the finance window's subsidy row; vanilla's subsidies are not touched. A decade where the share changes gets a line in its era introduction.",
+	ja = "旅客を運ぶ路線（バス・トラム・旅客列車・旅客船・旅客機）の車両の費用の一部を、毎月、補助金として払い戻します。対象は車両の運行費・整備費（物価指数・人件費指数で上がった分を含む）と、乗務員の固定費・経年劣化の上乗せで、貨物は対象外です。割合は文化圏と年代で決まり（欧州：1960年代10%・1970年代25%・1980年代から40%、北米：1970年代から20%、日本：1970年代から5%、それより前は0%）、設定の倍率をかけます。文化圏を途中で変えたときは5年かけて移ります。財務では助成金の行に入り、バニラの助成金には触りません。割合が変わる10年には時代紹介に1行出ます。",
+	en = "Every month a share of what the vehicles of passenger lines (buses, trams, passenger trains, ships and planes) cost comes back as a subsidy: vehicles' running and maintenance costs (with what the price and wage indices add) plus the fixed (crew) cost and ageing surcharge. Freight gets none. The share depends on the cultural region and the decade (Europe: 10% in the 1960s, 25% in the 1970s, 40% from the 1980s; North America: 20% from the 1970s; Japan: 5% from the 1970s; 0% before), times the setting's factor, and moves over 5 years when the cultural region is changed. It shows in the finance window's subsidy row; vanilla's subsidies are not touched. A decade where the share changes gets a line in its era introduction.",
 }
 -- Off and not offered in the settings or the AoM window (D-20261126-21:
 -- 「複雑な話をしているわりに効果がみえにくそうだなと思うので、AoMウィンドウ
@@ -134,7 +136,7 @@ end
 -- the snapshot as saved: only what the next month needs
 local function keep(p)
 	return { month = tonumber(p.month), year = tonumber(p.year), day = tonumber(p.day), at = tonumber(p.at), read = p.read == true,
-		ytd = model.vehicleRows(p.ytd), years = type(p.years) == "table" and p.years or {},
+		total = model.vehicleRows(p.total),
 		alias = type(p.alias) == "table" and next(p.alias) ~= nil and p.alias or nil,
 		weights = type(p.weights) == "table" and p.weights or {} }
 end
@@ -148,9 +150,8 @@ local function summaryLine(ctx, prev, now, res, base, mult, why)
 	end
 	local body
 	if res.read then
-		body = string.format("vehicle rows spent %s, passengers' part %s%s -> subsidy %s%s",
-			money(res.spent), money(res.cost), #per > 0 and (" (" .. table.concat(per, "; ") .. ")") or "", money(res.amount),
-			res.lostYear and (" (no " .. tostring(res.lostYear) .. " column in the table: the rest of that year not counted)") or "")
+		body = string.format("vehicle rows spent %s, passengers' part %s%s -> subsidy %s",
+			money(res.spent), money(res.cost), #per > 0 and (" (" .. table.concat(per, "; ") .. ")") or "", money(res.amount))
 	else
 		body = "finance table not read (" .. tostring(why or (now.read and "the month before was not read" or "?")) .. "), no subsidy"
 	end
@@ -165,7 +166,7 @@ local function monthSummary(prev, now, res, base, mult)
 		-- the months the rows were read over: from the last table read
 		-- (prev.base, a month whose table was not read in between)
 		months = now.month - (tonumber(prev.base) or tonumber(prev.month) or now.month), vehicles = res.vehicles, pass_vehicles = res.passVehicles, read = res.read and 1 or 0,
-		lost_year = res.lostYear and 1 or 0, cal_month = tonumber(prev.month), cal_to_month = tonumber(now.month) }
+		cal_month = tonumber(prev.month), cal_to_month = tonumber(now.month) }
 	for _, c in ipairs(res.carriers) do
 		local k = c.carrier:lower()
 		v["spent_" .. k], v["cost_" .. k], v["subsidy_" .. k], v["share_" .. k] = c.spent, c.cost, c.amount, c.share
@@ -194,7 +195,9 @@ local function takeLedger(ctx, param)
 	local now = keep(param)
 	local prev = s.snap
 	if type(prev) == "table" and tonumber(prev.month) == now.month then return end
-	if type(prev) ~= "table" or not tonumber(prev.month) or now.month < tonumber(prev.month) then
+	-- an older version's snapshot has year columns and no total: nothing to
+	-- compare with
+	if type(prev) ~= "table" or type(prev.total) ~= "table" or not tonumber(prev.month) or now.month < tonumber(prev.month) then
 		s.snap = now
 		ctx.state:set(s)
 		ctx.log.info("ledger " .. monthName(now.month) .. ": starting point" .. (now.read and "" or (", finance table not read: " .. tostring(param.why))))
@@ -220,8 +223,8 @@ local function takeLedger(ctx, param)
 	else
 		-- this month's costs come with the next table read: the old rows stay
 		-- the base, the fleet is today's
-		s.snap = { month = now.month, year = prev.year, day = prev.day, at = prev.at, read = prev.read, ytd = prev.ytd,
-			years = prev.years, alias = prev.alias, weights = now.weights, base = tonumber(prev.base) or tonumber(prev.month) }
+		s.snap = { month = now.month, year = prev.year, day = prev.day, at = prev.at, read = prev.read, total = prev.total,
+			alias = prev.alias, weights = now.weights, base = tonumber(prev.base) or tonumber(prev.month) }
 	end
 	s.last = { from = prev.month, to = now.month, rate = base * mult, subsidy = res.amount, cost = res.cost }
 	s.month_summary = monthSummary(prev, now, res, base, mult)
@@ -268,6 +271,9 @@ local function bookPending(ctx)
 		if not ok then
 			failed = failed + 1
 			firstErr = firstErr or err
+		else
+			-- an income: positive, as booked (core/bill_ring.lua)
+			billRing.note(ctx, c.carrier, "subsidy", tonumber(c.amount))
 		end
 	end
 	if failed > 0 then
@@ -315,12 +321,16 @@ F.gameScript = {
 -- clock, every LOOK_FRAMES frames without one
 local look = clock.ticker(LOOK_SECONDS, LOOK_FRAMES)
 
--- the crew cost a year in today's money, as price_index bills it (0 while
--- it is off)
-local function crewYear(ctx)
-	if ctx.isOn("price_index") ~= true then return 0 end
+-- one vehicle's crew cost a year in today's money by carrier, as
+-- price_index bills it (core crewYear: buses and trucks x0.4, trams x0.7,
+-- D-20261216-17); empty while it is off (no crew in the weights)
+local function crewYearBy(ctx)
+	if ctx.isOn("price_index") ~= true then return {} end
 	local o = ctx.optionsOf("price_index")
-	return (tonumber(o and o.fixed_cost) or 0) * priceIndex.wage(ctx)
+	local fixed, wage = tonumber(o and o.fixed_cost) or 0, priceIndex.wage(ctx)
+	local out = {}
+	for _, c in ipairs(bill.CARRIERS) do out[c] = priceIndex.crewYear(fixed, wage, c) end
+	return out
 end
 
 local function sendSnapshot(ctx, t, month, year, day)
@@ -331,13 +341,12 @@ local function sendSnapshot(ctx, t, month, year, day)
 	local g = ctx.guiState:get()
 	if g.sent == month and (t == nil or (g.sentAt and t >= g.sentAt and t - g.sentAt < RESEND_SECONDS)) then return end
 	local t0 = perf.now()
-	local ytd, found, alias = ledger.readTable(year, month)
-	local weights, rcFail = fleet.weights(crewYear(ctx))
+	local total, why, alias = ledger.readTable()
+	local weights, rcFail = fleet.weights(crewYearBy(ctx))
 	local t1 = t0 and perf.now() or nil
 	if t1 then ctx.log.over("ledger and fleet read ms", math.floor((t1 - t0) / 100 + 0.5) / 10, SLOW_READ_MS, "month " .. monthName(month)) end
-	local snap = { month = month, year = year, day = day, at = engine.gameTime(), read = ytd ~= nil,
-		ytd = ytd and model.vehicleRows(ytd) or {}, years = ytd and found or {}, alias = ytd and alias or nil,
-		weights = weights, why = ytd == nil and found or nil, rcFail = rcFail }
+	local snap = { month = month, year = year, day = day, at = engine.gameTime(), read = total ~= nil,
+		total = model.vehicleRows(total), alias = alias, weights = weights, why = why, rcFail = rcFail }
 	local ok, err = pcall(function()
 		api.cmd.sendCommand(api.cmd.makeScriptingSendEventCmd("", "hummer_age_of_mobility", LEDGER, snap))
 	end)

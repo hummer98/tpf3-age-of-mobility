@@ -14,7 +14,10 @@ local M = {}
 -- as far as the industry's pollution controls released up to the decade
 -- before can take back, counted from 1900: an industry fitted with the
 -- newest measure of an earlier decade pollutes its homes no worse than a
--- 1900 one without. Each decade's step hits every town in the same month (unlike a
+-- 1900 one without. Since D-20261215-01 (level 4 x0.36, not x0.35) this
+-- holds but for the 1980s and 1990s: 0.70 x 0.36 = 0.252, a little over
+-- 0.25; left so on purpose, the test play to show whether it matters
+-- (D-20261215-01 addendum 1). Each decade's step hits every town in the same month (unlike a
 -- region switch, region.TRANSITION_YEARS): the era introduction announces
 -- it, which the approved table takes as enough. The region shows in when it
 -- rises (Europe after the 1952 London smog, North America with the EPA in

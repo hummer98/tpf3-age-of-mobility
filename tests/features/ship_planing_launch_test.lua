@@ -108,7 +108,7 @@ T.test("passengers only: one load config, PASSENGERS, 64 in the file (16 shown)"
 	T.eq(cost.cargoCapacity(tv), 0, "no cargo: the size factor is 1")
 end)
 
-T.test("small ship, 50 km/h, loadSpeed 20 (as kakadua), comfort 0.6, 600 kW", function()
+T.test("small ship, 50 km/h, loadSpeed 20 (as kakadua), comfort 0.6, 600 kW, 30 t empty", function()
 	local md = model().metadata
 	local tv, wv = md.transportVehicle, md.waterVehicle
 	T.eq(tv.carrier, "WATER")
@@ -118,6 +118,12 @@ T.test("small ship, 50 km/h, loadSpeed 20 (as kakadua), comfort 0.6, 600 kW", fu
 	T.eq(tv.loadSpeed, 20)
 	T.eq(tv.comfortFactor, 0.6)
 	T.eq(wv.availPower, 600000)
+	-- D-20261202-09: at 8 t empty the store's power per ton (600 kW over
+	-- 12.8 t loaded, 46.9 kW/t) stood out at nearly three times vanilla's
+	-- fastest ships' 15-18; 30 t brings it among them
+	T.eq(wv.weightEmpty, 30000)
+	T.eq(wv.weightMaxPayload, 4800)
+	T.near(wv.availPower / (wv.weightEmpty + wv.weightMaxPayload), 17.2, 0.05, "kW/t loaded")
 end)
 
 T.test("name and description are ship_rework's string keys, and ship_rework has their words", function()
@@ -160,7 +166,9 @@ end)
 -- My Mods validation (Model Data) calls a texture too small when both
 -- sides are under 16 px ("is too small, dimension 8x8"), and warns when the
 -- mip chain is not the full one for its size
-local MIN_TEXTURE_SIZE = 16
+-- 32, not 16: the console build halves the textures before the same check,
+-- so a 16x16 file is reported there as 8x8
+local MIN_TEXTURE_SIZE = 32
 
 local function u32(s, at)
 	local a, b, c, d = s:byte(at + 1, at + 4)
@@ -255,7 +263,7 @@ end)
 T.test("the head comment names the source and the changed fields", function()
 	local first = readFile(FILE):match("^([^\n]*)\n")
 	T.truthy(first:find("^%-%- An original 3D model made for Age of Mobility"), first)
-	for _, field in ipairs({ "availability %-1/%-1", "description", "loadSpeed 20", "comfortFactor 0%.6", "availPower 600 kW" }) do
+	for _, field in ipairs({ "availability %-1/%-1", "description", "loadSpeed 20", "comfortFactor 0%.6", "availPower 600 kW", "weightEmpty 30 t" }) do
 		T.truthy(first:find(field), field)
 	end
 	T.truthy(first:find("seatProvider", 1, true), "seatProvider")

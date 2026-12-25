@@ -158,12 +158,26 @@ T.test("older save: fitting pollution control again (taken out first) chooses by
 	T.eq(slotsOf(w.rebuilds[1].params), "-,-,-,-", "the memory forgotten with it")
 	w.build()
 	send(w)
-	applyKind(w, 400, "pollution", 3)
+	-- from the first level again (one level up at a time, D-20261201-11)
+	applyKind(w, 400, "pollution", 1)
 	send(w)
 	T.eq(#w.rebuilds, 2)
-	-- the new tables on the map: clay first (made), glass (chemicals its own)
-	T.eq(slotsOf(w.rebuilds[2].params), "clay,glass,-,-")
+	-- the new tables on the map: clay first (made)
+	T.eq(slotsOf(w.rebuilds[2].params), "clay,-,-,-")
 	w.build()
+	w.boost(500, true)
+	T.eq(pollutionRows(readAll(w, 500)), "N:clay")
+	-- up to the third: the second slot from the new table too (glass,
+	-- chemicals its own), clay kept
+	send(w)
+	for step = 2, 3 do
+		applyKind(w, 400, "pollution", step)
+		send(w)
+		w.build()
+		send(w)
+	end
+	T.eq(#w.rebuilds, 4, table.concat(w.logs, "\n"))
+	T.eq(slotsOf(w.rebuilds[4].params), "clay,glass,-,-")
 	w.boost(500, true)
 	T.eq(pollutionRows(readAll(w, 500)), "N:clay,N:glass")
 end)
@@ -171,8 +185,9 @@ end)
 T.test("older save: a newer measure keeps the old cargo still made and adds the new slot; one nobody makes is chosen again when another is made", function()
 	local w = H.world2()
 	w.year = 1960
-	-- the first step of before (one slot, cement)
-	w.industry(500, 400, 1, {})
+	-- the second step of before (one slot, cement; the third is the level
+	-- up, one at a time, D-20261201-11)
+	w.industry(500, 400, 2, {})
 	w.boost(500, true)
 	oldStock(w, 500, "logs", "cement")
 	applyKind(w, 400, "pollution", 3)
@@ -182,7 +197,7 @@ T.test("older save: a newer measure keeps the old cargo still made and adds the 
 	-- the same with cement made by nobody any more: chosen again (clay is made)
 	local w2 = H.world2()
 	w2.year = 1960
-	w2.industry(500, 400, 1, {})
+	w2.industry(500, 400, 2, {})
 	w2.boost(500, true)
 	oldStock(w2, 500, "logs", "cement")
 	w2.unmake("cement")
@@ -309,9 +324,9 @@ T.test("older save, earlier years: a level of before out now (1915: level 2 sinc
 	local m = readAll(w, 500)
 	local g = blocksOf(m, "boost", "gate")[1]
 	T.truthy(g, view.texts(m))
-	-- the second level's need (1 year), saved 0.4 of it, no "from" line
+	-- the second level's need (1.5 years, D-20261218-07), saved 0.4 of it, no "from" line
 	T.eq(g.later, nil, "level 2 is out (1910)")
-	T.near(g.value, 0.4, 0.01, "as items, rounded down")
+	T.near(g.value, 0.4 / 1.5, 0.01, "as items, rounded down")
 	-- the monthly pass keeps it (the cap is level 2's need)
 	local s = T.worker(ALL, w, { modules = MODULES })
 	s.update(nil, w.state, 1)

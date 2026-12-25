@@ -1,13 +1,16 @@
 -- The vehicle window's ageing card of vehicle_aging, after the UI design
--- (the design draft's "3. 路線の窓・車両の窓", tone A "vanilla", D-20261117-12):
--- past the lifespan, the age and the lifespan, the running cost and the
--- emission surcharges as icons with "+x%" in base's negative colour, the
--- years past the lifespan as a bar in base's warning colour, and that a
--- new vehicle sets it back; within the lifespan, the years left. With
--- vehicle_aging off, vehicle_lifespans' rail line ("Rail vehicles last
--- long (lifespan N years)") alone, as before. Both features answer the
--- same read and both fire the TICK; the rail line goes under the card
--- while the vehicle is within its lifespan.
+-- (the design draft's "3. 路線の窓・車両の窓", tone A "vanilla", D-20261117-12)
+-- and the gauge of D-20261216-01 (as its mock
+-- draws it): a bar of the age over the lifespan
+-- ("28/35 years"), in base's colour within the lifespan and alone in the
+-- card; past it, above the bar, the running cost, pollution and noise
+-- surcharges as icons with "+x%" in base's negative colour (noise after
+-- pollution, as vanilla's vehicle window has them), the bar full in
+-- base's warning colour, and under it that a new vehicle sets it back.
+-- With vehicle_aging off, vehicle_lifespans' rail line ("Rail vehicles
+-- last long (lifespan N years)") alone, as before; with it on, the rail
+-- line is left out (the bar's text has the lifespan). Both features
+-- answer the same read and both fire the TICK.
 --
 -- No game API in the render: the data comes from one
 -- api.gui.fireGuiScriptEvent(EV_READ) call made from react events only
@@ -18,6 +21,10 @@
 local react = ug_require "::/gui/main/react.lua"
 local vehicle_eow = ug_require "::/gui/entity_window/vehicle/vehicle_eow.script.tl"
 local model = require "hummer_age_of_mobility::/features/vehicle_aging/model.lua"
+-- this react state's wrap of vanilla's vehicle ages (age_display.lua): its
+-- counts go with the read, the only way they reach the read-only readout
+-- (an eval cannot read the react state)
+local ageDisplay = require "hummer_age_of_mobility::/features/vehicle_aging/age_display.lua"
 local guard = require "hummer_age_of_mobility::/core/plugin_guard.lua"
 -- deferred (core/plugin_guard.lua builder): the card's nodes are made only
 -- after its render succeeded, so a failed one leaves none outside the tree
@@ -32,7 +39,8 @@ local unwrap = guard.unwrap
 -- { aging = the card's data or nil, rail = the rail line or nil } for a
 -- vehicle; nil when it could not be read (the old one stays)
 local function read(entity)
-	local ok, res = pcall(api.gui.fireGuiScriptEvent, model.UI_ID, model.EV_READ, { entity = entity })
+	local okD, display = pcall(ageDisplay.report)
+	local ok, res = pcall(api.gui.fireGuiScriptEvent, model.UI_ID, model.EV_READ, { entity = entity, display = okD and display or nil })
 	if not ok or type(res) ~= "table" then return nil end
 	local aging = type(res.aging) == "table" and type(res.aging.title) == "string" and res.aging or nil
 	local rail = type(res.rail) == "string" and res.rail ~= "" and res.rail or nil
@@ -40,34 +48,42 @@ local function read(entity)
 end
 
 -- the card's rows: a pure function of builtin, base's modules and the
--- data (model.vehicleView), so the tests can build it
-local function rows(b, m, a, rail)
+-- data (model.vehicleView), so the tests can build it. The rail line is
+-- not among them (D-20261216-01 addendum 2: the bar's text has the
+-- lifespan); it shows only with the ageing off (below).
+local function rows(b, m, a)
 	local out = {}
 	if a.state == "aged" then
 		local cost = type(a.cost) == "table" and a.cost or {}
-		local em = type(a.emission) == "table" and a.emission or {}
+		local pol = type(a.pollution) == "table" and a.pollution or {}
+		local noise = type(a.noise) == "table" and a.noise or {}
 		out[#out + 1] = ui.hbox(b, {
-			-- the age takes the free width, the surcharges none: they are
-			-- held in one aom-effect (gravity 0) as express_fare's fare is.
-			-- Each IconLabelIndicator alone in the row took a share of the
-			-- free width in game (2026-11-17, 30_vehicle: ~35 units right
-			-- of "+50%", the two spread apart)
-			ui.text(b, a.age, "body", "aom-grow"),
+			-- an empty text takes the free width so the surcharges sit at
+			-- the right end, as when the age stood there (the mock keeps
+			-- them right). They take none: held in one aom-effect
+			-- (gravity 0) as express_fare's fare is. Each
+			-- IconLabelIndicator alone in the row took a share of the free
+			-- width in game (2026-11-17, 30_vehicle: ~35 units right of
+			-- "+50%", the two spread apart)
+			ui.text(b, "", "body", "aom-grow"),
 			-- each in a cell Component as the fare's indicator is in
 			-- ui.effect, so !aom-effect Component holds it as there
 			b.Component{ meta = { class = "aom-effect" }, layout = ui.hbox(b, {
 				b.Component{ layout = ui.hbox(b, { ui.negative(b, m, { icon = ui.ICON.upkeep, label = cost.label, tooltip = cost.tooltip }) }) },
-				b.Component{ layout = ui.hbox(b, { ui.negative(b, m, { icon = ui.ICON.pollution, label = em.label, tooltip = em.tooltip }) }) },
+				b.Component{ layout = ui.hbox(b, { ui.negative(b, m, { icon = ui.ICON.pollution, label = pol.label, tooltip = pol.tooltip }) }) },
+				b.Component{ layout = ui.hbox(b, { ui.negative(b, m, { icon = ui.ICON.noise, label = noise.label, tooltip = noise.tooltip }) }) },
 			}) },
 		})
-		if type(a.bar) == "table" then out[#out + 1] = ui.progress(b, m, a.bar, "aom-aging-bar") end
-		if a.note then out[#out + 1] = ui.text(b, a.note, "annotation") end
-	else
-		-- within the lifespan: the years left and the rail line are states
-		-- the player cannot change by an action, in grey (aom-note)
-		if a.note then out[#out + 1] = ui.text(b, a.note, "annotation", "aom-note") end
-		if rail then out[#out + 1] = ui.text(b, rail, "annotation", "aom-note") end
 	end
+	-- the bar's tooltip tells the surcharges' rules (D-20261216-15, model.
+	-- barTip). Full and yellow past the lifespan
+	-- (aom-aging-bar), base's colour before it (aom-aging-gauge: across
+	-- the card only)
+	if type(a.bar) == "table" then
+		local full = a.state == "aged"
+		out[#out + 1] = ui.progress(b, m, { value = a.bar.value, text = a.bar.text, tooltip = a.bar.tooltip }, full and "aom-aging-bar" or "aom-aging-gauge")
+	end
+	if a.state == "aged" and a.note then out[#out + 1] = ui.text(b, a.note, "annotation") end
 	return out
 end
 
@@ -95,10 +111,10 @@ local AoM_VehicleAging = react.RegisterPluginRecipe(vehicle_eow.VehicleEowExtens
 	local own = params.ownershipState == nil or params.ownershipState == "Player"
 	if not d or not own then return ui.empty(builtin) end
 	if d.aging then
-		return ui.card(builtin, mods, { title = d.aging.title, rows = rows(builtin, mods, d.aging, d.rail), params = params })
+		return ui.card(builtin, mods, { title = d.aging.title, rows = rows(builtin, mods, d.aging), params = params })
 	end
 	if d.rail then
-		-- grey as under the ageing card: a state no action changes
+		-- grey: a state no action changes
 		return ui.vbox(builtin, { ui.text(builtin, d.rail, "body", "aom-note") }, "box-plugin-vertical-space")
 	end
 	return ui.empty(builtin)

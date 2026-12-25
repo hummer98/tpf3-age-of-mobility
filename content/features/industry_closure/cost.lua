@@ -22,6 +22,8 @@
 -- a 1900 coach (about 48,000, price_probe 2026-11-16) or a vehicle's crew
 -- (price_index fixed_cost 60,000 a year). Provisional: to be tuned in a
 -- test game.
+local number = require "hummer_age_of_mobility::/core/number.lua"
+
 local M = {}
 
 M.DEFAULT_CLOSE = 2000000
@@ -83,13 +85,10 @@ function M.enough(balance, cost)
 	return balance >= (tonumber(cost) or 0)
 end
 
--- 1,234,567 (the logs; the GUI uses the game's own money format)
-function M.money(v)
-	v = math.floor((tonumber(v) or 0) + 0.5)
-	local s = tostring(math.abs(v))
-	local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
-	if out:sub(1, 1) == "," then out = out:sub(2) end
-	return (v < 0 and "-" or "") .. out
+-- 1,234,567 (the logs, without a lang; the GUI uses the game's own money
+-- format, and this in the player's language where that fails)
+function M.money(v, lang)
+	return number.whole(v, lang)
 end
 
 return M

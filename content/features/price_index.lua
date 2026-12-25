@@ -32,12 +32,18 @@
 --    money) x the wage index, billed monthly in the vehicle running cost
 --    row. Per vehicle, not per seat (D-20261116-08): a long train has one
 --    crew, so big vehicles and full loads pay off as wages outgrow fares.
+--    Buses and trucks (carrier ROAD) pay x0.4 and trams x0.7
+--    (D-20261216-09, the player: "one amount whatever the kind is a bit
+--    rough"; the factors D-20261216-17; core/price_index.lua CREW_FACTOR):
+--    a road vehicle has a driver, a train or a ship a crew.
 --    Every transport vehicle counts, also one stopped or in a depot: the
 --    decision does not say, either reading works, kept so for now.
 -- 5. Purchases and builds: the purchase price of every vehicle model
 --    (D-20261116-54) and its running costs (D-20261124-05) become nominal
 --    x the price index, written into the resources right after each load
---    and at each year change (catalogue_price.lua has why and how). The
+--    and at each year change (catalogue_price.lua has why and how); the
+--    running costs of the railway's passenger cars x (0.4 x price index +
+--    0.6 x wage index) instead (D-20261201-13, kind running_pass). The
 --    shop, the payment, the residual value and the sale price follow it,
 --    so an old vehicle sells at today's price less its depreciation; the
 --    running costs the shop and the vehicle window show are what the
@@ -55,28 +61,45 @@
 --    own. A build with constructions in it (a station, a depot) is left as
 --    it is: the year table prices those already (2.), and the build's
 --    cost cannot be split.
+-- 6. The bank's loan offers (D-20261216-03): a new offer is vanilla's 1900
+--    amount x the price index, through a loadGameScript modifier on the
+--    base's loan game script (price_index/loans.lua). Rates, durations and
+--    loans already taken are vanilla's.
 --
 -- How the nominal amounts are read: the GUI (main thread) reads vanilla's
--- finance table once a calendar month, on READ_DAY or the first look
--- after it (ledger.lua; the finance util raised
+-- finance table, everything since the company began in one column
+-- (ledger.lua; the finance util raised
 -- std::exception from a game script, 2026-11-15) and sends it to the game
--- script as a script event; the game script compares it with the month
--- before, takes its own bookings out again, and bills (bill.lua). Its own
--- bookings are told by the snapshot they went out after (bill.splitBooked),
--- never by comparing the GUI's game time with the game script's. A carrier
+-- script as a script event; the game script compares it with the table read
+-- before, takes its own bookings out again, and bills (bill.lua): once a
+-- month of the game's clock, at the first look after 7 days of it
+-- (bill.dueMonth), the upkeep and the crew together. Not the calendar's
+-- month (D-20261225-01): the calendar has its own speed (a slider, 0 to 4)
+-- which fares, running costs and upkeep do not follow, so a crew billed by
+-- the calendar weighed four times as much against them at 4, a quarter at
+-- 0.25 and nothing at 0. At speed 1 the two months are the same but for a
+-- few days. The indices stay the calendar year's. The crew's last month
+-- billed is kept apart from the table the upkeep is counted from: a table
+-- that cannot be read holds back the upkeep only. The mod's own
+-- bookings are told by the number of the snapshot they went out after
+-- (bill.splitBooked), and no snapshot is read while a bill's entries are
+-- still to be sent. A carrier
 -- the table hands out as another's (TRAM as ROAD, in game 2026-11-16) is
 -- read once (ledger.readTable): read twice, each month's surcharge came
 -- back as nominal and the bill grew x7.8 a month. bill.jumps holds the
--- surcharge of a month whose nominal jumped x3 all the same. Not at the
--- month's first look: the bookings at a month's start (vanilla's upkeep,
--- vehicle_aging's bill) came before that look in some months and after it
--- in others, so a bill held 0.5 to 1.5 months of them (in game
--- 2026-11-16); read on the same day each month, a bill holds every booking
--- made on a fixed day of the month once. Commands
+-- surcharge of a bill whose nominal jumped x3 all the same. The month's
+-- read is not at its first look: the bookings at a month's start
+-- (vehicle_aging's bill) came before that look in some months and after it
+-- in others (in game
+-- 2026-11-16); 7 days in, a bill holds every booking made at a month's
+-- start once. Vanilla books its upkeep every 15 days of the game's clock,
+-- a little more than twice a month, so a bill may hold one more of them.
+-- Commands
 -- go from update only, without a callback, and not between a build's pre
 -- and post event (a command sent from inside a build asserts
 -- "!m_betweenChanges", Public Roads 6460963).
 local engine = require "hummer_age_of_mobility::/core/engine.lua"
+local billRing = require "hummer_age_of_mobility::/core/bill_ring.lua"
 local clock = require "hummer_age_of_mobility::/core/clock.lua"
 local perf = require "hummer_age_of_mobility::/core/perf.lua"
 local priceIndex = require "hummer_age_of_mobility::/core/price_index.lua"
@@ -85,28 +108,35 @@ local ledger = require "hummer_age_of_mobility::/features/price_index/ledger.lua
 local loadMarker = require "hummer_age_of_mobility::/core/load_marker.lua"
 local catalogue = require "hummer_age_of_mobility::/features/price_index/catalogue_price.lua"
 local devTests = require "hummer_age_of_mobility::/features/dev_tests/switch.lua"
+local loans = require "hummer_age_of_mobility::/features/price_index/loans.lua"
 
 local F = {}
 
 F.id = "price_index"
 F.name = { ja = "物価指数と人件費指数", en = "Price and wage indices" }
+-- D-20261201-13: the rail passenger cars' share on the wage index
+-- (catalogue.RAIL_PASS_WAGE_SHARE) is joined into the description with .., as the levels are, from
+-- catalogue.wageSharePercent() (price_index/catalogue_price.lua), so the
+-- text follows the model (aom-text's sentence)
 F.description = {
-	ja = "お金の値打ちを年とともに変えます。物価指数（インフレ「普通」で年1.5%、1900年=1、2020年に約6倍）を運賃・貨物の収入、建物の建設費・維持費（バニラの年代係数の表の代わり）、線路・道路・信号の維持費と車両の運行費・整備費にかけます。車両の購入価格と運行費は、車両の型の値を物価指数に合わせて書き換えます（読み込み時と年が変わるたび）。運行費は、購入画面と車両ウィンドウに出る額のとおりに払います（乗務員の固定費と経年劣化の上乗せは別に請求します）。車両の整備費は、バニラが運行費の値から計算するので、運行費と一緒に上がります。線路・道路・信号の維持費は、毎月、バニラの額との差額を請求します。売却額も今の価格から出るので、古い車両も値上がりした分だけ高く売れます。線路・道路（橋・トンネル・踏切・地形工事を含む）を建設すると、バニラの建設費との差額（建設費 ×（物価指数 − 1））を建設の直後に、バニラの建設費と同じ財務の行へ別の記帳として請求します。建設前のプレビューに出る費用はバニラの額のままです。駅など建物を含む建設（建物を取り壊す建設も）は建物の表で上がるので、差額は請求しません。車両1台ごとに乗務員の固定費（人件費指数、インフレ「普通」で年2.5%）を毎月請求します。" .. priceIndex.EXPLAIN.ja .. "設定の段ごとの年の伸びは " .. priceIndex.levelsText("ja") .. " で、どちらの指数にも同じ割合で効きます。「なし」では物価も賃金も上がりません（建物の年代係数も1のまま）。",
-	en = "Makes money worth less over the years. The price index (1.5% a year at \"Normal\" inflation, 1 in 1900, about 6 in 2020) applies to fares and freight income, construction cost and upkeep of buildings (in place of vanilla's year cost table), and the upkeep of tracks, roads and signals and the running and maintenance costs of vehicles. Vehicle purchase prices and running costs are written into the vehicle models to follow the price index (at load and at each new year), so the running cost shown when buying and in the vehicle window is what is charged (the crew cost and the ageing surcharge come on top). Vehicle maintenance rises along with the running cost, since vanilla works it out from that value. For track, road and signal upkeep, the difference to vanilla's amount is billed monthly. The sale price follows today's price, so an old vehicle also sells for more as prices rise. Building tracks and roads (bridges, tunnels, level crossings and terrain work included) is billed the difference to vanilla's construction cost (the cost x (price index - 1)) right after the build, as an entry of its own in the finance row of vanilla's construction cost. The preview before building shows vanilla's cost. A build with buildings in it, such as a station (or one that pulls buildings down), rises through the building table and gets no difference billed. Each vehicle pays a fixed crew cost every month (wage index, 2.5% a year at \"Normal\" inflation). " .. priceIndex.EXPLAIN.en .. " The yearly growth by level: " .. priceIndex.levelsText("en") .. ", the same factor on both indices. At \"None\" neither prices nor wages rise (the buildings' year table stays at 1 too).",
+	ja = "お金の値打ちを年とともに変えます。物価指数（インフレ「普通」で年1.5%、1900年=1、2020年に約6倍）を運賃・貨物の収入、建物の建設費・維持費（バニラの年代係数の表の代わり）、線路・道路・信号の維持費と車両の運行費・整備費にかけます。車両の購入価格と運行費は、車両の型の値を物価指数に合わせて書き換えます（読み込み時と年が変わるたび）。運行費は、購入画面と車両ウィンドウに出る額のとおりに払います（乗務員の固定費と経年劣化の上乗せは別に請求します）。車両の整備費は、バニラが運行費の値から計算するので、運行費と一緒に上がります。旅客を乗せる客車と動力分散方式車両（ライトレールを除く）では、運行費の" .. catalogue.wageSharePercent() .. "%が、物価指数の代わりに人件費指数で上がります。線路・道路・信号の維持費は、毎月、バニラの額との差額を請求します。売却額も今の価格から出るので、古い車両も値上がりした分だけ高く売れます。線路・道路（橋・トンネル・踏切・地形工事を含む）を建設すると、バニラの建設費との差額（建設費 ×（物価指数 − 1））を建設の直後に、バニラの建設費と同じ財務の行へ別の記帳として請求します。建設前のプレビューに出る費用はバニラの額のままです。駅など建物を含む建設（建物を取り壊す建設も）は建物の表で上がるので、差額は請求しません。車両1台ごとに乗務員の固定費（人件費指数、インフレ「普通」で年2.5%）を毎月請求します。バス・トラックは0.4倍、トラムは0.7倍です。銀行の融資のオファーの額（融資総額）も、物価指数に合わせて上がります（1900年の額 × 物価指数）。収入の多い会社では、4種類のオファーを1つずつ合わせた額が、直近12か月の運賃・貨物の収入のおよそ" .. loans.incomeSharePercent() .. "%になるまで引き上げます。" .. priceIndex.EXPLAIN.ja .. "設定の段ごとの年の伸びは " .. priceIndex.levelsText("ja") .. " で、どちらの指数にも同じ割合で効きます。「なし」では物価も賃金も上がりません（建物の年代係数も1のまま）。",
+	en = "Makes money worth less over the years. The price index (1.5% a year at \"Normal\" inflation, 1 in 1900, about 6 in 2020) applies to fares and freight income, construction cost and upkeep of buildings (in place of vanilla's year cost table), and the upkeep of tracks, roads and signals and the running and maintenance costs of vehicles. Vehicle purchase prices and running costs are written into the vehicle models to follow the price index (at load and at each new year), so the running cost shown when buying and in the vehicle window is what is charged (the crew cost and the ageing surcharge come on top). Vehicle maintenance rises along with the running cost, since vanilla works it out from that value. For passenger wagons and multiple-unit cars that carry passengers (not light rail), " .. catalogue.wageSharePercent() .. "% of the running cost follows the wage index instead of the price index. For track, road and signal upkeep, the difference to vanilla's amount is billed monthly. The sale price follows today's price, so an old vehicle also sells for more as prices rise. Building tracks and roads (bridges, tunnels, level crossings and terrain work included) is billed the difference to vanilla's construction cost (the cost x (price index - 1)) right after the build, as an entry of its own in the finance row of vanilla's construction cost. The preview before building shows vanilla's cost. A build with buildings in it, such as a station (or one that pulls buildings down), rises through the building table and gets no difference billed. Each vehicle pays a fixed crew cost every month (wage index, 2.5% a year at \"Normal\" inflation); buses and trucks pay x0.4, trams x0.7. The bank's loan offers also rise with the price index (the 1900 amount x the index). For a company with a large income, the offers are raised so that one of each of the four kinds would add up to about " .. loans.incomeSharePercent() .. "% of the last 12 months' fare and freight income. " .. priceIndex.EXPLAIN.en .. " The yearly growth by level: " .. priceIndex.levelsText("en") .. ", the same factor on both indices. At \"None\" neither prices nor wages rise (the buildings' year table stays at 1 too).",
 }
 F.defaultEnabled = true
 
 -- The default 60,000: about the price of the cheapest 1900 vehicle paid
 -- every year; the reference is american_post_coach's purchase price 48,441
 -- read in game by price_probe (stdout 2026-11-16 03:26Z, "cost now
--- get{price=48441 ...}").
+-- get{price=48441 ...}"). Since D-20261216-09 buses and trucks (the
+-- coach included) pay less (x0.4, D-20261216-17), so the setting's
+-- tooltip no longer cites it.
 F.params = {
 	{
 		key = "fixed_cost",
 		name = { ja = "車両1台の固定費（年、1900年の額）", en = "Fixed cost per vehicle (a year, 1900 money)" },
 		tooltip = {
-			ja = "乗務員の費用。車両1台ごとに、この額 × 人件費指数 を毎月12分の1ずつ請求します（定員に関係なく1台ごと）。初期設定の 60,000 は、1900年の馬車（約48,000）とほぼ同じ額を年に払う目安です。",
-			en = "The crew. Each vehicle pays this x the wage index a year, a twelfth each month, whatever its size. The default, 60,000, is close to what a 1900 coach costs (about 48,000), paid every year.",
+			ja = "乗務員の費用。車両1台ごとに、この額 × 人件費指数 を毎月12分の1ずつ請求します（定員に関係なく1台ごと）。バス・トラックは0.4倍、トラムは0.7倍です。",
+			en = "The crew. Each vehicle pays this x the wage index a year, a twelfth each month, whatever its size. Buses and trucks pay x0.4, trams x0.7.",
 		},
 		values = {
 			{ value = 0, ja = "なし", en = "None" },
@@ -122,8 +152,11 @@ F.params = {
 local FARE = "OnCalcTicketPrice"
 local PASSENGERS = "SimEntityAtVehicleSystem"
 local FREIGHT = "TransportVehicleSystem"
--- GUI -> game script: the month's ledger snapshot
+-- GUI -> game script: a ledger snapshot
 local LEDGER = "price_index.ledger"
+-- GUI -> game script: the date of the first look at an older version's
+-- state (carryOver)
+local CARRY_OVER = "price_index.carry_over"
 local PRE_BUILD = "onPreBuildProposal"
 local POST_BUILD = "onPostBuildProposal"
 -- the kinds of a build's surcharge in the pending list (5.): booked in
@@ -136,17 +169,9 @@ local BUILD_TRACK = bill.BUILD_TRACK
 -- without its post (a failed build) must not stop them for good. Seconds,
 -- not updates: the updates come from many workers, each counting its own
 local BUILD_HOLD_SECONDS = 30
--- seconds the GUI waits before it sends a month's snapshot again when the
+-- seconds the GUI waits before it sends a snapshot again when the
 -- game script has not taken it (an unreadable state, a lost command)
 local RESEND_SECONDS = 30
--- the day of the month the GUI reads the table on (or at its first look
--- after): well after the bookings at the month's start, which raced the
--- look on the 1st (2026-11-16: aom-long-12m, the February table held
--- vehicle_aging's February bill and vanilla's half month of upkeep, the
--- others did not), and away from mid-month, where vanilla's other half
--- month of track and road upkeep seems to come (its amounts move in steps
--- of half a month; PROBE_BOOKINGS tells the days)
-local READ_DAY = 8
 -- the booking probe, for the next check in game: from the load until the
 -- read of the month after next, every look reads the table and the days
 -- on which the maintenance rows moved go into one line. A test: only with
@@ -232,21 +257,85 @@ end
 
 local function isBuild(kind) return kind == BUILD_STREET or kind == BUILD_TRACK end
 
+-- a charge's kind in the bill ring (core/bill_ring.lua): the crew is the
+-- fixed part of the vehicle row; nil for a build's surcharge (an
+-- investment, left out of the ring)
+local function ringKind(c)
+	if isBuild(c.kind) then return nil end
+	if c.kind == "vehicle" then return c.fixed and "crew" or "running" end
+	return c.kind
+end
+
 local function snapshotOk(p)
-	return type(p) == "table" and tonumber(p.month) ~= nil and tonumber(p.year) ~= nil
+	return type(p) == "table" and tonumber(p.n) ~= nil and tonumber(p.month) ~= nil and tonumber(p.year) ~= nil and tonumber(p.at) ~= nil
 end
 
 -- the snapshot as saved: only what the next bill needs
 local function keep(p)
-	return { month = tonumber(p.month), year = tonumber(p.year), day = tonumber(p.day), at = tonumber(p.at), read = p.read == true,
-		ytd = type(p.ytd) == "table" and p.ytd or {}, years = type(p.years) == "table" and p.years or {},
-		alias = type(p.alias) == "table" and next(p.alias) ~= nil and p.alias or nil,
-		vehicles = type(p.vehicles) == "table" and p.vehicles or {}, signals = p.signals == true }
+	return { n = tonumber(p.n), month = tonumber(p.month), year = tonumber(p.year), day = tonumber(p.day), at = tonumber(p.at),
+		total = type(p.total) == "table" and p.total or {},
+		alias = type(p.alias) == "table" and next(p.alias) ~= nil and p.alias or nil }
 end
 
--- the mod's bookings in the table and those not yet (bill.splitBooked: by
--- the month of the snapshot they were sent after, not by a clock)
+-- The state's base for the upkeep: the last snapshot read, nil without one
+-- and for an older version's (year columns, no total: the first table read
+-- is a starting point then).
+local function baseOf(s)
+	return type(s.snap) == "table" and type(s.snap.total) == "table" and s.snap or nil
+end
+
+-- ms of a month of the game's clock
+local function clockMonth() return billRing.monthMs() or bill.MONTH_MS end
+
+-- The calendar month an older version billed the crew up to, by the
+-- calendar (one that read year columns kept it as its snapshot's month);
+-- nil for a state of this version and for one before its starting point.
+local function calendarBilled(s)
+	if tonumber(s.billedTo) then return nil end
+	return tonumber(s.crewMonth) or (type(s.snap) == "table" and tonumber(s.snap.month)) or nil
+end
+
+-- An older version's state goes on by the game's clock (bill.carryOver),
+-- worked out once, at the first look: later the calendar may have run at
+-- another speed, and its date would no longer say when the last bill was.
+-- Neither its last bill nor the first one here measures the next
+-- (bill.jumps): the time between them may be anything from half a month to
+-- one and a half.
+local function carryOver(ctx, s, at, month, day)
+	local old = calendarBilled(s)
+	s.billedTo = bill.carryOver(old, at, month, day, clockMonth())
+	s.crewMonth, s.triedAt, s.carried = old, nil, true
+	s.snap = baseOf(s)
+	if type(s.last) == "table" then s.last.partial = true end
+	ctx.log.info(string.format("ledger %s: an older version's save, crew billed up to %s = month %d of the game's clock",
+		monthName(month), monthName(old), s.billedTo))
+end
+
+-- whether the clock went back behind what the state was billed at. One
+-- month under billedTo is not: a state carried over may be that far ahead
+-- for a few days
+local function wentBack(s, at, due)
+	local base, billed = baseOf(s), tonumber(s.billedTo)
+	return (base and tonumber(base.at) and at < base.at) or (billed and due < billed - 1) or false
+end
+
+-- whether entries of a bill are still to be sent (a build's surcharge is in
+-- no row the table is read for)
+local function billPending(s)
+	for _, c in ipairs(type(s.pending) == "table" and s.pending or {}) do
+		if not isBuild(c.kind) then return true end
+	end
+	return false
+end
+
+-- the mod's bookings in the table and those not yet (bill.splitBooked)
 local splitBooked = bill.splitBooked
+
+-- a bill's calendar months, one that starts and ends in the same (the
+-- calendar standing still or slow) named once
+local function monthRange(from, to)
+	return monthName(from) .. (from ~= to and (".." .. monthName(to)) or "")
+end
 
 local function percent(part, whole)
 	if not whole or whole <= 0 then return "-" end
@@ -261,7 +350,6 @@ end
 local function incomePart(res)
 	local inc = res.income
 	if not inc then return "income: table not read" end
-	if inc.noBase then return "income: no base yet (the month before has no revenue rows), shares from next month" end
 	local per = {}
 	for _, c in ipairs(bill.CARRIERS) do
 		if inc[c] then per[#per + 1] = c .. " " .. money(inc[c]) end
@@ -279,54 +367,92 @@ local function aliasText(alias)
 	return " (rows read once: " .. table.concat(parts, ", ") .. ", billed under the latter)"
 end
 
--- the days of the month the two tables were read on ("?": an older
--- version's snapshot, or a date without a day)
+-- the days of the month the two tables were read on ("?": a date without a
+-- day, or no table before)
 local function readDays(prev, now)
 	local function d(p) return tonumber(p.day) and tostring(math.floor(p.day)) or "?" end
 	return "tables read on day " .. d(prev) .. " and day " .. d(now)
 end
 
+-- the rail passenger cars' numbers for the bill (catalogue section below)
+local railPassNumbers
+
 -- the index the models' running costs carry now (the state's factor of
--- the kind running), for the bill line: the running cost row gets no
--- surcharge, so a write that did not happen (no load stamp, a state that
--- could not be read, a list that failed) shows only here
-local function runningText(s)
-	local e = type(s.prices) == "table" and type(s.prices.running) == "table" and s.prices.running or nil
-	local f = e and tonumber(e.factor) or nil
-	if not f then return "running costs in the models: not written yet" end
-	return string.format("running costs in the models x %.3f (%s)", f, tostring(e.year or "?"))
+-- the kinds running and running_pass), for the bill line: the running cost
+-- row gets no surcharge, so a write that did not happen (no load stamp, a
+-- state that could not be read, a list that failed) shows only here. rp:
+-- railPassNumbers' result (nil: not read)
+local function runningText(s, rp)
+	local function kindText(kind)
+		local e = type(s.prices) == "table" and type(s.prices[kind]) == "table" and s.prices[kind] or nil
+		local f = e and tonumber(e.factor) or nil
+		if not f then return nil end
+		return string.format("x %.3f (%s)", f, tostring(e.year or "?"))
+	end
+	local other, pass = kindText("running"), kindText("running_pass")
+	local out = other and ("running costs in the models " .. other) or "running costs in the models: not written yet"
+	out = out .. ", rail passenger cars " .. (pass or "not written yet")
+	if type(rp) == "table" then
+		out = out .. string.format(": %d cars (%d in a depot)%s", rp.n, rp.depot,
+			rp.extra and (", about " .. money(rp.extra) .. " a month over the price index alone (vehicles out of a depot, maintenance not in it)") or "")
+	end
+	return out
 end
 
-local function summaryLine(ctx, prev, now, res, P, W, rates, why, builds, running)
+-- the crew's part of the bill line: the vehicles by carrier with their
+-- crew factor (D-20261216-09, D-20261216-17), so a reader can work the
+-- amount out: "fixed: 9 vehicles (ROAD 4 x 0.4, RAIL 3 x 1, TRAM 2 x 0.7)
+-- = 6 vehicle-equivalents x 60,000 a year x 1.448 x 1 month(s) = 43,440"
+-- (each carrier rounded on
+-- its own, so the total may differ from the product by a unit a carrier)
+local function fixedPart(ctx, res, W)
+	local parts, equiv = {}, 0
+	local by = type(res.vehiclesBy) == "table" and res.vehiclesBy or {}
+	for _, c in ipairs(bill.CARRIERS) do
+		local n = tonumber(by[c])
+		if n and n > 0 then
+			local f = priceIndex.crewFactor(c)
+			equiv = equiv + n * f
+			parts[#parts + 1] = string.format("%s %d x %s", c, n, tostring(f))
+		end
+	end
+	-- %g: the factors are tuned in test play (0.4 + 0.7 ... is not exact
+	-- in binary) and must not print a float's tail in the sum
+	return string.format("fixed: %d vehicles%s = %g vehicle-equivalents x %s a year x %.3f x %d month(s) = %s",
+		res.vehicles, #parts > 0 and (" (" .. table.concat(parts, ", ") .. ")") or "", equiv,
+		money(ctx.options.fixed_cost), W, res.months, money(res.fixed))
+end
+
+-- from: the calendar month the bill starts in; billed, due: the months of
+-- the game's clock the crew was and is billed up to
+local function summaryLine(ctx, from, prev, now, billed, due, res, P, W, rates, why, builds, running)
 	local n = res.nominal
 	local upkeep
-	if prev.read and now.read then
+	if res.read then
 		local t = res.takenOut or {}
 		-- taken out: the mod's own entries found in the rows, so a reader of
 		-- the log can check them against the last bill's surcharge + crew.
 		-- The running costs: the row less the mod's entries, which holds the
 		-- index already (written into the models, 5.), so no surcharge
 		-- comes of it; told so
-		upkeep = string.format("nominal: track %s, road %s, %svehicle running %s%s, vehicle maintenance %s%s -> surcharge %s%s | own entries taken out: track %s, road %s, %svehicle running %s, vehicle maintenance %s%s",
+		upkeep = string.format("nominal: track %s, road %s, %svehicle running %s%s, vehicle maintenance %s%s -> surcharge %s | own entries taken out: track %s, road %s, %svehicle running %s, vehicle maintenance %s%s",
 			money(n.track), money(n.street), n.signal ~= nil and ("signal " .. money(n.signal) .. ", ") or "",
 			money(n.vehicle), bill.surcharged("vehicle") and "" or " (indexed in the models, no surcharge)", money(n.vmaint),
 			bill.surcharged("vmaint") and "" or " (from the running costs, no surcharge)", money(res.surcharge),
-			res.lostYear and (" (no " .. tostring(res.lostYear) .. " column in the table: the rest of that year not billed)") or "",
 			money(t.track), money(t.street), t.signal ~= nil and ("signal " .. money(t.signal) .. ", ") or "",
 			money(t.vehicle), money(t.vmaint), aliasText(now.alias))
-			.. (res.signalNoBase and " (signals: no base yet, billed from next month)" or "")
 			.. (res.held and (" (held: " .. money(res.held) .. ")") or "")
 	else
-		upkeep = "finance table not read (" .. tostring(why or (now.read and "the month before was not read" or "?")) .. "), no surcharge"
+		upkeep = "finance table not read (" .. tostring(why or "?") .. "), no surcharge"
 	end
 	local buildPart = ""
 	if type(builds) == "table" and (tonumber(builds.n) or 0) > 0 then
 		buildPart = string.format(" | builds since the last bill: %d, charged %s, surcharge %s", builds.n, money(builds.costs), money(builds.surcharge))
 	end
-	ctx.log.info(string.format("bill %s..%s: price index %.3f, wage index %.3f (%s/%s a year, inflation setting level %s) | %s | %s | fixed: %d vehicles x %s a year x %.3f x %d month(s) = %s | total %s | %s%s | %s",
-		monthName(prev.month), monthName(now.month), P, W, priceIndex.percent(rates.price), priceIndex.percent(rates.wage), tostring(rates.level),
-		upkeep, running or "-", res.vehicles, money(ctx.options.fixed_cost), W, res.months, money(res.fixed), money(res.surcharge + res.fixed),
-		incomePart(res), buildPart, readDays(prev, now)))
+	ctx.log.info(string.format("bill %s: price index %.3f, wage index %.3f (%s/%s a year, inflation setting level %s) | %s | %s | %s | total %s | %s%s | %s | %d month(s) of the game's clock (%d..%d)",
+		monthRange(from, now.month), P, W, priceIndex.percent(rates.price), priceIndex.percent(rates.wage), tostring(rates.level),
+		upkeep, running or "-", fixedPart(ctx, res, W), money(res.surcharge + res.fixed),
+		incomePart(res), buildPart, readDays(prev or {}, now), due - billed, billed, due))
 end
 
 local function takeLedger(ctx, param)
@@ -339,33 +465,58 @@ local function takeLedger(ctx, param)
 		if not s.badWarned then
 			s.badWarned = true
 			ctx.state:set(s)
-			ctx.log.warn("ledger snapshot unusable (" .. type(param) .. (type(param) == "table" and (", month " .. tostring(param.month) .. ", year " .. tostring(param.year)) or "") .. "): nothing billed")
+			ctx.log.warn("ledger snapshot unusable (" .. type(param) .. (type(param) == "table" and (", number " .. tostring(param.n) .. ", month " .. tostring(param.month) .. ", year " .. tostring(param.year) .. ", at " .. tostring(param.at)) or "") .. "): nothing billed")
 		end
 		return
 	end
-	local now = keep(param)
-	local prev = s.snap
-	if type(prev) == "table" and tonumber(prev.month) == now.month then return end
-	if type(prev) ~= "table" or not tonumber(prev.month) or now.month < tonumber(prev.month) then
-		-- the first month (or a clock gone back): a starting point only
+	local n, month, at = tonumber(param.n), tonumber(param.month), tonumber(param.at)
+	-- a snapshot sent again after the first one arrived: done with
+	if n <= (tonumber(s.seq) or 0) then return end
+	local now = { month = month, day = tonumber(param.day), at = at, read = param.read == true, total = param.total,
+		alias = param.alias, vehicles = param.vehicles }
+	-- normally done by the GUI's first look already
+	if calendarBilled(s) then
+		carryOver(ctx, s, at, month, now.day)
+		ctx.state:set(s)
+	end
+	local monthMs = clockMonth()
+	local due = bill.dueMonth(at, monthMs)
+	local prev, billed, from, why = baseOf(s), tonumber(s.billedTo), tonumber(s.crewMonth), param.why
+	-- a clock gone back: afresh
+	if wentBack(s, at, due) then prev, billed = nil, nil end
+	-- the GUI sends none before the next month is due
+	if billed and due <= billed then return end
+	-- the state for the next snapshot, whatever is billed on this one: a
+	-- table not read leaves the older one the base (its upkeep comes with the
+	-- next one read), but is not tried again before the next is due
+	local inTable, later = splitBooked(s.bookedLog, n)
+	local carried = s.carried == true
+	s.seq, s.billedTo, s.crewMonth, s.carried = n, due, month, nil
+	if now.read then
+		s.snap, s.bookedLog = keep(param), later
 		-- taken mid-month (a load, switched on): the first bill is part of a
 		-- month and no measure for the next (bill.jumps)
-		now.start = true
-		s.snap, s.bookedLog = now, select(2, splitBooked(s.bookedLog, now.month))
+		s.snap.start = prev == nil or nil
+	elseif not prev then
+		s.snap = nil
+	end
+	if not billed then
+		-- nothing to bill against: a starting point only
 		ctx.state:set(s)
-		ctx.log.info("ledger " .. monthName(now.month) .. ": starting point" .. (now.read and "" or (", finance table not read: " .. tostring(param.why))))
+		ctx.log.info("ledger " .. monthName(month) .. ": starting point" .. (now.read and "" or (", finance table not read: " .. tostring(why))))
 		return
 	end
+	if now.read and not prev then why = "no table read before to compare with" end
 	local rates = priceIndex.currentRates()
-	-- the indices of the time billed (the older snapshot's year)
-	local P = priceIndex.priceAt(prev.year, rates)
-	local W = priceIndex.wageAt(prev.year, rates)
-	local inTable, later = splitBooked(s.bookedLog, now.month)
-	local res = bill.compute(prev, now, inTable, P, W, ctx.options.fixed_cost)
-	if not res then return end
+	-- the indices of the time billed: the older table's year for the upkeep,
+	-- the calendar year at the last bill for the crew
+	local P = priceIndex.priceAt(prev and prev.year or math.floor(from / 12), rates)
+	local W = priceIndex.wageAt(math.floor(from / 12), rates)
+	local res = bill.compute(prev, now, inTable, P, W, ctx.options.fixed_cost, priceIndex.crewFactor, due - billed)
+	local span = bill.span(prev and prev.at, at, monthMs)
 	-- the insurance: a kind whose nominal jumped is not billed on this
 	-- month (the other kinds and the crew, counted from the vehicles, are)
-	local jumped = bill.jumps(s.last, res)
+	local jumped = bill.jumps(s.last, res, span)
 	if #jumped > 0 then
 		local hold, parts = {}, {}
 		for _, j in ipairs(jumped) do
@@ -376,46 +527,42 @@ local function takeLedger(ctx, param)
 		for _, c in ipairs(res.charges) do
 			if not c.fixed and hold[c.kind] then held = held - c.amount else kept[#kept + 1] = c end
 		end
-		ctx.log.warn(string.format("bill %s..%s: nominal x%d or more against the last bill (%s): their surcharge %s not billed this month; the rows may hold bookings not taken out (report this line and the bill lines before it)",
-			monthName(prev.month), monthName(now.month), bill.JUMP_FACTOR, table.concat(parts, ", "), money(held)))
+		ctx.log.warn(string.format("bill %s: nominal x%d or more against the last bill (%s): their surcharge %s not billed this month; the rows may hold bookings not taken out (report this line and the bill lines before it)",
+			monthRange(from, month), bill.JUMP_FACTOR, table.concat(parts, ", "), money(held)))
 		res.charges, res.held, res.surcharge = kept, held, res.surcharge - held
 	end
 	-- the check on the bill's time (bill.uneven), against the last whole
 	-- bill: a line only when tracks and roads are off by x1.25 or more
-	-- (not after a starting point or with a year's rest lost: part of a
-	-- month)
-	local ratio = prev.read and now.read and not prev.start and not res.lostYear and bill.uneven(s.last, res) or nil
+	-- (not after a starting point: part of a month)
+	local ratio = res.read and not prev.start and bill.uneven(s.last, res, span) or nil
 	if ratio then
-		ctx.log.info(string.format("bill %s..%s: track and road upkeep x%.2f a month against the last bill (%s..%s), %s; steady unless the network changed (report this line with the bill lines)",
-			monthName(prev.month), monthName(now.month), ratio, monthName(s.last.from), monthName(s.last.to), readDays(prev, now)))
+		ctx.log.info(string.format("bill %s: track and road upkeep x%.2f a month against the last bill (%s), %s; steady unless the network changed (report this line with the bill lines)",
+			monthRange(from, month), ratio, monthRange(s.last.from, s.last.to), readDays(prev, now)))
 	end
 	local pending = type(s.pending) == "table" and s.pending or {}
 	for _, c in ipairs(res.charges) do pending[#pending + 1] = c end
 	s.pending = #pending > 0 and pending or nil
-	if now.read then
-		s.snap, s.bookedLog = now, later
-	else
-		-- the upkeep of this month is billed with the next table read: the
-		-- old values stay the base, the bookings since then stay counted
-		s.snap = { month = now.month, year = prev.year, day = prev.day, at = prev.at, read = prev.read, ytd = prev.ytd,
-			years = prev.years, vehicles = now.vehicles, signals = prev.signals }
-	end
 	-- builds: the build surcharges sent since the last bill, for the log
 	local builds = type(s.builds) == "table" and s.builds or nil
 	s.builds = nil
-	s.last = { from = prev.month, to = now.month, price = P, wage = W, surcharge = res.surcharge, fixed = res.fixed,
+	-- from, to: calendar months; months: of the game's clock
+	s.last = { from = from, to = month, months = res.months, span = span, price = P, wage = W, surcharge = res.surcharge, fixed = res.fixed,
 		vehicles = res.vehicles, track = res.nominal.track, street = res.nominal.street, vehicle = res.nominal.vehicle,
-		vmaint = res.nominal.vmaint, signal = res.nominal.signal, income = res.income and not res.income.noBase and res.income.total or nil,
-		-- not a measure for the next bill's insurance: part of a month, or
-		-- a year's rest lost, or a table not read
-		partial = (prev.start == true or res.lostYear ~= nil or not (prev.read and now.read)) or nil }
-	-- the bill line's numbers for the telemetry recorder (s.last has 14
-	-- keys, more than the flattened state shows of a table). month = the
+		vmaint = res.nominal.vmaint, signal = res.nominal.signal, income = res.income and res.income.total or nil,
+		-- not a measure for the next bill's insurance: part of a month, or a
+		-- table not read, or the first after an older version's
+		partial = (not res.read or prev.start == true or carried) or nil }
+	-- the bill line's numbers for the telemetry recorder (s.last has more
+	-- keys than the flattened state shows of a table). month = the
 	-- game month (game ms / (default year / 12), as the other features'
-	-- summaries) the bill starts in, from its snapshot's time: the ledger's
-	-- own months (the line's "from".."to", cal_month / cal_to_month) are
-	-- calendar keys (year * 12 + month - 1), another scale, which the
-	-- recorder would read as a date some 1900 years on (review 2026-11-16)
+	-- summaries) the bill starts in, from its older table's time.
+	-- game_month / game_to_month: the months of the game's clock the crew
+	-- was billed up to before and is now (bill.dueMonth), what the bill goes
+	-- by. cal_month / cal_to_month: the calendar months at the bill before
+	-- and at this one (the same twice, or some left out, at another calendar
+	-- speed than 1); they are calendar keys (year * 12 + month - 1), another
+	-- scale, which the recorder would read as a date some 1900 years on
+	-- (review 2026-11-16)
 	local v = {}
 	local l = s.last
 	for _, k in ipairs({ "price", "wage", "surcharge", "fixed", "vehicles", "income", "track", "street", "vehicle", "vmaint", "signal" }) do
@@ -424,27 +571,50 @@ local function takeLedger(ctx, param)
 	end
 	v.held = tonumber(res.held)
 	v.partial = l.partial and 1 or 0
+	-- the crew by carrier (D-20261216-09: ROAD's and TRAM's at their
+	-- factors, crew_factor_road and crew_factor_tram), so the telemetry can share the crew out to lines of each carrier: fixed_road,
+	-- vehicles_road ... for carriers with a vehicle; the months and the
+	-- setting the bill used, so the amounts can be worked out again
+	for _, c in ipairs(bill.CARRIERS) do
+		local n = tonumber(res.vehiclesBy and res.vehiclesBy[c])
+		if n and n > 0 then
+			v["vehicles_" .. c:lower()] = n
+			v["fixed_" .. c:lower()] = tonumber(res.fixedBy and res.fixedBy[c]) or 0
+		end
+	end
+	v.crew_factor_road = priceIndex.crewFactor("ROAD")
+	v.crew_factor_tram = priceIndex.crewFactor("TRAM")
+	v.months = tonumber(res.months)
+	v.fixed_cost = tonumber(ctx.options.fixed_cost)
 	-- the income as this bill read it, by carrier (income_road ...), and
-	-- when the two tables were read (the day of the month, the game ms):
-	-- the bill reads on its first look on or after the 8th, which at a
-	-- high speed is the 9th, so a recorder reading on the 8th itself sums
-	-- another day (in game 2026-11-16: road, water and air off, rail equal)
-	if type(res.income) == "table" and not res.income.noBase then
+	-- when the two tables were read (the day of the month, the game ms): a
+	-- recorder reading at another time sums other days (in game 2026-11-16:
+	-- road, water and air off, rail equal)
+	if type(res.income) == "table" then
 		for _, c in ipairs(bill.CARRIERS) do
 			local x = tonumber(res.income[c])
 			if x ~= nil and x == x then v["income_" .. c:lower()] = x end
 		end
 	end
-	v.read_day_from, v.read_day_to = tonumber(prev.day), tonumber(now.day)
-	v.read_at_from, v.read_at_to = tonumber(prev.at), tonumber(now.at)
-	v.cal_month, v.cal_to_month = tonumber(prev.month), tonumber(now.month)
-	local okY, yMs = pcall(api.util.getDefaultYearDuration)
-	yMs = okY and tonumber(yMs) or nil
-	local at = tonumber(prev.at)
-	-- an older snapshot without its time: no month to file it under
-	s.month_summary = (at and yMs and yMs > 0) and { month = math.floor(at / (yMs / 12)), v = v } or nil
+	v.read_day_from, v.read_day_to = prev and prev.day, now.day
+	v.read_at_from, v.read_at_to = prev and prev.at, now.at
+	v.cal_month, v.cal_to_month = from, month
+	v.game_month, v.game_to_month = billed, due
+	-- the rail passenger cars (D-20261201-13): the factors the models carry
+	-- (factor_other: every other vehicle's running costs), the cars the
+	-- company has and the month's extra over the price index alone, an
+	-- estimate from those cars' running costs (not the maintenance row,
+	-- not the cars in a depot); flat numbers for the telemetry recorder
+	local okR, rp = pcall(railPassNumbers, s)
+	if not okR then rp = nil end
+	if type(rp) == "table" then
+		v.factor_rail_pass, v.factor_other = rp.factorPass, rp.factorOther
+		v.rail_pass_n, v.rail_pass_extra = rp.n, rp.extra
+	end
+	-- no older table: no month to file it under
+	s.month_summary = prev and prev.at and { month = math.floor(prev.at / monthMs), v = v } or nil
 	ctx.state:set(s)
-	summaryLine(ctx, prev, now, res, P, W, rates, param.why, builds, runningText(s))
+	summaryLine(ctx, from, prev, now, billed, due, res, P, W, rates, why, builds, runningText(s, rp))
 end
 
 local function field(o, k)
@@ -576,10 +746,10 @@ local function bookPending(ctx)
 	-- next snapshot's table holds them. Not the game time: in game every
 	-- entry stayed in the table's nominal (2026-11-16), and a clock of the
 	-- game script against the GUI's is a guess either way
-	local month = type(s.snap) == "table" and tonumber(s.snap.month) or nil
+	local n = tonumber(s.seq) or 0
 	for _, c in ipairs(list) do
 		if not isBuild(c.kind) then
-			log[#log + 1] = { key = bill.key(c.carrier, c.kind), amount = tonumber(c.amount) or 0, month = month }
+			log[#log + 1] = { key = bill.key(c.carrier, c.kind), amount = tonumber(c.amount) or 0, n = n }
 		end
 	end
 	-- the list is taken out of the state in the same hook that sends it: the
@@ -596,6 +766,9 @@ local function bookPending(ctx)
 		if not ok then
 			failed = failed + 1
 			firstErr = firstErr or err
+		else
+			local kind = ringKind(c)
+			if kind then billRing.note(ctx, c.carrier, kind, tonumber(c.amount)) end
 		end
 	end
 	if failed > 0 then
@@ -630,16 +803,19 @@ local function sampleText(kind, sample)
 	if not sample then return "" end
 	local function v(x)
 		if sample.field == "priceScale" then return string.format("%.3f", x) end
-		if kind == "vehicle" or kind == "running" then return money(x) end
+		if kind == "vehicle" or kind == "running" or kind == "running_pass" then return money(x) end
 		return string.format("%.1f", x)
 	end
 	return string.format(", e.g. %s %s %s -> %s", sample.name, sample.field, v(sample.nominal), v(sample.now))
 end
 
--- One kind's pass. e: what the state says its resources carry (or nil).
+-- One kind's pass. e: what the state says its resources carry (or nil);
+-- P: the kind's factor this year (spec.factor: the price index, for the
+-- rail passenger cars' running costs the price and wage indices mixed);
+-- seen: this look's scan of the models, shared by the kinds (catalogue.ids).
 -- Returns the new entry (nil: leave the state as it is), the log part
 -- (nil: nothing to tell) and whether a write was made.
-local function pricePass(ctx, kind, e, stamp, P, year)
+local function pricePass(ctx, kind, e, stamp, P, year, seen)
 	local spec = catalogue.SPEC[kind]
 	local rep = api and api.res and api.res[spec.rep]
 	local thisLoad = e ~= nil and e.stamp == stamp
@@ -674,7 +850,7 @@ local function pricePass(ctx, kind, e, stamp, P, year)
 	if not ids then
 		if priceFailed[kind] == stamp then return changed, nil, false end
 		local why
-		ids, why = catalogue.ids(rep, kind)
+		ids, why = catalogue.ids(rep, kind, seen)
 		if not ids then
 			-- once per worker and load: a repository that cannot be listed
 			-- will not be listable a second later either
@@ -705,7 +881,10 @@ local function pricePass(ctx, kind, e, stamp, P, year)
 			ctx.log.warn(string.format("%s: %d of %d not written (tried again at the next year or load): %s", spec.label, r.failed, #ids, tostring(r.firstErr)))
 		end
 		ctx.log.over(kind .. " price scan s", os.time() - t0, SLOW_SCAN_S, #ids .. " " .. spec.label)
-		return { part = string.format("%s %d: %d written%s, %d left%s", spec.label, #ids, r.written,
+		-- a kind written with another factor than the price index says it
+		local label = spec.factor == catalogue.SPEC.vehicle.factor and spec.label
+			or string.format("%s x %.3f", spec.label, P)
+		return { part = string.format("%s %d: %d written%s, %d left%s", label, #ids, r.written,
 			r.byScale > 0 and (" (" .. r.byScale .. " by priceScale)") or "", r.left, sampleText(kind, sample)),
 			from = known and applied or nil }
 	end)
@@ -719,6 +898,29 @@ local function catalogueState(s)
 	return p
 end
 
+-- The rail passenger cars' numbers for the bill (D-20261201-13): the
+-- factors the models carry under this load (factorPass, factorOther; nil
+-- when not written under it), the cars the company has (n, depot: of them
+-- in a depot) and extra, the month's running costs over the price index
+-- alone ((factorPass - factorOther) x their nominal / 12, cars out of a
+-- depot; nil without both factors). nil when the vehicles cannot be read.
+railPassNumbers = function(s)
+	local prices = catalogueState(s)
+	local stamp = loadStamp()
+	local function factorOf(kind)
+		local e = prices[kind]
+		if stamp == nil or type(e) ~= "table" or e.stamp ~= stamp then return nil end
+		return tonumber(e.factor)
+	end
+	local fp, fo = factorOf("running_pass"), factorOf("running")
+	local rep = api and api.res and api.res.modelRep
+	-- the resources carry fp under this load, nominal otherwise
+	local f = catalogue.fleet(rep, fp or 1)
+	if f == nil then return nil end
+	local extra = (fp and fo) and bill.round(f.nominal * (fp - fo) / 12) or nil
+	return { factorPass = fp, factorOther = fo, n = f.n, depot = f.depot, extra = extra }
+end
+
 local function cataloguePrices(ctx)
 	local t = os.time()
 	if priceLook == t then return end
@@ -727,7 +929,11 @@ local function cataloguePrices(ctx)
 	if not year then return end
 	local rates = priceIndex.currentRates()
 	local P = priceIndex.priceAt(year, rates)
-	if priceSeen and catalogue.same(priceSeen.factor, P) and t >= priceSeen.at and t - priceSeen.at < PRICE_RECHECK_SECONDS then return end
+	-- the wage index too: the rail passenger cars' running costs follow it
+	-- in part (D-20261201-13)
+	local W = priceIndex.wageAt(year, rates)
+	if priceSeen and catalogue.same(priceSeen.factor, P) and catalogue.same(priceSeen.wage, W)
+		and t >= priceSeen.at and t - priceSeen.at < PRICE_RECHECK_SECONDS then return end
 	-- without the load's id nobody can tell nominal resources from written
 	-- ones: writing then could scale a price twice
 	local stamp = loadStamp()
@@ -743,8 +949,10 @@ local function cataloguePrices(ctx)
 	if ctx.state:broken() then return end
 	local prices = catalogueState(s)
 	local parts, dirty, wrote, nominal, from = {}, false, false, false, nil
+	local seen = {}
 	for _, kind in ipairs(catalogue.KINDS) do
-		local ok, e, said, w = pcall(pricePass, ctx, kind, type(prices[kind]) == "table" and prices[kind] or nil, stamp, P, year)
+		local ok, e, said, w = pcall(pricePass, ctx, kind, type(prices[kind]) == "table" and prices[kind] or nil, stamp,
+			catalogue.SPEC[kind].factor(P, W), year, seen)
 		if not ok then
 			-- one kind's fault keeps the others going; the state of that kind
 			-- stays, so its next look tries again (one line per worker while
@@ -771,7 +979,7 @@ local function cataloguePrices(ctx)
 		s.prices, s.vp = prices, nil
 		ctx.state:set(s)
 	end
-	priceSeen = { factor = P, at = t }
+	priceSeen = { factor = P, wage = W, at = t }
 	if #parts > 0 then
 		ctx.log.info(string.format("catalogue prices %d (%s): price index %.3f (%s a year) | %s",
 			year, from and ("from " .. string.format("%.3f", from)) or "after load", P, priceIndex.percent(rates.price), table.concat(parts, " | ")))
@@ -812,12 +1020,35 @@ local function init(_ctx)
 	return {}
 end
 
+-- 6. The bank's loan offers (D-20261216-03): vanilla's loan game script
+-- runs through price_index/loan.script.lua, which scales each new offer to
+-- vanilla's 1900 amount x the price index (price_index/loans.lua has why
+-- and how). Only while on: switched off, loan.gs stays vanilla's.
+F.modifiers = {
+	loadGameScript = function(fileName, script, ctx)
+		local out, what, info = loans.patch(fileName, script, loans.loadCheck)
+		if what == "wrapped" then
+			ctx.log.info("wrapped " .. tostring(fileName) .. ": update and handleEvent -> " .. loans.OWN.update:gsub("@update$", "") .. " (loan offers follow the price index)")
+		elseif what == "foreign" then
+			ctx.log.warn("not wrapped " .. tostring(fileName) .. ": another mod's script " .. tostring(info) .. " (loan offers left as that script makes them)")
+		elseif what == "unresolved" then
+			ctx.log.warn("not wrapped " .. tostring(fileName) .. ": " .. tostring(info) .. " (loan offers left as vanilla makes them)")
+		end
+		return out
+	end,
+}
+
 F.gameScript = {
-	events = { FARE, LEDGER, PRE_BUILD, POST_BUILD },
-	-- snap: the last ledger snapshot billed against (start: a starting
-	-- point); bookedLog: the mod's entries since then ({ key, amount,
-	-- month = snap.month when sent }; an older version's carry at, a game
-	-- time, and count as in the next table); pending: entries to send (a
+	events = { FARE, LEDGER, CARRY_OVER, PRE_BUILD, POST_BUILD },
+	-- snap: the last ledger snapshot whose table was read, the base of the
+	-- next upkeep bill (keep; start: a starting point); seq: the number of
+	-- the last snapshot taken, read or not; billedTo: the last month of the
+	-- game's clock the crew was billed up to (bill.dueMonth); crewMonth: the
+	-- calendar month at that bill, whose year's wages the next one goes by;
+	-- carried: an older version's state, no bill since (carryOver);
+	-- bookedLog: the mod's entries since snap ({ key, amount,
+	-- n = seq when sent }; an older version's carry month or at, and count
+	-- as in the next table); pending: entries to send (a
 	-- build's surcharge among them, kind BUILD_*); inBuild: os.time of a
 	-- build's pre event without its post yet; preBalances: the balances at
 	-- the pre events still open (markBuild); builds: the build surcharges
@@ -827,7 +1058,9 @@ F.gameScript = {
 	-- carry ({ stamp = the load's id, factor = the price index written,
 	-- year, carry = the ones a write missed and the factor they still
 	-- carry, sample = one written, to tell resources not read again at a
-	-- load; kinds vehicle = purchase prices, running = running costs });
+	-- load; kinds vehicle = purchase prices, running = running costs,
+	-- running_pass = the rail passenger cars' running costs, written with
+	-- 0.4 x price index + 0.6 x wage index, D-20261201-13);
 	-- vp: the vehicles' entry as the first version kept it (read
 	-- as prices.vehicle, dropped at the next write)
 	stateVersion = 1,
@@ -840,6 +1073,12 @@ F.gameScript = {
 		if name == FARE then return fare(ctx, id) end
 		if name == LEDGER then
 			takeLedger(ctx, param)
+		elseif name == CARRY_OVER then
+			local s = ctx.state:get()
+			-- sent again, or a state it cannot be written to: nothing to do
+			if ctx.state:broken() or not calendarBilled(s) or type(param) ~= "table" or not tonumber(param.at) or not tonumber(param.month) then return nil end
+			carryOver(ctx, s, tonumber(param.at), tonumber(param.month), tonumber(param.day))
+			ctx.state:set(s)
 		elseif name == PRE_BUILD or name == POST_BUILD then
 			markBuild(ctx, name, param)
 		end
@@ -861,7 +1100,7 @@ F.gameScript = {
 }
 
 ------------------------------------------------------------------------
--- GUI: the month's snapshot
+-- GUI: the snapshots
 ------------------------------------------------------------------------
 
 -- per GUI Lua state, only to skip work: a look every LOOK_SECONDS of the
@@ -869,21 +1108,18 @@ F.gameScript = {
 local look = clock.ticker(LOOK_SECONDS, LOOK_FRAMES)
 
 -- The booking probe (PROBE_BOOKINGS), per GUI Lua state: { from = the
--- month of its first look, year, base = { [kind] = this year's sum over
+-- month of its first look, base = { [kind] = the sum over
 -- the carriers at the last look }, changes = { text }, more = changes not
 -- listed, reads = { the days a snapshot was sent } }; false once logged.
 local probe = nil
 local PROBE_KINDS = { track = "track", street = "road", signal = "signal", vehicle = "vehicle running", vmaint = "vehicle maintenance" }
 local PROBE_ORDER = { "track", "street", "signal", "vehicle", "vmaint" }
 
-local function probeSums(ytd, year)
+local function probeSums(total)
 	local out = {}
 	for _, kind in ipairs(PROBE_ORDER) do
 		local v = 0
-		for _, c in ipairs(bill.CARRIERS) do
-			local row = ytd[bill.key(c, kind)]
-			v = v + (type(row) == "table" and tonumber(row[bill.yearKey(year)]) or 0)
-		end
+		for _, c in ipairs(bill.CARRIERS) do v = v + (tonumber(total[bill.key(c, kind)]) or 0) end
 		out[kind] = v
 	end
 	return out
@@ -898,27 +1134,23 @@ end
 -- month starts seen)
 -- sent: the snapshot sent at this look (its table is reused, not read
 -- again)
-local function probeLook(ctx, month, year, day, sent)
+local function probeLook(ctx, month, day, sent)
 	if not PROBE_BOOKINGS or probe == false or not devTests.on(ctx) then return end
-	local ytd
+	local total
 	if sent then
-		ytd = sent.read and sent.ytd or nil
+		total = sent.read and sent.total or nil
 	else
 		local t0 = perf.now()
-		ytd = ledger.readTable(year, month)
+		total = ledger.readTable()
 		local t1 = t0 and perf.now() or nil
 		if t1 then ctx.log.over("ledger probe read ms", math.floor((t1 - t0) / 100 + 0.5) / 10, SLOW_READ_MS, "month " .. monthName(month)) end
 	end
 	if probe == nil then
-		probe = { from = month, year = year, base = ytd and probeSums(ytd, year) or nil, changes = {}, more = 0, reads = {} }
+		probe = { from = month, base = total and probeSums(total) or nil, changes = {}, more = 0, reads = {} }
 		return
 	end
-	if ytd then
-		-- a new year: its column starts from nothing
-		if year ~= probe.year then
-			probe.year, probe.base = year, probeSums({}, year)
-		end
-		local now = probeSums(ytd, year)
+	if total then
+		local now = probeSums(total)
 		if probe.base then
 			local parts = {}
 			for _, kind in ipairs(PROBE_ORDER) do
@@ -950,31 +1182,58 @@ local function probeLook(ctx, month, year, day, sent)
 	end
 end
 
--- The month's snapshot, when it is due: not taken yet, READ_DAY reached
--- (a date without a day: at once, as before), not sent within
--- RESEND_SECONDS. The snapshot when it was sent, else false.
+-- an event for the game script; whether it was sent
+local function sendEvent(ctx, name, param)
+	local ok, err = pcall(function()
+		api.cmd.sendCommand(api.cmd.makeScriptingSendEventCmd("", "hummer_age_of_mobility", name, param))
+	end)
+	if not ok then ctx.log.warn("ledger not sent: " .. tostring(err)) end
+	return ok
+end
+
+-- whether something sent at `sent` is still given time to arrive
+local function waiting(t, sent)
+	return t == nil or (sent and t >= sent and t - sent < RESEND_SECONDS) or false
+end
+
+-- A snapshot, when a month of the game's clock is due (see the top of the
+-- file), no entry of the last bill is still to be sent, and it was not sent
+-- within RESEND_SECONDS. The snapshot when it was sent, else false.
 local function sendSnapshot(ctx, t, month, year, day)
 	local own = ctx.gameState and ctx.gameState:get() or nil
-	local have = type(own) == "table" and type(own.snap) == "table" and tonumber(own.snap.month) or nil
-	if have == month then return false end
-	-- the same day every month, at the first look on it or after; a load,
-	-- a starting point and a month the game script missed wait for it too
-	if day and day < READ_DAY then return false end
+	if type(own) ~= "table" then own = {} end
+	local at = engine.gameTime()
+	if not at then return false end
 	local g = ctx.guiState:get()
-	if g.sent == month and (t == nil or (g.sentAt and t >= g.sentAt and t - g.sentAt < RESEND_SECONDS)) then return false end
+	if calendarBilled(own) then
+		if not (g.carried and waiting(t, g.carriedAt)) and sendEvent(ctx, CARRY_OVER, { at = at, month = month, day = day }) then
+			g.carried, g.carriedAt = true, t
+			ctx.guiState:set(g)
+		end
+		return false
+	end
+	-- its entries would be in no table yet, or in this one: not told apart
+	if billPending(own) then return false end
+	local monthMs = clockMonth()
+	local due, billed = bill.dueMonth(at, monthMs), tonumber(own.billedTo)
+	if billed and not wentBack(own, at, due) then
+		if due <= billed then return false end
+	elseif due ~= math.floor(at / monthMs) then
+		-- a starting point waits for the 7 days too: a month's crew would be
+		-- due right after it
+		return false
+	end
+	local n = (tonumber(own.seq) or 0) + 1
+	-- (another month asks anew at once, as it always did: the game script
+	-- takes one of a number only)
+	if g.sent == n and g.sentDue == due and waiting(t, g.sentAt) then return false end
 	local t0 = perf.now()
-	local snap, why = ledger.snapshot(month, year, day)
+	local snap, why = ledger.snapshot(n, month, year, day)
 	local t1 = t0 and perf.now() or nil
 	if t1 then ctx.log.over("ledger read ms", math.floor((t1 - t0) / 100 + 0.5) / 10, SLOW_READ_MS, "month " .. monthName(month)) end
 	snap.why = why
-	local ok, err = pcall(function()
-		api.cmd.sendCommand(api.cmd.makeScriptingSendEventCmd("", "hummer_age_of_mobility", LEDGER, snap))
-	end)
-	if not ok then
-		ctx.log.warn("ledger not sent: " .. tostring(err))
-		return false
-	end
-	g.sent, g.sentAt = month, t
+	if not sendEvent(ctx, LEDGER, snap) then return false end
+	g.sent, g.sentDue, g.sentAt = n, due, t
 	ctx.guiState:set(g)
 	return snap
 end
@@ -987,7 +1246,7 @@ F.gui = {
 		if not month then return end
 		local sent = sendSnapshot(ctx, t, month, year, day)
 		-- a fault in the probe stops the probe, never the snapshots
-		local okP, errP = pcall(probeLook, ctx, month, year, day, sent)
+		local okP, errP = pcall(probeLook, ctx, month, day, sent)
 		if not okP then
 			probe = false
 			ctx.log.warn("ledger probe stopped: " .. tostring(errP))

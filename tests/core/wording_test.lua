@@ -157,16 +157,154 @@ T.test("wording: no vanilla \"boosted\" label on the mod.io page; the reviewed r
 	end
 	walk(tabs)
 	local s = table.concat(all, "\n")
-	for _, w in ipairs({ "経験値は最大で ×{4}。それより速くしても増えません", "Experience at most x{4}; going faster adds no more",
-		"compared with no boost", "helps keep the town's pollution rating from falling",
-		"基準と特急の率の変化は、時代紹介で確認できます。", "changes to the thresholds and rates can be checked in the era introductions" }) do
+	for _, w in ipairs({ "期待速度の{3}倍の速さで、最大の×{4}になります", "up to x{4}, reached at {3} times the expected speed",
+		"compared with no boost",
+		"基準と率は時代とともに上がり、どの文化圏でも同じです", "are the same in every cultural region" }) do
 		T.truthy(s:find(w, 1, true), w)
 	end
-	for _, w in ipairs({ "against no boost", "keeps the town's pollution rating up", "時代紹介で知らせます" }) do
+	for _, w in ipairs({ "against no boost", "keeps the town's pollution rating up", "時代紹介で知らせます",
+		-- D-20261127-05: the speed tab's rows say town experience
+		"Experience at most x{4}", "Lose no experience", "add up: experience x2.0" }) do
 		T.eq(s:find(w, 1, true), nil, w)
 	end
 	local ps = T.feature("passenger_speed_xp").description
 	T.truthy(ps.ja:find("旅客の少ない町は、測れる人数が少ないので、ボーナスが弱まります。", 1, true))
 	T.truthy(ps.en:find("Towns with few passengers have fewer to measure, so the bonus is weaker.", 1, true))
 	T.eq(ps.ja:find("抜き取って", 1, true), nil)
+end)
+
+-- the introduction's express fares paragraph: two thresholds by decade
+-- (express and limited express), so the English says them in the plural
+-- (aom-text, 2026-12-02)
+T.test("wording: the introduction's express fares paragraph says thresholds, plural", function()
+	local tabs = require "hummer_age_of_mobility::/features/aom_window/tabs.lua"
+	local en = tabs.strings().intro_p2_3_res.en
+	T.truthy(en:find("at or above the thresholds are rated", 1, true), en)
+	T.eq(en:find("the threshold are", 1, true), nil, en)
+end)
+
+-- the UI's Japanese says 追加・設置 (and the like), not the spoken 「足す」
+-- 「置く」 (D-20261208-05: 「全般的に「足す」は口語なのでUI用語として採用し
+-- ないようにしたいです」「「置く」もです。UI用語なら「設置」ですよね」).
+-- Seen: 足 with 足す's endings (足し・足す・足さ・足せ・足そ), 置 with 置く's
+-- (置い・置か・置き・置く・置け・置こ).
+-- Not seen: 足・置 after another kanji, the Sino-Japanese words (設置か,
+-- 設置から, 配置か, 不足して, 補足します), and 置き換え (replace, a word of
+-- its own; the only other word the texts have that these see). Left out as
+-- above: the era history (its words are the writing of history, not the
+-- UI's: 満足し, 発足し, 据え置か, 置かれ …)
+local TASU_OKU_OK = { "置き換" }
+local TASU_OKU = {}
+for _, kv in ipairs({ { "足", { "し", "す", "さ", "せ", "そ" } }, { "置", { "い", "か", "き", "く", "け", "こ" } } }) do
+	for _, c in ipairs(kv[2]) do TASU_OKU[#TASU_OKU + 1] = kv[1] .. c end
+end
+
+-- a kanji of the CJK block (U+4E00..U+9FFF: lead byte E4..E9) ends at i
+local function kanjiBefore(s, i)
+	local b = i >= 3 and s:byte(i - 2)
+	return b and b >= 0xE4 and b <= 0xE9
+end
+
+local function spoken(text)
+	local s = tostring(text)
+	-- a mark, not "", so the text either side does not join into a match
+	for _, ok in ipairs(TASU_OKU_OK) do s = s:gsub(ok, "|") end
+	for _, w in ipairs(TASU_OKU) do
+		local from = 1
+		while true do
+			local a, b = s:find(w, from, true)
+			if not a then break end
+			if not kanjiBefore(s, a - 1) then return w end
+			from = b + 1
+		end
+	end
+	return nil
+end
+
+T.test("wording: no spoken 「足す」「置く」 in the UI's Japanese (strings.json's ja with mod_desc, but the era history)", function()
+	local r = T.registry.loadIndex()
+	local seen = 0
+	for _, row in ipairs(G.rows(r.list, "ja")) do
+		local key, text = row[1], row[2]
+		if type(text) == "string" and not skipped(key) then
+			seen = seen + 1
+			local w = spoken(text)
+			T.eq(w, nil, key .. ": " .. tostring(w) .. " in " .. text)
+		end
+	end
+	T.truthy(seen > 500, "the rows were read: " .. seen)
+	T.eq(spoken(G.description(r.list, "ja")), nil, "mod_desc")
+	for _, f in ipairs(r.list) do
+		if type(f.description) == "table" then T.eq(spoken(f.description.ja), nil, f.id .. " description") end
+		for _, p in ipairs(f.params or {}) do
+			T.eq(spoken(p.name and p.name.ja), nil, f.id .. "." .. p.key .. " name")
+			T.eq(spoken(p.tooltip and p.tooltip.ja), nil, f.id .. "." .. p.key .. " tooltip")
+		end
+	end
+	local tabs = require "hummer_age_of_mobility::/features/aom_window/tabs.lua"
+	for key, t in pairs(tabs.strings()) do
+		if type(t) == "table" and type(t.ja) == "string" then T.eq(spoken(t.ja), nil, key .. ": " .. t.ja) end
+	end
+	local hints = require "hummer_age_of_mobility::/features/aom_window/hints.lua"
+	for key, t in pairs(hints.TEXTS) do T.eq(spoken(t.ja), nil, "hint " .. key) end
+	-- the check sees the spoken words, and only those
+	for _, s in ipairs({ "駅を置きます", "線路を足します", "置ける場所", "足さない", "置く", "積み足し" }) do T.truthy(spoken(s), s) end
+	for _, s in ipairs({ "駅を設置します", "設置されます", "設置から10年", "設置か撤去か", "配置します", "不足しています", "補足します", "考え方を置き換えています", "その足かせ", "足りています", "置換" }) do T.eq(spoken(s), nil, s) end
+end)
+
+-- the express fares' speed is measured on the running time, the stops not
+-- counted (D-20261221-10): no text calls it by the old measure's names,
+-- which hold the stops, or defines it by the lap with them
+local OLD_SPEED = { "停車込みの平均", "表定速度", "average speed with stops", "scheduled speed",
+	"停車を含む1周の時間", "over a lap with stops", "stops included" }
+
+local function oldSpeed(text)
+	local s = tostring(text):lower()
+	for _, w in ipairs(OLD_SPEED) do
+		if s:find(w, 1, true) then return w end
+	end
+	return nil
+end
+
+T.test("wording: no text names the express fares' speed as one with stops (strings.json, the run-time lines, the event, mod.io, the READMEs, design.md)", function()
+	local seen = 0
+	local function check(where, v)
+		if type(v) == "string" then
+			seen = seen + 1
+			T.eq(oldSpeed(v), nil, where .. ": " .. v)
+		elseif type(v) == "table" then
+			for k, x in pairs(v) do check(where .. "." .. tostring(k), x) end
+		end
+	end
+	local r = T.registry.loadIndex()
+	for _, lang in ipairs({ "ja", "en" }) do
+		for _, row in ipairs(G.rows(r.list, lang)) do check(lang .. " " .. row[1], row[2]) end
+		check("mod_desc " .. lang, G.description(r.list, lang))
+	end
+	T.truthy(seen > 1000, "the rows were read: " .. seen)
+	for _, f in ipairs(r.list) do
+		check(f.id .. " description", f.description)
+		check(f.id .. " runtimeStrings", f.runtimeStrings)
+	end
+	-- the era introduction's lines as they are filled, every decade
+	local model = require "hummer_age_of_mobility::/features/express_fare/model.lua"
+	local lines = 0
+	for d = 1900, 2030, 10 do
+		local l = model.eraLines("europe", d, true)
+		if l then lines = lines + #l.ja + #l.en; check("eraLines " .. d, l) end
+	end
+	T.truthy(lines > 0, "the era lines were made")
+	local event = require "hummer_age_of_mobility::/features/express_fare/event_text.lua"
+	T.truthy(event.game.ja[1]:find("走行時の平均速度", 1, true), event.game.ja[1])
+	T.truthy(event.game.en[1]:find("average running speed", 1, true), event.game.en[1])
+	check("event game", event.game)
+	for _, p in ipairs({ "strings.json", "_metadata/modinfo.json", "docs/modio_description.md", "README.md", "README.ja.md", "docs/design.md" }) do
+		T.eq(oldSpeed(readFile(p)), nil, p)
+	end
+	-- the check sees the old names, a capital too, and not the new one
+	for _, s in ipairs({ "停車込みの平均速度", "鉄道でいう表定速度", "Average speed with stops: 94 km/h", "the scheduled speed",
+		"直線距離の合計 ÷ 停車を含む1周の時間", "the straight line over a lap with stops", "Stops included" }) do
+		T.truthy(oldSpeed(s), s)
+	end
+	for _, s in ipairs({ "走行時の平均速度", "average running speed" }) do T.eq(oldSpeed(s), nil, s) end
 end)

@@ -9,13 +9,14 @@
 -- How and why it works: clean_depot/logic.lua.
 local logic = require "hummer_age_of_mobility::/features/clean_depot/logic.lua"
 local text = require "hummer_age_of_mobility::/core/text.lua"
+local number = require "hummer_age_of_mobility::/core/number.lua"
 
 local F = {}
 
 F.id = "clean_depot"
 F.name = { ja = "低公害型の車庫", en = "Clean depots" }
 F.description = {
-	ja = "道路（バス・トラック）・トラム・鉄道・船の車庫に、低公害型を足す。1970年から建てられ、建設メニューで標準型の隣に並び、アイコンに緑の葉のバッジが付く。見た目と働きは標準型と同じで、公害と騒音が少なく、維持費が高い。標準型と、すでに建っている車庫はそのまま。建てた後に型は変えられない。飛行機は格納庫が空港のモジュールなので対象外。",
+	ja = "道路（バス・トラック）・トラム・鉄道・船の車庫に、低公害型を追加する。1970年から建てられ、建設メニューで標準型の隣に並び、アイコンに緑の葉のバッジが付く。見た目と働きは標準型と同じで、公害と騒音が少なく、維持費が高い。標準型と、すでに建っている車庫はそのまま。建てた後に型は変えられない。飛行機は格納庫が空港のモジュールなので対象外。",
 	en = "Adds a clean type of the road (bus and truck), tram, rail and water depots. It can be built from 1970; in the build menu it sits next to the standard one, its icon marked with a green leaf. It looks and works like the standard depot but makes less pollution and noise and costs more upkeep. The standard type, and depots already built, stay as they are. The type cannot be changed once built. Aircraft are left out: their hangar is an airport module.",
 }
 F.defaultEnabled = true
@@ -68,15 +69,13 @@ F.strings = {
 	},
 }
 
-local function number(v)
-	-- 0.3, not 0.29999999999999999
-	return (string.format("%.2f", v):gsub("0+$", ""):gsub("%.$", ""))
-end
+-- 0.3, not 0.29999999999999999 (lang nil: the logs')
+local function factor(v, lang) return number.short(v, 2, lang) end
 
 -- {1} first would put a % or a {2} out of a vanilla text into play; the
 -- factors go in first, the vanilla text last and as a function result
-local function fill(s, first, e, m)
-	s = s:gsub("{2}", number(e)):gsub("{3}", number(m))
+local function fill(s, first, e, m, lang)
+	s = s:gsub("{2}", factor(e, lang)):gsub("{3}", factor(m, lang))
 	return (s:gsub("{1}", function() return tostring(first or "") end))
 end
 
@@ -84,11 +83,11 @@ local function texts(options, lang)
 	local function get(key) return text.get(F.id, key, F.strings[key], lang) end
 	local e, m = options.emissions, options.maintenance
 	return {
-		name = function(std) return fill(get("template_name"), std, e, m) end,
-		description = function(std) return fill(get("template_description"), std, e, m) end,
+		name = function(std) return fill(get("template_name"), std, e, m, lang) end,
+		description = function(std) return fill(get("template_description"), std, e, m, lang) end,
 		paramName = get("param_name"),
 		value = get("param_value"),
-		tooltip = fill(get("param_tooltip"), nil, e, m),
+		tooltip = fill(get("param_tooltip"), nil, e, m, lang),
 	}
 end
 
@@ -108,7 +107,7 @@ F.modifiers = {
 			ctx.log.warn("depot left as it is (" .. tostring(detail) .. "): " .. tostring(fileName))
 		else
 			ctx.log.info(kind .. " depot: " .. n .. " clean template(s) added from " .. logic.YEAR_FROM .. " (pollution/noise x" ..
-				number(factors.emissions) .. ", upkeep x" .. number(factors.maintenance) .. "), updateFn " ..
+				factor(factors.emissions) .. ", upkeep x" .. factor(factors.maintenance) .. "), updateFn " ..
 				tostring(detail) .. ": " .. tostring(fileName))
 		end
 		return data

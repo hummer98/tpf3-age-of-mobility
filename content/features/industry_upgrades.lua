@@ -35,6 +35,7 @@
 --             seed), charges the fitting cost then, keeps the factors of the
 --             fitted industries up to date and charges the upkeep monthly
 local engine = require "hummer_age_of_mobility::/core/engine.lua"
+local billRing = require "hummer_age_of_mobility::/core/bill_ring.lua"
 local clock = require "hummer_age_of_mobility::/core/clock.lua"
 local text = require "hummer_age_of_mobility::/core/text.lua"
 local priceIndex = require "hummer_age_of_mobility::/core/price_index.lua"
@@ -60,14 +61,14 @@ local logs = require "hummer_age_of_mobility::/core/log.lua"
 local F = {}
 
 F.id = "industry_upgrades"
-F.name = { ja = "産業のアップグレード（公害対策・増産・在庫）", en = "Industry upgrades (pollution control, boost, storage)" }
+F.name = { ja = "産業のアップグレード（公害対策・増産・在庫）", en = "Upgrades (pollution control, boost, storage)" }
 -- aom-text's wording of 2026-11-20 (D-20261120-26, M.other's), U6's: a raw
 -- industry's boost through workers and food (raw_boost.lua), aom-text's
 -- M.u6 for its sentences (food and workers both, D-20261120-26's addition
 -- of 2026-11-21), put as the code works (provisional, aom-text).
 F.description = {
-	ja = "産業ウィンドウの「公害対策」「増産」「在庫の増強」のセクションから、産業に公害対策・増産・在庫の増強を付けられる（産業の建て替え）。公害対策は、レベルごとの貨物を消費している間だけ公害と騒音を下げる（貨物は、候補の順で、そのマップにある産業が作る最初の1つ。その産業が扱う貨物と、増産の貨物は除く。レベルが進むほど種類が増える。加工産業と原料産業で貨物が違う）。加工産業の増産はバニラのブースターと同じく、工場の種類ごとの貨物（レベル1〜4 はレンガ・セメント・板・砂・化学物質のどれかで、レベル3・4 は石炭も、レベル5 からは燃料・道具・機械など、レベル7 は車両なども）を消費している間だけ生産を上げ、公害も増える（レベル1で ×1.75 からレベル7で ×12）。工場が自分で扱う貨物は求めない。要る貨物は導入するときに決まり、レベルを上げても変わらない（その貨物を作る産業がマップから無くなったときだけ、ほかの候補に替わる）。原料産業の増産は労働者の定員を増やし、食料（そのマップの気候で手に入り、その産業が作らないもののどれか1つ）を消費していて、直近2年に路線で着いた労働者が定員の半分に届いている間だけ、増えた分の生産が効く（取引量は要らない）。公害も加工産業と同じく増える。食料だけが途切れればバニラの労働者のボーナスだけが残り、労働者が足りなければどちらも効かない。在庫の増強は貨物も取引量も要らずに在庫を増やす。加工産業の増産は、その産業の取引量が貯まってから受け付ける（取引量 = 運び出した産物・製品の個数。レベル1は生産能力の0.5年分の個数、そこから1レベルごとに0.5年分ずつ増え、レベル7は6年分を使う。増産の貨物と増産で増えた分は数えない）。貨物が途切れればバニラに戻るだけ。費用は設置と毎月の維持費（在庫の増強の設置費は、そのレベルの維持費の2年分）。在庫の増強と増産の額は産業の生産能力に、公害対策の維持費は産業の公害の大きさに比例する（バニラの運賃と公害の単価から）。原料産業がもともと持つバニラのブースターも、そのまま効く。公害の係数がオフだと公害対策は付けられない。この機能をオフにすると、付けたものは外され（建て替え）、係数も消える。公害対策は、その時代の最新の技術だけを入れられ、入れた対策は時代が進んでも残る。増産と在庫の増強は1回に1レベルずつ。増産の取引量は必要取引量（次のレベルに要る量）までしかたまらず、次のレベルが出る年まではたまらない。上げると使い、上げた後の取引で次の分をためる。",
-	en = "The industry window's \"Pollution control\", \"Output boost\" and \"Storage\" sections fit pollution control, an output boost or bigger storage to the industry (the industry is rebuilt). Pollution control lowers pollution and noise only while it consumes its level's cargo (the first of the candidates, in order, that an industry on the map makes, leaving out the cargo the industry uses or makes and the boost's cargo; the higher the level, the more cargo types; processing and raw industries take different cargo). At a processing industry the boost works like a vanilla booster: production rises only while it consumes the cargo of its kind of works (levels 1-4 one of bricks, cement, planks, sand or chemicals, with coal too at levels 3-4; from level 5 fuel, tools, machines and the like, at level 7 vehicles and the like too), and pollution rises too (x1.75 at level 1 up to x12 at level 7). A works is never asked for a cargo it already uses or makes. The cargo is chosen when it is fitted and stays as the levels go up, unless no industry on the map makes it any more and another candidate is made. At a raw industry the boost raises the number of workers it takes, and the extra output comes only while it consumes food (any one of the foods the map's climate has that it does not make) and the workers arriving by line in the last two years reach half the capacity (no trade volume needed). Pollution rises too, as at a processing industry. When only the food runs out, vanilla\'s worker bonus is all that stays; when workers are short, neither works. Storage enlarges the stocks with neither cargo nor trade volume. A processing industry's boost is taken only once its trade volume is high enough: what you ship, counted as items (0.5 years of its vanilla production capacity for the 1st level, half a year more for each level after, 6 for the 7th; the boost's cargo and the output it adds do not count), and a level up spends it. When the cargo runs out the industry is back to vanilla. It costs a fitting and a monthly upkeep (storage's fitting: two years of the level's upkeep). Storage's and the boost's money follow the industry's capacity, pollution control's upkeep its pollution (from vanilla's freight fare and a price per unit of pollution). The vanilla boosters raw industries are built with work as before. Without pollution factors on, no pollution control can be fitted. With this feature switched off, the upgrades are removed (rebuild) and their factors cleared. Pollution control can only be fitted with the era's newest technology, and a fitted measure stays as the years pass. The boost and storage go up one level at a time; the boost's trade volume builds up only to the required trade volume (what the next level needs) and only once the next level is out; a level up spends it, and the trade after it saves for the next.",
+	ja = "産業ウィンドウの「公害対策」「増産」「在庫の増強」のセクションから、産業に公害対策・増産・在庫の増強を付けられる（産業の建て替え）。公害対策は、レベルごとの貨物を消費している間だけ公害と騒音を下げる（貨物は、候補の順で、そのマップにある産業が作る最初の1つ。その産業が扱う貨物と、増産の貨物は除く。レベルが進むほど種類が増える。加工産業と原料産業で貨物が違う）。加工産業の増産はバニラのブースターと同じく、工場の種類ごとの貨物（レベル1〜4 はレンガ・セメント・板・砂・化学物質のどれかで、レベル3・4 は石炭も、レベル5 からは燃料・道具・機械など、レベル7 は車両なども）を消費している間だけ生産を上げ、公害も増える（レベル1で ×1.75 からレベル7で ×12）。工場が自分で扱う貨物は求めない。要る貨物は導入するときに決まり、レベルを上げても変わらない（その貨物を作る産業がマップから無くなったときだけ、ほかの候補に替わる）。原料産業の増産は労働者の定員を増やし、食料（そのマップの気候で手に入り、その産業が作らないもののどれか1つ）を消費している間だけ、増えた分の生産が効く（取引量は要らない）。直近2年に路線で着いた労働者が10人いればバニラの労働者のボーナスが付き、10人を超えた人数に応じて増産が効き、レベルごとの人数（レベル1で15人）で最大になる。公害も人数に応じて増え、その人数で加工産業と同じ倍率になる。食料だけが途切れればバニラの労働者のボーナスだけが残り、労働者が10人に届かなければどちらも効かない。在庫の増強は貨物も取引量も要らずに在庫を増やす。加工産業の増産は、その産業の取引量が貯まってから受け付ける（取引量 = 出荷した産物の個数。レベル1は生産能力の0.5年分の個数で、レベルが上がるほど多くなり、レベル7は21年分を使う）。貨物が途切れればバニラに戻るだけ。費用は設置と毎月の維持費（在庫の増強の設置費は、そのレベルの維持費の2年分）。在庫の増強と増産の額は産業の生産能力に、公害対策の維持費は産業の公害の大きさに比例する（バニラの運賃と公害の単価から）。原料産業がもともと持つバニラのブースターも、そのまま効く。公害の係数がオフだと公害対策は付けられない。この機能をオフにすると、付けたものは外され（建て替え）、係数も消える。公害対策はレベル1から入れ、その年までに出たレベルまで上げられ、入れた対策は時代が進んでも残る。公害対策・増産・在庫の増強は1回に1レベルずつ。増産の取引量は必要取引量（次のレベルに要る量）までしかたまらず、次のレベルが出る年まではたまらない。上げると使い、上げた後の取引で次の分をためる。",
+	en = "The industry window's \"Pollution control\", \"Output boost\" and \"Storage\" sections fit pollution control, an output boost or bigger storage to the industry (the industry is rebuilt). Pollution control lowers pollution and noise only while it consumes its level's cargo (the first of the candidates, in order, that an industry on the map makes, leaving out the cargo the industry uses or makes and the boost's cargo; the higher the level, the more cargo types; processing and raw industries take different cargo). At a processing industry the boost works like a vanilla booster: production rises only while it consumes the cargo of its kind of works (levels 1-4 one of bricks, cement, planks, sand or chemicals, with coal too at levels 3-4; from level 5 fuel, tools, machines and the like, at level 7 vehicles and the like too), and pollution rises too (x1.75 at level 1 up to x12 at level 7). A works is never asked for a cargo it already uses or makes. The cargo is chosen when it is fitted and stays as the levels go up, unless no industry on the map makes it any more and another candidate is made. At a raw industry the boost raises the number of workers it takes, and the extra output comes only while it consumes food (any one of the foods the map's climate has that it does not make) (no trade volume needed); with 10 workers arriving by line in the last two years vanilla\'s worker bonus is given, and the boost grows with the number over 10, full at a number by level (15 at level 1). Pollution rises with the workers too, up to a processing industry's factor. When only the food runs out, vanilla\'s worker bonus is all that stays; with fewer than 10 workers, neither works. Storage enlarges the stocks with neither cargo nor trade volume. A processing industry's boost is taken only once its trade volume is high enough: what you ship, counted as items (0.5 years of its vanilla production capacity for the 1st level, more for each level after, 21 for the 7th), and a level up spends it. When the cargo runs out the industry is back to vanilla. It costs a fitting and a monthly upkeep (storage's fitting: two years of the level's upkeep). Storage's and the boost's money follow the industry's capacity, pollution control's upkeep its pollution (from vanilla's freight fare and a price per unit of pollution). The vanilla boosters raw industries are built with work as before. Without pollution factors on, no pollution control can be fitted. With this feature switched off, the upgrades are removed (rebuild) and their factors cleared. Pollution control is fitted at level 1 and can be raised up to the highest level out by the current year, and a fitted measure stays as the years pass. Pollution control, the boost and storage all go up one level at a time; the boost's trade volume builds up only to the required trade volume (what the next level needs) and only once the next level is out; a level up spends it, and the trade after it saves for the next.",
 }
 F.defaultEnabled = true
 
@@ -109,10 +110,10 @@ local function texts(lang, group)
 				-- the arrivals vanilla's and level 1's capacity want (so a
 				-- provisional number changing keeps the text right)
 				tip = view.fill(get(view.boostHowKey(true)), rawBoost.CAPACITY[1], rawBoost.CAPACITY[#rawBoost.CAPACITY], rawBoost.VANILLA_CAPACITY,
-					view.number(boost.pollution(1)), view.number(boost.pollution(#boost.STEPS)),
+					view.number(boost.pollution(1), lang), view.number(boost.pollution(#boost.STEPS), lang),
 					rawBoost.workersNeeded(rawBoost.VANILLA_CAPACITY), rawBoost.workersNeeded(rawBoost.CAPACITY[1]))
 			else
-				tip = view.fill(get(view.boostHowKey(false)), view.number(boost.pollution(1)), view.number(boost.pollution(#boost.STEPS)))
+				tip = view.fill(get(view.boostHowKey(false)), view.number(boost.pollution(1), lang), view.number(boost.pollution(#boost.STEPS), lang))
 			end
 		end
 		out[kind.ID] = { name = get(keys.heading), tooltip = tip, none = get("none"), steps = steps }
@@ -129,7 +130,10 @@ F.modifiers = {
 	-- places (workers_script.lua: the raw boost's capacity over 40 would
 	-- otherwise never get its worker bonus)
 	loadGameScript = function(fileName, script, ctx)
-		local out, what, ref = workersScript.patch(fileName, script)
+		-- the development test tools' switch handed to the script (its
+		-- params: the test arrivals' first way to read it, workers_script.lua
+		-- M.devRead)
+		local out, what, ref = workersScript.patch(fileName, script, ctx.isOn(devTests.ID) == true)
 		if what == "wrapped" then
 			ctx.log.info("wrapped " .. tostring(fileName) .. ": update and handleEvent -> " .. workersScript.OWN.update:gsub("@update$", ""))
 		elseif what == "foreign" then
@@ -225,6 +229,43 @@ local function tables(s)
 	return s
 end
 
+-- The upgrades' events for the telemetry recorder, which reads them once a
+-- game month (its aom_event records, as industry_closure's): every request
+-- taken or refused and every rebuild's result. A request and its result
+-- are two events, and industries are often upgraded in a row, so more are
+-- kept than industry_closure's 16; `n` goes up by one with no gap (s.seq),
+-- so the recorder can count what a month pushed out.
+local RECENT_MAX = 48
+
+-- "pollution 0->1", a refusal's code after it
+local function eventResult(kind, from, to, why)
+	local r = tostring(kind) .. " " .. tostring(from) .. "->" .. tostring(to)
+	return why and (r .. ": " .. why) or r
+end
+
+-- adds ev ({ k, by, e, c, kind, from, to, ... }) numbered and timed; its n
+local function note(s, ev)
+	s.seq = (tonumber(s.seq) or 0) + 1
+	ev.n = s.seq
+	ev.t = engine.gameTime()
+	ev.month = monthOf(ev.t)
+	if ev.kind and ev.r == nil then ev.r = eventResult(ev.kind, ev.from, ev.to, ev.k == "refuse" and ev.why or nil) end
+	local recent = type(s.recent) == "table" and s.recent or {}
+	recent[#recent + 1] = ev
+	while #recent > RECENT_MAX do table.remove(recent, 1) end
+	s.recent = recent
+	return ev.n
+end
+
+-- a rebuild's result for its job (by and ask from the job's request; a
+-- job queued before the events was the player's)
+local function noteResult(s, k, job, kindId, extra)
+	local ev = { k = k, by = job.by or "player", ask = tonumber(job.askN), kind = kindId,
+		from = tonumber(job.from) or 0, to = job.step, name = job.name }
+	for key2, v in pairs(extra or {}) do ev[key2] = v end
+	return note(s, ev)
+end
+
 -- a known entry's steps (an entry saved before the boost and storage has
 -- pollution control's step only)
 local function stepsOf(k)
@@ -258,10 +299,13 @@ local function builtIn(kind, live, res)
 end
 
 -- The factors of the fitted industries, from their running booster (world
--- live, recipe.factor). Writes them into s with factors.set; returns
--- whether s changed and how many work.
+-- live, recipe.factor). Writes them into s with factors.set, and beside
+-- them (factors.SWAP_KEY) f itself for the industries where only ours runs,
+-- which emission_factors hands the vanilla update with our booster step
+-- hidden (swap.lua); returns whether s changed and how many work.
 local function refreshFactors(s, now)
 	local want, working = {}, 0
+	local swapWant = {}
 	for _, k in pairs(s.known) do
 		local e = tonumber(k.industry)
 		local steps = stepsOf(k)
@@ -272,10 +316,12 @@ local function refreshFactors(s, now)
 		if e and (step > 0 or boostStep > 0) and engine.exists(e) then
 			local live = world.live(e, now)
 			local res = world.resource(k.fileName)
-			local f = live and recipe.factor(step, res and res.levels, live, boostStep) or nil
+			local f, swapF, only
+			if live then f, swapF, only = recipe.factor(step, res and res.levels, live, boostStep, res and res.noiseLevels) end
 			if f then
 				want[key(e)] = f
 				working = working + 1
+				if only then swapWant[key(e)] = swapF end
 			end
 		end
 	end
@@ -288,6 +334,15 @@ local function refreshFactors(s, now)
 	end
 	if s.working ~= working then
 		s.working = working
+		changed = true
+	end
+	-- none and empty alike: an empty table may not come back from the save
+	local old = type(s[factors.SWAP_KEY]) == "table" and s[factors.SWAP_KEY] or {}
+	local same = true
+	for e, f in pairs(swapWant) do if old[e] ~= f then same = false end end
+	for e in pairs(old) do if swapWant[e] == nil then same = false end end
+	if not same then
+		s[factors.SWAP_KEY] = next(swapWant) ~= nil and swapWant or nil
 		changed = true
 	end
 	return changed, working
@@ -381,7 +436,6 @@ local function saveUp(s, list, months, log)
 	bank.carry(s.bank, list, busy)
 	local n = 0
 	if months <= 0 then return n end
-	local now = engine.gameTime()
 	local year = world.year()
 	for _, r in ipairs(list) do
 		-- nothing of it asks the trade volume (a raw industry's boost, U6):
@@ -392,19 +446,9 @@ local function saveUp(s, list, months, log)
 			-- the industry's own capacity (its built rules: fields it could
 			-- not place shrink them), else the construction resource's
 			local cap = factsOf(r.industry, res).capacity or 0
+			-- all that is shipped counts, what a boost or the workers' bonus
+			-- adds too (D-20261218-07; bank.lua)
 			local shipped = world.shipped(r.industry)
-			-- while our boost runs, what it adds is taken out of the shipment
-			-- too (below the capacity the cap alone would let it count). The
-			-- yearly figure also holds the months before the boost started,
-			-- which are divided too: counted short for up to a year after
-			-- fitting it, never over (docs)
-			local bstep = tonumber((r.steps or {})[boost.ID]) or 0
-			if shipped and bstep > 0 then
-				local live = world.live(r.industry, now)
-				if live and live.boostRunning then
-					shipped = shipped / (live.boostLegacy and boost.legacyEffect(live.boostLegacy) or boost.effect(bstep))
-				end
-			end
 			-- saved up to what the next level needs at most (D-20261116-81),
 			-- nothing while that level is not out yet (D-20261119-11); an older
 			-- save over it is cut once, said in the log. A bank saved before
@@ -466,7 +510,9 @@ local function monthly(ctx, s, month)
 		-- pollution factors switched off: pollution control's booster would
 		-- only add pollution, so the measure comes out (a rebuild, no cost)
 		if not factorsOn and (tonumber(steps[pollution.ID]) or 0) > 0 and not s.jobs[ck] then
-			s.jobs[ck] = { kind = pollution.ID, step = 0, from = steps[pollution.ID], seed = k.seed, cost = 0, name = k.name, industry = k.industry }
+			s.jobs[ck] = { kind = pollution.ID, step = 0, from = steps[pollution.ID], seed = k.seed, cost = 0, name = k.name, industry = k.industry, by = "auto" }
+			s.jobs[ck].askN = note(s, { k = "ask", by = "auto", why = "factors_off", e = tonumber(k.industry), c = tonumber(ck), kind = pollution.ID,
+				from = tonumber(steps[pollution.ID]) or 0, to = 0, cost = 0, name = k.name })
 			ctx.log.info("pollution factors off: the measure of " .. tostring(k.name) .. " (construction " .. ck .. ") is removed")
 		end
 	end
@@ -474,6 +520,8 @@ local function monthly(ctx, s, month)
 	if upkeep > 0 and not first then
 		local ok, err = world.book(-upkeep)
 		wasBooked = ok and true or false
+		-- no carrier: the finance table's general rows (core/bill_ring.lua)
+		if ok then billRing.note(ctx, nil, "upgrades", -upkeep) end
 		booked = ok and view.money(upkeep) or ("not booked: " .. tostring(err))
 	end
 	-- the month line's numbers for the telemetry recorder (the flattened
@@ -553,6 +601,7 @@ local function jobs(ctx, s, t)
 				-- nothing (no cargo left, too many stocks): no fitting cost
 				local live = job.step > 0 and world.live(r.industry, engine.gameTime()) or nil
 				local added = true
+				local booked, notBooked, used, cutYears = 0, nil, nil, nil
 				if job.step > 0 and not builtIn(kind, live, r.resource) then
 					cost = 0
 					added = false
@@ -562,6 +611,12 @@ local function jobs(ctx, s, t)
 				if cost > 0 then
 					local ok, err = world.book(-cost)
 					paid = ok and ("cost " .. view.money(cost)) or ("cost not booked: " .. tostring(err))
+					if ok then
+						booked = cost
+						billRing.note(ctx, nil, "upgrades", -cost)
+					else
+						notBooked = "not_booked"
+					end
 				end
 				-- the bank goes with the industry (a new construction: the
 				-- one found by its seed), the step up spends what it needs
@@ -571,17 +626,24 @@ local function jobs(ctx, s, t)
 					local need = bank.need(job.from, job.step)
 					bank.add(s.bank, r.construction, -need, r.seed)
 					spent = string.format(", %.2f years of shipping spent (%.2f left)", need, bank.years(s.bank, r.construction))
+					used = need
 				elseif added and gatedFor(kind, r) and job.step < (tonumber(job.from) or 0) then
 					-- a level down lowers the cap (D-20261116-81): cut here, said
 					-- with the rebuild, so the monthly cut is only older saves'
 					local most = bank.cap(capSteps(r, world.year()))
 					local cut = bank.clamp(s.bank, r.construction, most)
-					if cut > 1e-9 then spent = string.format(", trade volume cut to %.2f years with the level down (%.2f over)", most, cut) end
+					if cut > 1e-9 then
+						spent = string.format(", trade volume cut to %.2f years with the level down (%.2f over)", most, cut)
+						cutYears = cut
+					end
 				end
 				paid = paid .. spent
 				ctx.log.info(string.format("rebuilt %s: %s step %d -> %d (construction %s -> %s, industry %s -> %s), %s",
 					tostring(job.name), kind.ID, tonumber(job.from) or 0, job.step, ck, tostring(r.construction),
 					tostring(job.industry), tostring(r.industry), paid))
+				local e, e0 = tonumber(r.industry), tonumber(job.industry)
+				noteResult(s, added and "built" or "noeffect", job, kind.ID, { e = e, e0 = e0 ~= e and e0 or nil,
+					c = tonumber(r.construction), cost = booked, why = notBooked, used = used, cut = cutYears, name = r.name or job.name })
 				s.known[ck] = nil
 				if kinds.any(r.steps) then s.known[key(r.construction)] = knownEntry(r) end
 				s.jobs[ck] = nil
@@ -590,6 +652,7 @@ local function jobs(ctx, s, t)
 			elseif t - (tonumber(job.sentAt) or t) >= CONFIRM_SECONDS or t < (tonumber(job.sentAt) or t) then
 				ctx.log.warn(string.format("rebuild of %s (construction %s, %s step %d -> %d) not seen after %d s: given up, nothing charged",
 					tostring(job.name), ck, kind.ID, tonumber(job.from) or 0, job.step, CONFIRM_SECONDS))
+				noteResult(s, "gaveup", job, kind.ID, { e = tonumber(job.industry), c = con })
 				s.jobs[ck] = nil
 				changed = true
 			end
@@ -609,6 +672,7 @@ local function jobs(ctx, s, t)
 				ctx.log.info(string.format("rebuild sent: %s (construction %s): %s step %d -> %d", tostring(job.name), ck, kind.ID, tonumber(job.from) or 0, job.step))
 			else
 				ctx.log.warn(string.format("rebuild of %s (construction %s) not sent: %s", tostring(job.name), ck, tostring(err)))
+				noteResult(s, "unsent", job, kind.ID, { e = tonumber(job.industry), c = con })
 				s.jobs[ck] = nil
 			end
 			changed = true
@@ -623,6 +687,16 @@ end
 local function industryOf(r)
 	local res = r and r.resource or nil
 	return { original = type(res) == "table" and res.original or nil, con = r and r.fileName or nil }
+end
+
+-- the industry's rules as its rebuild builds them (recipe.sizedRules: the
+-- resource's, with vanilla's consumptionFactor from its params.sizeFactor),
+-- so the cargo a plan asks is what the rebuild asks. From the params, not
+-- the running stock list: a raw industry's terminateConstructionHook
+-- shrinks those rules by its fields after the update the rebuild plans on.
+local function rulesOf(r)
+	local res = r and r.resource or nil
+	return recipe.sizedRules(type(res) == "table" and res.rules or nil, r and r.params or nil)
 end
 
 -- the steps a rebuild would build: the industry's with one kind's set,
@@ -722,7 +796,7 @@ end
 -- it, never changes what was fitted); what it lacks (a slot a step up
 -- adds, an upgrade fitted now, an older save's building material) is
 -- chosen now. A level up
--- of kind (pollution control's newer measure, the boost's next level)
+-- of kind (pollution control's or the boost's next level)
 -- keeps its cargo too, the supply already running, but chooses again the
 -- one no industry on the map makes any more (its delivery has stopped
 -- anyway); removing an upgrade forgets its choice (choice.NONE), and an
@@ -943,7 +1017,7 @@ end
 -- kind it would then have), nil when it can
 local function planWhy(r, kind, step, factorsOn, choice)
 	local res = r.resource or {}
-	local plan = recipe.plan(res.stocks, res.rules, targetSteps(r, kind, step, factorsOn), choice, industryOf(r))
+	local plan = recipe.plan(res.stocks, rulesOf(r), targetSteps(r, kind, step, factorsOn), choice, industryOf(r))
 	local own = plan[kind.ID]
 	if own and own.why then
 		if own.why == "no cargo" then return "no cargo left to ask for" end
@@ -1012,53 +1086,63 @@ local function request(ctx, param)
 		return built
 	end
 	local chosen, picked, before = {}, nil, nil
-	local why
+	-- code: the refusal's for its event (one for each line's why)
+	local why, code
 	if job and job.sentAt then
-		why = "its rebuild is under way"
+		why, code = "its rebuild is under way", "under_way"
 	elseif job and (job.kind or pollution.ID) ~= kind.ID then
-		why = "another upgrade (" .. tostring(job.kind or pollution.ID) .. ") waits for its rebuild"
+		why, code = "another upgrade (" .. tostring(job.kind or pollution.ID) .. ") waits for its rebuild", "other_waiting"
 	elseif type(s.stockTest) == "table" and tonumber(s.stockTest.construction) == con then
 		-- two rebuilds of one construction at once: the later one would
 		-- carry the params of before the first
-		why = "the stock test's rebuild is under way"
+		why, code = "the stock test's rebuild is under way", "stock_test"
 	elseif kind.NEEDS_FACTORS and not factorsOn then
-		why = "pollution factors are off"
+		why, code = "pollution factors are off", "factors_off"
 	elseif not r then
-		why = "no such industry"
+		why, code = "no such industry", "gone"
 	elseif not r.wrapped then
-		why = "industry not wrapped (" .. tostring(r.fileName) .. ")"
+		why, code = "industry not wrapped (" .. tostring(r.fileName) .. ")", "not_wrapped"
 	elseif kind.NEEDS_INPUT and r.inputOff and step > 0 then
-		why = "its input is off"
+		why, code = "its input is off", "input_off"
 	elseif step == current and not job then
-		why = "already fitted"
+		why, code = "already fitted", "already"
 	elseif step > kind.unlocked(world.year()) then
-		why = "step " .. step .. " not available before " .. tostring(kind.STEPS[step].year)
-	elseif kind.LATEST_ONLY and step > 0 and step ~= current and step ~= kind.unlocked(world.year()) then
-		why = "only the newest measure (step " .. kind.unlocked(world.year()) .. ") can be fitted"
+		why, code = "step " .. step .. " not available before " .. tostring(kind.STEPS[step].year), "not_yet"
 	elseif kind.ONE_STEP and step > current + 1 then
-		why = "one step at a time (fitted " .. current .. ")"
+		why, code = "one step at a time (fitted " .. current .. ")", "one_step"
 	elseif gatedFor(kind, r) and step > current and not gate(s, con, current, step).ok then
 		local g = gate(s, con, current, step)
-		why = string.format("not enough shipped: %.2f of %.2f years", g.have, g.need)
+		why, code = string.format("not enough shipped: %.2f of %.2f years", g.have, g.need), "trade_volume"
 	elseif step > 0 then
 		chosen, picked, before = choiceParams(r, kind, step, getMakers, getBuilt())
 		why = planWhy(r, kind, step, factorsOn, chosen)
+		code = why and "plan" or nil
 	end
 	-- a step up asking a cargo no industry on the map makes yet: it could
 	-- not work (D-20261117-43)
 	if not why and step > current then
 		local res = r.resource or {}
-		local plan = recipe.plan(res.stocks, res.rules, targetSteps(r, kind, step, factorsOn), chosen, industryOf(r))
-		local now = recipe.plan(res.stocks, res.rules, targetSteps(r, kind, current, factorsOn), choiceParams(r, kind, current, getMakers, getBuilt()), industryOf(r))
+		local plan = recipe.plan(res.stocks, rulesOf(r), targetSteps(r, kind, step, factorsOn), chosen, industryOf(r))
+		local now = recipe.plan(res.stocks, rulesOf(r), targetSteps(r, kind, current, factorsOn), choiceParams(r, kind, current, getMakers, getBuilt()), industryOf(r))
 		-- as the industry was built (an older save's stocks, U8)
 		now = asBuilt(now, getBuilt())
 		getMakers()
 		if not makers then ctx.log.warn("what the map makes could not be counted (" .. tostring(makersErr) .. "): " .. kind.ID .. " step " .. step .. " not held back for it") end
 		local missing = unmade(newNeeds(plan, kind, now), makers)
-		if #missing > 0 then why = "no industry on the map makes " .. table.concat(missing, ", ") end
+		if #missing > 0 then why, code = "no industry on the map makes " .. table.concat(missing, ", "), "unmade" end
+	end
+	-- a refusal is the player's event too (the card may be stale); only
+	-- the event is written, nothing else of the slice
+	local function refuse(c, extra)
+		local ev = { k = "refuse", by = "player", why = c, e = r and tonumber(r.industry) or nil, c = con, kind = kind.ID,
+			from = current, to = step, name = r and r.name or nil }
+		for k2, v in pairs(extra or {}) do ev[k2] = v end
+		note(s, ev)
+		ctx.state:set(s)
 	end
 	if why then
 		ctx.log.warn("request ignored: construction " .. con .. " " .. kind.ID .. " step " .. step .. ": " .. why)
+		refuse(code, code == "plan" and { whyText = string.sub(tostring(why), 1, 120) } or nil)
 		return
 	end
 	local cost = step > current and kind.cost(step, priceIndex.value(ctx), factsOf(r.industry, r.resource)) or 0
@@ -1069,6 +1153,7 @@ local function request(ctx, param)
 	if type(balance) == "number" and balance < cost then
 		ctx.log.warn(string.format("request ignored: construction %s %s step %d: not enough money (balance %s, cost %s)",
 			tostring(con), kind.ID, step, view.money(balance), view.money(cost)))
+		refuse("poor", { cost = cost })
 		return
 	end
 	-- removing (step 0) chooses nothing: its rebuild keeps the params
@@ -1077,8 +1162,14 @@ local function request(ctx, param)
 		chosen, picked, before = choiceParams(r, kind, step, getMakers, r and getBuilt() or nil)
 	end
 	local line = choiceLine(picked, before)
+	-- a job not sent yet is replaced (the same kind: another kind is
+	-- refused above): said with the ask, with the ask it replaces (that
+	-- one gets no result)
+	local replaced = job and not job.sentAt and tonumber(job.step) or nil
+	local askN = note(s, { k = "ask", by = "player", e = tonumber(r.industry), c = con, kind = kind.ID, from = current, to = step,
+		cost = cost, replaced = replaced, replacedAsk = replaced and tonumber(job.askN) or nil, name = r.name })
 	s.jobs[key(con)] = { kind = kind.ID, step = step, from = current, seed = r.seed, cost = cost, name = r.name, industry = r.industry,
-		choices = choice.params(picked) }
+		choices = choice.params(picked), by = "player", askN = askN }
 	ctx.state:set(s)
 	ctx.log.info(string.format("requested %s (construction %s): %s step %d -> %d (%s), fitting cost %s%s",
 		tostring(r.name), con, kind.ID, current, step, stepName(kind, step, industryGroup(r)), view.money(cost),
@@ -1279,6 +1370,7 @@ F.gameScript = {
 	events = { view.EV_APPLY, view.EV_READ, PRE_BUILD, POST_BUILD, stockTest.EV },
 	stateVersion = 1,
 	-- emissionFactors: { [industry] = f } for emission_factors (factors.KEY);
+	-- swapFactors: { [industry] = f } where only ours runs (factors.SWAP_KEY);
 	-- known: { [construction] = { industry, step (pollution control's),
 	-- steps ({ [kind id] = step }), seed, fileName, name, closing } } the
 	-- fitted industries (a full scan monthly, and after each rebuild); jobs:
@@ -1287,7 +1379,9 @@ F.gameScript = {
 	-- one per industry; month: the last monthly pass; working: how many
 	-- fitted measures work; inBuild: os.time of a build's pre event without
 	-- its post; stockTest: the stock limit test's rebuild (stockRequest),
-	-- one at a time
+	-- one at a time; recent: the last RECENT_MAX events (note), seq: the
+	-- events numbered so far (both kept through a switch-off); a job's by
+	-- and askN: who asked, and its ask event's n
 	init = init,
 	update = function(ctx, _dt)
 		local t = os.time()
@@ -1383,6 +1477,11 @@ F.gameScript = {
 		-- the shipping saved stays (it is the player's, D-20261116-69)
 		local fresh = init(ctx)
 		fresh.bank = s.bank
+		-- the events and their numbers too: numbered afresh after a
+		-- switch-on, they would take the numbers of the ones before
+		fresh.recent, fresh.seq = s.recent, s.seq
+		-- dropped: the rebuilds asked for that go without a result
+		note(fresh, { k = "off", by = "auto", count = n, failed = failed, dropped = count(s.jobs) })
 		ctx.state:set(fresh)
 	end,
 }
@@ -1494,7 +1593,7 @@ local function cardData(ctx, industry)
 				-- false kept as false, not lost to an and/or)
 				if kind.ID == boost.ID and live.boostFood then sec.live.applied = live.boostApplied end
 				-- what the built rule asks (the real amounts), else the estimate
-				local plan = recipe.plan(res.stocks, res.rules, targetSteps(r, kind, step, factorsOn), choiceParams(r, kind, step, getMakers, built), industryOf(r))[kind.ID]
+				local plan = recipe.plan(res.stocks, rulesOf(r), targetSteps(r, kind, step, factorsOn), choiceParams(r, kind, step, getMakers, built), industryOf(r))[kind.ID]
 				sec.needs = #shown > 0 and shown or namedNeeds(plan and plan.needs)
 				-- built with other cargo than its next rebuild builds (an older
 				-- save, built before the groups): it runs on what it has until
@@ -1545,21 +1644,19 @@ local function cardData(ctx, industry)
 				end
 			end
 			local top = kind.unlocked(year)
-			-- the newest measure only (D-20261116-80); one level up at a time
-			-- for the boost and storage, any level down (D-20261116-69)
+			-- one level up at a time, any level down (D-20261116-69; pollution
+			-- control too since D-20261201-11)
 			local function offered(i)
 				if i == step then return false end
-				if kind.LATEST_ONLY then return i == top end
 				if kind.ONE_STEP then return i < step or i == step + 1 end
 				return true
 			end
-			if kind.LATEST_ONLY and step > 0 and top > step then sec.newer = true end
-			local now = asBuilt(recipe.plan(res.stocks, res.rules, targetSteps(r, kind, step, factorsOn), choiceParams(r, kind, step, getMakers, built), industryOf(r)), built)
+			local now = asBuilt(recipe.plan(res.stocks, rulesOf(r), targetSteps(r, kind, step, factorsOn), choiceParams(r, kind, step, getMakers, built), industryOf(r)), built)
 			for i = 1, top do
 				if offered(i) then
 					-- pollution control's first steps: the cargo the rebuild
 					-- would choose now (the request chooses it the same way)
-					local plan = recipe.plan(res.stocks, res.rules, targetSteps(r, kind, i, factorsOn), choiceParams(r, kind, i, getMakers, built), industryOf(r))
+					local plan = recipe.plan(res.stocks, rulesOf(r), targetSteps(r, kind, i, factorsOn), choiceParams(r, kind, i, getMakers, built), industryOf(r))
 					-- a level left with no cargo at all (every candidate the
 					-- industry's own or the other upgrade's): shown, not
 					-- offered, with why (D-20261120-26 U2); any other misfit
@@ -1615,7 +1712,7 @@ F.gui = {
 			cardFailLogged = true
 			d = { status = "gone" }
 		end
-		return view.model(d, tr)
+		return view.model(d, tr, lang)
 	end,
 }
 

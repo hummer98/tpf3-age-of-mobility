@@ -727,6 +727,6 @@ T.test("player texts: the fare's gist only (no implementation, no old version); 
 		T.truthy(en:find(w, 1, true), w)
 	end
 	local docs = readFile("docs/modio_description.md")
-	T.truthy(docs:find("| 最低距離運賃（短い乗車は一律） | 最低距離（初期設定 500 m）までの短い乗車は一律の額", 1, true))
-	T.truthy(docs:find("| Minimum-distance fare | A short ride up to the minimum distance (500 m by default) pays one flat amount", 1, true))
+	T.truthy(docs:find("| 最低距離運賃（短い乗車は一律） | 最低距離までの短い乗車は一律の運賃", 1, true))
+	T.truthy(docs:find("| Minimum-distance fare | Rides up to the minimum distance pay a flat fare", 1, true))
 end)

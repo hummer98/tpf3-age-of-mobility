@@ -8,15 +8,22 @@
 -- belongs to where industries are placed). Vanilla's supply rating is not
 -- touched.
 --
--- Only up to the demand: per town and cargo type, the first <demand> items
--- of a month get the reward, the rest none (one kind pushed in
+-- Only up to the demand: per town and cargo type, an item gets the reward
+-- while the items rewarded in the last 12 months (this one included) are
+-- fewer than the demand, the rest none (one kind pushed in
 -- beyond the capacity should earn no bonus). The demand is base's own
 -- figure, townBuildingSystem.getCargoSupplyAndLimit(town)[type][2], what
 -- town_util.getCargoSupplyDemandsLandUse floors into "demand" and the town
--- window shows as "supply / demand". Its time unit is not known (the base
--- code compares it with supply only); it is read as "items a month" and
--- the setting can widen it (x2, or no cap). When it cannot be read at all,
--- the item is not capped (if the game cannot tell, so be it).
+-- window shows as "supply / demand". It is a year's items (D-20261129-16,
+-- measured: 12 months of deliveries came to 1.0-1.6 times it), so the
+-- count runs over a ring of 12 months (model.WINDOW; the closed months in
+-- the state's hist), not one month; the setting can widen it (x2, or no
+-- cap). Only rewarded items count: not those over the cap, so a pair
+-- flooded for a month earns again as soon as old months leave the ring,
+-- and not late ones (x1), so late deliveries never keep a line made
+-- faster from earning (D-20261129-16). When the demand
+-- cannot be read at all, the item is not capped (if the game cannot
+-- tell, so be it).
 -- docs/cargo_freshness_ingame.md has the checks.
 --
 -- Freight to anything that is not a town building (an industry): nothing.
@@ -59,12 +66,13 @@
 -- month per worker. Counts gather in a per-worker buffer that reaches the
 -- state every FLUSH_ITEMS perishable items or FLUSH_SECS seconds and at a
 -- month change; the cap a worker applies is what the state had at its last
--- read (every SYNC_SECS, and for a pair in the last half of its cap at
--- most every SYNC_SECS at its event, see NEAR_CAP) plus its own buffer.
+-- read (every SYNC_SECS, and at an event of a pair near its cap at most
+-- every SYNC_SECS a worker, see NEAR_CAP) plus its own buffer.
 -- Workers delivering to one pair within the same seconds can still pass
--- it: at most about half the cap per further worker ((N - 1) x cap / 2
--- for N workers in the same seconds), in practice far less; the monthly
--- line counts those items ("in demand past the cap").
+-- it, by what the others counted and had not written when it last read:
+-- roughly at most FLUSH_ITEMS items a worker, besides what came in the up
+-- to SYNC_SECS its read can be old; the monthly line counts those items
+-- ("rewarded past the cap").
 -- core/perf.lua times the handler under this feature's id.
 local engine = require "hummer_age_of_mobility::/core/engine.lua"
 local clock = require "hummer_age_of_mobility::/core/clock.lua"
@@ -82,8 +90,8 @@ local F = {}
 F.id = "cargo_freshness"
 F.name = { ja = "生鮮貨物の鮮度のご褒美", en = "Fresh cargo bonus" }
 F.description = {
-	ja = "期限が1286秒以下の生鮮貨物（バニラでは肉・飲料・魚・野菜・穀物。ほかの MOD の貨物も同じ基準。穀物はバニラでは町の需要にならないので、ご褒美は付きません）が町の建物に届いたとき、車両に積まれてからの期限の残りが多いほどその1個の割増運賃と町の経験値を増やします（残り50%以上で最大×1.3、残り0%で×1.0、その間は直線。期限切れは×1.0（割増なし）で、バニラと同じく町の「配達」の評価は下がります）。ご褒美は町・品目ごとに、その月の需要の量までの個数だけです。距離と速さは使わず、バニラの供給の評価は変えません。産業への配送には付きません。期限は作られた時刻ではなく車両に積まれた時刻から数えるので、駅で積み込みを待った時間は数えません。",
-	en = "When perishable cargo (deadline 1286 s or less: meat, beverages, fish, vegetables and grain in vanilla; other mods' cargo by the same rule; vanilla towns never demand grain, so grain earns nothing) reaches a town building, the more of its deadline is left since it was loaded onto a vehicle, the more that item earns: a freight surcharge and extra town experience (up to x1.3 with half the time or more left, x1.0 at none left, in a straight line between; late items x1.0 (no surcharge) and, as in vanilla, they lower the town's delivery rating). Only up to the month's demand per town and cargo type. Distance and speed play no part, and vanilla's supply rating is unchanged. Deliveries to industries get nothing. The deadline is counted from loading, not from when the item was made, so time spent waiting at the station does not count.",
+	ja = "期限が1286秒以下の生鮮貨物（バニラでは肉・飲料・魚・野菜・穀物。ほかの MOD の貨物も同じ基準。穀物はバニラでは町の需要にならないので、ご褒美は付きません）が町の建物に届いたとき、車両に積まれてからの期限の残りが多いほどその1個の割増運賃と町の経験値を増やします（残り50%以上で最大×1.3、残り0%で×1.0、その間は直線。期限切れは×1.0（割増なし）で、バニラと同じく町の「配達」の評価は下がります）。ご褒美は町・品目ごとに、直近12か月で需要の量までの個数だけです。距離と速さは使わず、バニラの供給の評価は変えません。産業への配送には付きません。期限は作られた時刻ではなく車両に積まれた時刻から数えるので、駅で積み込みを待った時間は数えません。",
+	en = "When perishable cargo (deadline 1286 s or less: meat, beverages, fish, vegetables and grain in vanilla; other mods' cargo by the same rule; vanilla towns never demand grain, so grain earns nothing) reaches a town building, the more of its deadline is left since it was loaded onto a vehicle, the more that item earns: a freight surcharge and extra town experience (up to x1.3 with half the time or more left, x1.0 at none left, in a straight line between; late items x1.0 (no surcharge) and, as in vanilla, they lower the town's delivery rating). Over the last 12 months, only up to the demand per town and cargo type. Distance and speed play no part, and vanilla's supply rating is unchanged. Deliveries to industries get nothing. The deadline is counted from loading, not from when the item was made, so time spent waiting at the station does not count.",
 }
 F.defaultEnabled = true
 
@@ -109,10 +117,10 @@ F.params = {
 	},
 	{
 		key = "xp_max",
-		name = { ja = "経験値の倍率の最大", en = "Experience at most" },
+		name = { ja = "町の経験値の倍率の最大", en = "Town experience at most" },
 		tooltip = {
-			ja = "期限の残りが「最大になる残り」以上のとき、その1個のバニラの経験値に掛ける倍率（増えた分を月1回まとめて町に足します）。×1.0 で経験値を増やしません。",
-			en = "The multiplier on that item's vanilla experience when at least the \"full from\" share of the deadline is left (the extra goes to the town once a month). \"None\": no extra experience.",
+			ja = "期限の残りが「最大になる残り」以上のとき、その1個が届いたときの町の経験値（バニラの値）に掛ける倍率。増えた分は月1回まとめて町の経験値に加算します。×1.0 では増やしません。",
+			en = "The multiplier on the town experience that item gives in vanilla when at least the \"full from\" share of the deadline is left; the extra goes to the town once a month. \"None\": no extra town experience.",
 		},
 		values = {
 			{ value = 1.0, ja = "×1.0（なし）", en = "x1.0 (none)" },
@@ -142,8 +150,8 @@ F.params = {
 		key = "cap",
 		name = { ja = "ご褒美の上限", en = "Bonus up to" },
 		tooltip = {
-			ja = "町・品目ごとに、月にご褒美が付く個数の上限。需要の量（町ウィンドウの「供給/需要」の右の数）が月の個数かはゲーム内で確かめ中なので、2倍と上限なしも選べます。",
-			en = "How many items of a cargo type per town and month can earn the bonus. Whether the demand (the right-hand number of \"supply / demand\" in the town window) is a monthly amount is still being checked in game, so x2 and no cap can be chosen too.",
+			ja = "町・品目ごとに、直近12か月でご褒美が付く個数の上限。",
+			en = "How many items per town and cargo type can earn the bonus over the last 12 months.",
 		},
 		values = {
 			{ value = 1, ja = "需要の量まで", en = "The demand" },
@@ -171,12 +179,22 @@ local FLUSH_ITEMS = 200
 -- copies the state; a write copies it back, so reads come more often
 -- than writes)
 local SYNC_SECS = 2
--- A pair (town, type) in the last half of its cap (at least NEAR_CAP
--- items) has the state read at its first item of an event and this
--- worker's counts written at the end of it: the workers' counts meet there,
--- so the cap is passed by at most what the others counted in the last
--- SYNC_SECS. A pair seen full is not read again that month, so a pair
--- costs these round trips only while its second half fills.
+-- A pair (town, type) near its cap (the last NEAR_CAP, FLUSH_ITEMS or
+-- half a month's share of the cap, cap / 24, whichever is most) has the
+-- state read at its first item of an event and this worker's counts
+-- written at the end of it: the workers' counts meet there, so the cap is
+-- passed by roughly at most what another worker counted and had not
+-- written yet (it writes at FLUSH_ITEMS items or FLUSH_SECS seconds, and
+-- at once in the window: the window is at least FLUSH_ITEMS so a whole
+-- unwritten buffer cannot carry a worker across it unseen), besides what
+-- came in the up to SYNC_SECS a read can be old. The cap counts 12
+-- months, so a pair supplied steadily sits above half of it all year; a
+-- window of half the cap (as when it counted one month) would cost these
+-- round trips on nearly every event. A pair seen full is not read again
+-- that month. The read (and its write) comes at most every SYNC_SECS a
+-- worker, not a pair: one read renews every pair's counts, and a worker
+-- serving many small pairs (all in the window) must not read and write
+-- the whole state at the event of each.
 local NEAR_CAP = 20
 local FLUSH_SECS = 5
 -- the first items of each load logged with the raw time numbers
@@ -250,8 +268,9 @@ end
 
 local function init()
 	-- tells a buffer of this save from one a reused Lua state kept from a
-	-- save loaded before
-	return { token = string.format("%d-%d", os.time(), math.random(1, 1000000000)), cur = newCur(), carry = {}, first = 0 }
+	-- save loaded before; hist: the closed months' rewarded items
+	-- (model.pushMonth), what the 12-month cap counts besides the open month
+	return { token = string.format("%d-%d", os.time(), math.random(1, 1000000000)), cur = newCur(), carry = {}, first = 0, hist = {} }
 end
 
 ------------------------------------------------------------------------
@@ -341,21 +360,42 @@ local buf = nil
 -- month this worker last saw closed in the state
 local knownClosed = nil
 
-local function copy2(t)
-	local out = {}
-	for k, v in pairs(type(t) == "table" and t or {}) do
-		if type(v) == "table" then
-			local inner = {}
-			for k2, v2 in pairs(v) do inner[k2] = v2 end
-			out[k] = inner
-		end
-	end
-	return out
-end
-
 -- the save and load the caches above were filled in (a Lua state can
 -- outlive a load: building ids and demands of another save must not be used)
 local cacheKey = nil
+
+local function add2(t, a, b, n)
+	t[a] = t[a] or {}
+	t[a][b] = (t[a][b] or 0) + n
+end
+
+-- The items rewarded in the 12 months ending with month, as the state
+-- holds them, as { past = [town][cargo], open = [town][cargo] } (read
+-- through usedOf, never written): past the closed months, open the
+-- state's open month's paid when it is one of the 12 (month itself, or
+-- one before it an update has not closed yet: a worker can reach a new
+-- month first). past is the sum the close kept for the open month (win)
+-- when it is for this month, so a read does not walk hist; otherwise (a
+-- worker ahead of the close, or still on a closed month) hist is summed.
+local function windowOf(s, month)
+	local win = s.win
+	local past
+	if type(win) == "table" and tonumber(win.m) == month and type(win.t) == "table" then
+		past = win.t
+	else
+		past = model.windowCounts(s.hist, month)
+	end
+	local open = tonumber(s.month)
+	local paid = type(s.cur) == "table" and s.cur.paid or nil
+	if not (open and open <= month and open > month - model.WINDOW and type(paid) == "table") then paid = {} end
+	return { past = past, open = paid }
+end
+
+-- the sums of the closed months for month, kept at a close (and after a
+-- late buffer changed hist)
+local function keepWin(s, month)
+	s.win = { m = month, t = model.windowCounts(s.hist, month) }
+end
 
 local function newBuf(ctx, month)
 	local s = ctx.state:get()
@@ -376,15 +416,16 @@ local function newBuf(ctx, month)
 	end
 	local first = tonumber(s.first) or 0
 	if s.firstStamp ~= stamp then first = 0 end
-	local open = tonumber(s.month) == month and type(s.cur) == "table"
-	return { token = s.token, stamp = stamp, month = month, base = open and copy2(s.cur.used) or {},
-		used = {}, paid = {}, xp = {}, demand = {}, full = {}, nearAt = {}, stats = newStats(), n = 0, pending = false, since = os.time(), readAt = os.time(),
+	return { token = s.token, stamp = stamp, month = month, base = windowOf(s, month),
+		used = {}, paid = {}, xp = {}, demand = {}, full = {}, nearReadAt = 0, stats = newStats(), n = 0, pending = false, since = os.time(), readAt = os.time(),
 		firstDone = first >= FIRST_MAX or broken }
 end
 
-local function add2(t, a, b, n)
-	t[a] = t[a] or {}
-	t[a][b] = (t[a][b] or 0) + n
+-- add2 into a saved table: a value that is not a count (a broken save)
+-- starts again from 0 rather than fail the write
+local function addSaved(t, a, b, n)
+	if type(t[a]) ~= "table" then t[a] = {} end
+	t[a][b] = model.count(t[a][b]) + n
 end
 
 local function flush(ctx)
@@ -397,8 +438,12 @@ local function flush(ctx)
 		return
 	end
 	local open = tonumber(s.month)
-	-- a month no update has opened yet: kept until one has
-	if open and buf.month > open then return end
+	-- a month no update has opened yet: kept until one has (and not tried
+	-- again before FLUSH_SECS: every event would read the state for it)
+	if open and buf.month > open then
+		buf.since = os.time()
+		return
+	end
 	s.cur = type(s.cur) == "table" and s.cur or newCur()
 	local cur = s.cur
 	cur.used = type(cur.used) == "table" and cur.used or {}
@@ -409,10 +454,10 @@ local function flush(ctx)
 	buf.stats.flushes = buf.stats.flushes + 1
 	if open == nil or buf.month == open then
 		for t, list in pairs(buf.used) do
-			for c, n in pairs(list) do add2(cur.used, t, c, n) end
+			for c, n in pairs(list) do addSaved(cur.used, t, c, n) end
 		end
 		for t, list in pairs(buf.paid) do
-			for c, n in pairs(list) do add2(cur.paid, t, c, n) end
+			for c, n in pairs(list) do addSaved(cur.paid, t, c, n) end
 		end
 		for t, list in pairs(buf.demand) do
 			cur.demand[t] = type(cur.demand[t]) == "table" and cur.demand[t] or {}
@@ -422,16 +467,36 @@ local function flush(ctx)
 		end
 		addStats(cur.st, buf.stats)
 	else
-		-- a month already closed: its counts no longer cap anything; the
-		-- items are counted so the line shows how many came late
+		-- a month already closed: the items are counted so the line shows
+		-- how many came late, and those rewarded join that month in hist,
+		-- where they still cap the next 11 months
 		cur.st.lateItems = (tonumber(cur.st.lateItems) or 0) + buf.stats.fresh + buf.stats.industry
 		cur.st.flushes = (tonumber(cur.st.flushes) or 0) + 1
+		local into = nil
+		for _, e in ipairs(type(s.hist) == "table" and s.hist or {}) do
+			if type(e) == "table" and tonumber(e.m) == buf.month and type(e.paid) == "table" then
+				into = e
+				break
+			end
+		end
+		-- a month closed with nothing rewarded written has no entry
+		if not into and next(buf.paid) ~= nil and buf.month > open - model.WINDOW then
+			s.hist = model.pushMonth(s.hist, buf.month, buf.paid, open)
+		elseif into then
+			for t, list in pairs(buf.paid) do
+				for c, n in pairs(list) do
+					if type(into.paid[t]) ~= "table" then into.paid[t] = {} end
+					into.paid[t][c] = model.count(into.paid[t][c]) + n
+				end
+			end
+		end
+		if next(buf.paid) ~= nil and open then keepWin(s, open) end
 	end
 	-- experience earned is never dropped: a late buffer's goes with the
 	-- open month
 	for t, x in pairs(buf.xp) do cur.xp[t] = (tonumber(cur.xp[t]) or 0) + x end
 	ctx.state:set(s)
-	if open == nil or buf.month == open then buf.base = copy2(cur.used) end
+	if open == nil or buf.month == open then buf.base = windowOf(s, buf.month) end
 	buf.used, buf.paid, buf.xp, buf.demand, buf.stats = {}, {}, {}, {}, newStats()
 	buf.n, buf.pending, buf.since, buf.readAt = 0, false, os.time(), os.time()
 end
@@ -448,7 +513,9 @@ local function sync(ctx)
 		buf = nil
 		return
 	end
-	if tonumber(s.month) == buf.month and type(s.cur) == "table" then buf.base = copy2(s.cur.used) end
+	-- also before an update has opened buf.month: the month still open in
+	-- the state is one of buf.month's 12
+	buf.base = windowOf(s, buf.month)
 end
 
 local function ensureBuf(ctx, month)
@@ -457,10 +524,14 @@ local function ensureBuf(ctx, month)
 	buf = newBuf(ctx, month)
 end
 
+-- the items rewarded of a pair in the 12 months, as this worker sees
+-- them: the state's at its last read and its own not yet written
 local function usedOf(t, c)
-	local b = buf.base[t] and buf.base[t][c] or 0
-	local u = buf.used[t] and buf.used[t][c] or 0
-	return b + u
+	local past, open = buf.base.past, buf.base.open
+	local p = type(past[t]) == "table" and model.count(past[t][c]) or 0
+	local o = type(open[t]) == "table" and model.count(open[t][c]) or 0
+	local u = buf.paid[t] and buf.paid[t][c] or 0
+	return p + o + u
 end
 
 ------------------------------------------------------------------------
@@ -494,7 +565,7 @@ local function logFirst(ctx, x)
 	s.first, s.firstStamp = k + 1, buf.stamp
 	ctx.state:set(s)
 	if s.first >= FIRST_MAX then buf.firstDone = true end
-	ctx.log.info(string.format("item sample %d/%d: %s (type %s, deadline %s s, adjusted %s s), now %s, startTime %s, pickupTime %s, extension %s, age %s ms, left %s%s, to %s, demand %s supply %s used %s, fare x%s, xp x%s",
+	ctx.log.info(string.format("item sample %d/%d: %s (type %s, deadline %s s, adjusted %s s), now %s, startTime %s, pickupTime %s, extension %s, age %s ms, left %s%s, to %s, demand %s supply %s rewarded 12m %s, fare x%s, xp x%s",
 		s.first, FIRST_MAX, x.info.name, tostring(x.ct), num(x.info.rawSeconds), num(x.info.adjSeconds), num(x.now, "%d"),
 		tostring(x.start), tostring(x.pickup), tostring(x.ext), x.now and tonumber(x.pickup) and num(x.now - tonumber(x.pickup), "%d") or "-",
 		x.share and string.format("%.0f%%", 100 * x.share) or "-", x.late and " (late)" or "",
@@ -525,7 +596,7 @@ local function handle(ctx, param)
 	local n = engine.maxn(items)
 	local st = buf.stats
 	local out, any = {}, false
-	local synced, nearAny = {}, false
+	local nearAny = false
 	for i = 1, n do
 		local item = items[i]
 		if item ~= nil then
@@ -575,15 +646,12 @@ local function handle(ctx, param)
 							if d <= 0 then st.noDemand = st.noDemand + 1 end
 							local limit = d * capF
 							local pk = tk .. ":" .. ck
-							if capF > 0 and d > 0 and not buf.full[pk] and not synced[pk] and used >= limit - math.max(NEAR_CAP, limit / 2) and used < limit
-								and os.time() - (buf.nearAt[pk] or 0) >= SYNC_SECS then
-								-- once per pair and event at most: the read sees every
-								-- worker that flushed, and a pair found full is not
-								-- read again this month
-								-- at most once per SYNC_SECS a pair: one that stays in
-								-- the window (supply steady below the demand) must
-								-- not cost a round trip on every event
-								synced[pk], nearAny, buf.nearAt[pk] = true, true, os.time()
+							local near = capF > 0 and d > 0 and not buf.full[pk] and used >= limit - math.max(NEAR_CAP, FLUSH_ITEMS, limit / (2 * model.WINDOW)) and used < limit
+							if near and os.time() - buf.nearReadAt >= SYNC_SECS then
+								-- the read sees every worker that flushed, and a pair
+								-- found full is not read again this month; at most
+								-- once per SYNC_SECS a worker (NEAR_CAP)
+								nearAny, buf.nearReadAt = true, os.time()
 								st.capReads = st.capReads + 1
 								sync(ctx)
 								if not buf then return any and out or nil end
@@ -592,13 +660,12 @@ local function handle(ctx, param)
 						end
 						if model.inDemand(used, d, capF) then
 							st.inDemand = st.inDemand + 1
-							add2(buf.paid, tk, ck, 1)
 						else
 							if d ~= nil and capF > 0 then buf.full[tk .. ":" .. ck] = true end
 							st.over = st.over + 1
 							fm, xm = 1, 1
 						end
-						-- every perishable item fills the demand, a late one too
+						-- every perishable item, for the month line's pairs
 						add2(buf.used, tk, ck, 1)
 						local xp = 0
 						if xm > 1 and info.tier then
@@ -606,7 +673,15 @@ local function handle(ctx, param)
 							buf.xp[tk] = (buf.xp[tk] or 0) + xp
 							st.xpRaw = st.xpRaw + xp
 						end
-						if fm > 1 or xp > 0 then st.rewarded = st.rewarded + 1 end
+						if fm > 1 or xp > 0 then
+							st.rewarded = st.rewarded + 1
+							-- what the cap counts (usedOf): rewarded items only. One
+							-- over the cap is not, so the count stays at the cap and a
+							-- flooded pair earns again when its old months leave the
+							-- ring; a late one (x1) is not, so late deliveries never
+							-- use up the cap of a line made faster (D-20261129-16)
+							add2(buf.paid, tk, ck, 1)
+						end
 					end
 					if fm > 1 then
 						out[i], any = fm, true
@@ -658,7 +733,7 @@ end
 -- Closes month m into s and returns the experience to send; nothing is
 -- sent here (the caller saves the close first, so a failure after the
 -- sends cannot pay the same month again).
-local function closeMonth(ctx, s, m)
+local function closeMonth(ctx, s, m, now)
 	local cur = type(s.cur) == "table" and s.cur or newCur()
 	local st = type(cur.st) == "table" and cur.st or newStats()
 	s.carry = type(s.carry) == "table" and s.carry or {}
@@ -687,20 +762,23 @@ local function closeMonth(ctx, s, m)
 			end
 		end
 	end
-	-- items paid past the cap all the same: workers that judged on counts
-	-- not yet written by the others (the cap as set now)
+	-- items rewarded past the cap all the same: workers that judged on
+	-- counts not yet written by the others (the cap as set now)
 	local capF = tonumber(ctx.options.cap) or 1
 	local overPaid = 0
 	local paid = type(cur.paid) == "table" and cur.paid or {}
+	-- the cap counts the 12 months: what the 11 before m already held
+	local before = model.windowCounts(s.hist, m)
 	-- the pairs with most items: delivered against base's demand
 	local pairsList = {}
 	for t, l in pairs(type(cur.used) == "table" and cur.used or {}) do
 		for c, u in pairs(l) do
 			local ds = cur.demand and cur.demand[t] and cur.demand[t][c]
 			local d = type(ds) == "table" and tonumber(ds[1]) or nil
-			local p = paid[t] and tonumber(paid[t][c]) or 0
-			if d and capF > 0 then overPaid = overPaid + math.max(0, p - math.max(0, math.ceil(d * capF))) end
-			pairsList[#pairsList + 1] = { u, t, c, ds }
+			local p = type(paid[t]) == "table" and model.count(paid[t][c]) or 0
+			local had = before[t] and before[t][c] or 0
+			if d and capF > 0 then overPaid = overPaid + math.max(0, p - math.max(0, math.ceil(d * capF) - had)) end
+			pairsList[#pairsList + 1] = { u, t, c, ds, had + p }
 		end
 	end
 	st.overPaid = overPaid
@@ -709,13 +787,15 @@ local function closeMonth(ctx, s, m)
 	local top = {}
 	-- names only for the pairs shown
 	for i = 1, math.min(LOG_PAIRS, #pairsList) do
-		local u, t, c, ds = pairsList[i][1], pairsList[i][2], pairsList[i][3], pairsList[i][4]
+		local u, t, c, ds, r12 = pairsList[i][1], pairsList[i][2], pairsList[i][3], pairsList[i][4], pairsList[i][5]
 		local info = cargoCache[tonumber(c)]
-		top[i] = string.format("%s/%s %d of %s (supply %s)", engine.nameOf(tonumber(t) or t), (info and info.name) or c, u,
-			type(ds) == "table" and num(ds[1]) or "?", type(ds) == "table" and num(ds[2]) or "?")
+		-- items of the month against the demand, then the rewarded of the
+		-- 12 months ending with it: what the cap compares
+		top[i] = string.format("%s/%s %d of %s (supply %s) rewarded 12m %d", engine.nameOf(tonumber(t) or t), (info and info.name) or c, u,
+			type(ds) == "table" and num(ds[1]) or "?", type(ds) == "table" and num(ds[2]) or "?", r12)
 	end
 	local fareN = tonumber(st.fareN) or 0
-	local detail = string.format("month %s: items %d (to towns %d, elsewhere %d) | perishable to towns %d: in demand %d, over %d (no demand %d), in demand past the cap %d (cap reads %d), demand unread %d, rewarded %d | elsewhere %d, surcharged %d | left late/0-25/25-50/50-75/75-100%%: %d/%d/%d/%d/%d, no share %d | fare x%s avg, +%s money | xp raw %s, sent %d to %d towns%s | reads/item %s, flushes %d, late items %d | town/cargo items of demand: %s",
+	local detail = string.format("month %s: items %d (to towns %d, elsewhere %d) | perishable to towns %d: in demand %d, over %d (no demand %d), rewarded past the cap %d (cap reads %d), demand unread %d, rewarded %d | elsewhere %d, surcharged %d | left late/0-25/25-50/50-75/75-100%%: %d/%d/%d/%d/%d, no share %d | fare x%s avg, +%s money | xp raw %s, sent %d to %d towns%s | reads/item %s, flushes %d, late items %d | town/cargo items of demand: %s",
 		tostring(m), st.items or 0, st.toTown or 0, st.toOther or 0, st.fresh or 0, st.inDemand or 0, st.over or 0, st.noDemand or 0,
 		overPaid, st.capReads or 0, st.demandUnknown or 0, st.rewarded or 0, st.industry or 0, st.industryRewarded or 0,
 		st.h1 or 0, st.h2 or 0, st.h3 or 0, st.h4 or 0, st.h5 or 0, st.badTime or 0,
@@ -725,6 +805,8 @@ local function closeMonth(ctx, s, m)
 		#top > 0 and table.concat(top, ", ") or "none")
 	-- once a month, and only when perishables were delivered
 	ctx.log.over("perishable items", (st.fresh or 0) + (st.industry or 0), 0, detail:sub(1, LOG_CHUNK))
+	s.hist = model.pushMonth(s.hist, m, paid, now)
+	keepWin(s, now)
 	s.cur = newCur()
 	return sends
 end
@@ -750,11 +832,14 @@ F.gameScript = {
 		end
 		local m = tonumber(s.month)
 		if m == nil or m > month then
-			-- first month (a partial one) or an older save: start counting
+			-- first month (a partial one) or an older save: start counting;
+			-- a clock gone back would find its own months in hist and
+			-- count them twice, so the 12 months start over too
 			s.month, s.cur = month, newCur()
+			if m ~= nil then s.hist, s.win = {}, nil end
 			ctx.state:set(s)
 		elseif m < month then
-			local sends = closeMonth(ctx, s, m)
+			local sends = closeMonth(ctx, s, m, month)
 			s.month = month
 			ctx.state:set(s)
 			for _, x in ipairs(sends) do arrivals.send(x[1], x[2]) end
@@ -886,7 +971,7 @@ local function vehicleCard(ctx, entity)
 	local lang = text.language()
 	return card.build({
 		tr = function(k) return text.get(F.id, k, card.STRINGS[k], lang) end,
-		now = now, cargos = cargos,
+		lang = lang, now = now, cargos = cargos,
 		fareMax = tonumber(o.fare_max) or model.DEFAULT_MAX, fullAt = tonumber(o.full_at) or model.DEFAULT_FULL_AT,
 	})
 end

@@ -219,3 +219,33 @@ T.test("options: a hidden feature stays off even when the game hands it 2 (on)",
 	T.eq(o.s.enabled, true, "not hidden: on as handed")
 	T.eq(T.registry.options(fs, { h = "2" }).h.enabled, false, "a numeric string too")
 end)
+
+-- alwaysModifiers (D-20261211-08 addendum 1: emission_factors keeps the
+-- town pollution rating formula whether it is on or off)
+T.test("alwaysModifiers: installed on or off, after the feature's own, in index order; not for a hidden feature; checked", function()
+	local order = {}
+	local function step(tag)
+		return function(_, d, ctx)
+			order[#order + 1] = tag .. ":" .. tostring(ctx.options.enabled)
+			return d
+		end
+	end
+	local a = feature("a", { defaultEnabled = false, modifiers = { loadModel = step("a.own") }, alwaysModifiers = { loadModel = step("a.always") } })
+	local b = feature("b", { modifiers = { loadModel = step("b.own") }, alwaysModifiers = { loadModel = step("b.always") } })
+	local h = feature("h", { defaultEnabled = false, hidden = true, alwaysModifiers = { loadModel = step("h.always") } })
+	local c = feature("c", { alwaysModifiers = { loadModel = step("c.always") } })
+	local w = T.mock.world()
+	local n = T.dispatch.installModifiers({ a, b, h, c }, R.options({ a, b, h, c }, {}), addModifier)
+	T.eq(n, 1, "one kind")
+	w.applyModifiers("loadModel", "m.mdl", {})
+	T.eq(table.concat(order, " "), "a.always:false b.own:true b.always:true c.always:true")
+	-- every feature off: the always ones still go in
+	order = {}
+	w = T.mock.world()
+	T.dispatch.installModifiers({ a, b, c }, R.options({ a, b, c }, { a = 1, b = 1, c = 1 }), addModifier)
+	w.applyModifiers("loadModel", "m.mdl", {})
+	T.eq(table.concat(order, " "), "a.always:false b.always:false c.always:false")
+	T.eq(#R.validate(feature("a", { alwaysModifiers = { loadModel = function() end } }), "a"), 0)
+	T.truthy(#R.validate(feature("a", { alwaysModifiers = { loadModel = true } }), "a") > 0)
+	T.truthy(#R.validate(feature("a", { alwaysModifiers = { [1] = function() end } }), "a") > 0)
+end)

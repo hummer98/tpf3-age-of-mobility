@@ -1,8 +1,8 @@
 -- Takes vanilla's prospecting out of the build menu and the company
 -- window's rank rewards (decision D-20261119-07). Raw industries were to
--- be had both ways, and the attraction (industry_closure) brings one at
--- once and for sure, so a 6 month search that may find nothing had no
--- reason left. Raw industries are attracted from the perks' "Prospecting"
+-- be had both ways, and the attraction (industry_closure) builds one on
+-- the edge of the town or gives the money back, so a 6 month search that
+-- may find nothing had no reason left. Raw industries are attracted from the perks' "Prospecting"
 -- tab, the place players know (industry_closure/attract_tool.lua), and
 -- processing works from "Industry attraction".
 -- Scope: every company_exploration resource loses its requiredTags and
@@ -22,8 +22,8 @@ local F = {}
 F.id = "prospecting_off"
 F.name = { ja = "バニラの資源調査を無効化", en = "No vanilla prospecting" }
 F.description = {
-	ja = "バニラの資源調査（会社のランクの報酬。資源ごとに1回きりで、6か月のうちに見つかるかどうかは運次第）を、建設メニューと会社のランクの報酬の一覧から外します。原料の産業は資源調査でも誘致でも手に入り、誘致ならすぐ・必ず建つので、資源調査を選ぶ理由がないためです。原料の産業は、「産業の閉鎖と誘致」がオンなら、建設メニューのパーク（トロフィー）の「資源調査」タブで誘致します（ほかの誘致と同じく、すぐ・必ず、費用とクールダウンあり。オフのときは、バニラが自然に出す原料の産業だけになります）。進行中の資源調査はそのまま続きます。オフならバニラと同じです（資源調査のタブにバニラの項目も並びます）。",
-	en = "Takes vanilla's prospecting (a company rank reward: once per resource, and the industry may or may not be found within 6 months) out of the build menu and the company rank rewards. Raw industries could be had both by prospecting and by attracting, and an attraction brings one at once and for sure, so prospecting had no reason left. With \"Closing and attracting industries\" on, raw industries are attracted from the \"Prospecting\" tab of the build menu's perks (the trophy) instead, like any other attraction: at once and for sure, for money and with a cooldown (with it off, only the raw industries vanilla places by itself appear). A prospection already under way goes on. Off: as in vanilla (vanilla's items are listed in the Prospecting tab as well).",
+	ja = "バニラの資源調査（会社のランクの報酬。資源ごとに1回きりで、6か月のうちに見つかるかどうかは運次第）を、建設メニューと会社のランクの報酬の一覧から外します。「産業の閉鎖と誘致」がオンなら、建設メニューのパーク（トロフィー）の「資源調査」タブで、原料の産業を誘致できます（ほかの誘致と同じく、費用と次の誘致の条件があります）。「産業の閉鎖と誘致」がオフのときは、バニラが自然に出す原料の産業だけになります。この機能をオフにすると、バニラと同じになります（資源調査のタブにバニラの項目も並びます）。",
+	en = "Takes vanilla's prospecting (a company rank reward: once per resource, and the industry may or may not be found within 6 months) out of the build menu and the company rank rewards. With \"Closing and attracting industries\" on, raw industries are attracted from the \"Prospecting\" tab of the build menu's perks (the trophy), like any other attraction: for money and with the next attraction's condition. With that feature off, only the raw industries vanilla places by itself appear. With this feature off, it is as in vanilla (vanilla's items are listed in the Prospecting tab as well).",
 }
 F.defaultEnabled = true
 

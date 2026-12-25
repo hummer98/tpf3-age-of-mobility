@@ -38,16 +38,16 @@ M.TEXTS = {
 	-- the rail hint (express_fare's rules)
 	rail_heading = { ja = "速い列車には特急料金", en = "Express fares for fast trains" },
 	rail_1 = {
-		ja = "鉄道の路線は、毎月、停車込みの平均速度で認定されます。",
-		en = "Every month, each railway line is rated by its average speed with stops.",
+		ja = "鉄道の路線は、毎月、走行時の平均速度で認定されます。",
+		en = "Every month, each railway line is rated by its average running speed.",
 	},
 	rail_2 = {
-		ja = "特急の基準以上なら「特急」、その0.8倍以上なら「急行」になり、乗客全員の運賃に割増が付きます。",
-		en = "At or above the limited express threshold a line is a limited express, at 0.8 of it or more an express; either way every passenger's fare gets a surcharge.",
+		ja = "特急の基準以上なら「特急」、急行の基準以上なら「急行」になり、乗客全員の運賃に割増が付きます。",
+		en = "At or above the limited express threshold a line is a limited express, at or above the express threshold an express; either way every passenger's fare gets a surcharge.",
 	},
 	rail_3 = {
-		ja = "基準は、その時代の自家用車の速さで決まり、時代とともに上がります。",
-		en = "The threshold follows the era's car speed, so it rises over the years.",
+		ja = "特急の基準は時代とともに上がります。届かなくなったら、停車駅を減らすか、速い新型の車両に入れ替えましょう。",
+		en = "The limited express threshold rises with the era; when a line falls short, cut its stops or move it to faster new trains.",
 	},
 	rail_4 = {
 		ja = "路線ウィンドウの「特急料金」のセクションで、今の認定・基準・割増率が見られます。",

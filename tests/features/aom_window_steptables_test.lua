@@ -219,14 +219,14 @@ T.test("the pollution tab: each table under its heading, one note per kind after
 	local rt, rs = {}, {}
 	for _, b in ipairs(tab.blocks) do if b.kind == "rule" then rt[#rt + 1] = b.cond; rs[#rs + 1] = tostring(b.res) end end
 	local all = table.concat(rt, "\n")
-	T.truthy(all:find("加工産業で、貨物を消費している間", 1, true), all)
-	T.truthy(all:find("増産すると", 1, true))
-	T.truthy(all:find("原料産業の定員", 1, true), all)
+	T.truthy(all:find("加工産業の増産", 1, true), all)
+	T.truthy(all:find("増産と公害", 1, true))
+	T.truthy(all:find("原料産業の労働者の定員", 1, true), all)
 	local res = table.concat(rs, "\n")
 	T.truthy(res:find("労働者の定員が増え", 1, true), res)
 	T.truthy(res:find("30・40・50・60・80・100・150人", 1, true), res)
 	T.eq(res:find("食品・繊維・紙の工場」と同じ品目", 1, true), nil, "the bridge's row replaced")
-	-- each row in its own table: "at a processing industry" is the boost's,
+	-- each row in its own table: the processing industries' row is the boost's,
 	-- pollution control's first row is every industry's
 	local byTable = {}
 	local function walkT(t, seen)
@@ -240,11 +240,11 @@ T.test("the pollution tab: each table under its heading, one note per kind after
 		for _, v in pairs(t) do walkT(v, seen) end
 	end
 	walkT(tabs, {})
-	T.truthy(byTable.boost and byTable.boost:find("加工産業で、貨物を消費している間", 1, true), tostring(byTable.boost))
-	T.truthy(byTable.boost:find("原料産業の定員", 1, true))
-	T.truthy(byTable.pollution and byTable.pollution:find("^貨物を消費している間"), tostring(byTable.pollution))
-	T.eq(byTable.pollution:find("加工産業で", 1, true), nil)
-	T.truthy(all:find("\n原料産業\n", 1, true) or all:find("^原料産業\n") or all:find("\n原料産業$"), all)
+	T.truthy(byTable.boost and byTable.boost:find("加工産業の増産", 1, true), tostring(byTable.boost))
+	T.truthy(byTable.boost:find("原料産業の労働者の定員", 1, true))
+	T.truthy(byTable.pollution and byTable.pollution:find("^公害対策の効き目"), tostring(byTable.pollution))
+	T.eq(byTable.pollution:find("加工産業", 1, true), nil)
+	T.truthy(all:find("\n原料産業の増産\n", 1, true), all)
 	T.eq(all:find("原料産業がもともと持つバニラのブースター", 1, true), nil, "the row of before replaced")
 end)
 
@@ -324,4 +324,16 @@ T.test("aom-ui's review: a levels table's heading white with more room above, th
 	end
 	T.eq(steps, 6, "pollution control's two tables and the boost's four")
 	T.truthy(others > 0)
+end)
+
+-- D-20261215-01: the levels table follows pollution.STEPS (f and year) by
+-- itself; the numbers the player sees, written out
+T.test("D-20261215-01: pollution control's table shows -30% to -97% and level 1 from 1910, level 2 from 1930", function()
+	for gi = 1, 2 do
+		local st = view.stepTables(input(), ui(), "pollution")[gi].table
+		local eff, yrs = {}, {}
+		for i, r in ipairs(st.rows) do eff[i], yrs[i] = r.effect, r.year end
+		T.eq(table.concat(eff, ","), "-30%,-40%,-60%,-64%,-82%,-88%,-97%", "table " .. gi)
+		T.eq(table.concat(yrs, ","), "1910,1930,1950,1970,1990,2010,2030", "table " .. gi)
+	end
 end)

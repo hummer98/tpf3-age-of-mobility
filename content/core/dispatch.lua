@@ -6,6 +6,7 @@ local logs = require "hummer_age_of_mobility::/core/log.lua"
 local State = require "hummer_age_of_mobility::/core/state.lua"
 local perf = require "hummer_age_of_mobility::/core/perf.lua"
 local retired = require "hummer_age_of_mobility::/core/retired.lua"
+local billRing = require "hummer_age_of_mobility::/core/bill_ring.lua"
 
 local M = {}
 
@@ -30,7 +31,9 @@ M.PERF_CHECK_EVERY = 25
 -- and era_and_region's region), as the setting is all there is at load.
 -- load (load time only, nil elsewhere): { configDict = plain table, see
 -- registry.configDictFrom } as ctx.configDict.
-local function ctxFor(f, opts, peek, load)
+-- ring (game script and GUI, nil at load): ctx.ring, AoM's own bookings
+-- by month column (core/bill_ring.lua handle; add does nothing in the GUI).
+local function ctxFor(f, opts, peek, load, ring)
 	local function isOn(id)
 		local o = opts and opts[id]
 		if type(o) ~= "table" then return nil end
@@ -51,7 +54,7 @@ local function ctxFor(f, opts, peek, load)
 		for k, v in pairs(load.configDict) do dict[k] = v end
 	end
 	return { id = f.id, options = opts and opts[f.id] or { enabled = false }, log = logs.named(f.id), peek = peek, isOn = isOn,
-		optionsOf = optionsOf, configDict = dict }
+		optionsOf = optionsOf, configDict = dict, ring = ring }
 end
 
 ------------------------------------------------------------------------
@@ -95,17 +98,29 @@ end
 -- load: { configDict } for ctx.configDict (optional).
 function M.installModifiers(features, opts, addModifierFn, load)
 	perf.configure(opts)
+	registry.noteLoadOptions(opts)
 	-- a load without preRunFn starts its measurement here
 	if not perf.loadOpen() then perf.resetLoad() end
 	local kinds, order = {}, {}
-	for _, f in ipairs(registry.enabled(features, opts)) do
-		local ctx = ctxFor(f, opts, nil, load)
-		for kind, fn in pairs(f.modifiers or {}) do
-			if not kinds[kind] then
-				kinds[kind] = {}
-				order[#order + 1] = kind
+	local on = {}
+	for _, f in ipairs(registry.enabled(features, opts)) do on[f] = true end
+	-- index order; a feature's alwaysModifiers go in on or off (not for a
+	-- hidden one: kept in the mod, but never doing anything), after its
+	-- own modifiers
+	for _, f in ipairs(features or {}) do
+		local sets = {}
+		if on[f] then sets[#sets + 1] = f.modifiers end
+		if f.hidden ~= true then sets[#sets + 1] = f.alwaysModifiers end
+		local ctx
+		for _, set in ipairs(sets) do
+			for kind, fn in pairs(type(set) == "table" and set or {}) do
+				ctx = ctx or ctxFor(f, opts, nil, load)
+				if not kinds[kind] then
+					kinds[kind] = {}
+					order[#order + 1] = kind
+				end
+				kinds[kind][#kinds[kind] + 1] = safeStep(f, kind, fn, ctx)
 			end
-			kinds[kind][#kinds[kind] + 1] = safeStep(f, kind, fn, ctx)
 		end
 	end
 	-- pairs order differs between runs; sorted, the log reads the same
@@ -363,7 +378,7 @@ function M.script(features, getOptions, onCheck, loadStamp)
 				-- would stay in the save for good.
 				local done = true
 				if gs and gs.onDisable then
-					local ctx = ctxFor(f, opts, peeker(st))
+					local ctx = ctxFor(f, opts, peeker(st), nil, billRing.handle(st))
 					ctx.state = st:feature(f, ctx)
 					done = guarded(f, "onDisable", "onDisable", gs.onDisable, ctx)
 				end
@@ -377,7 +392,7 @@ function M.script(features, getOptions, onCheck, loadStamp)
 		-- undo runs once here, then its slice goes (core/retired.lua)
 		for _, f in ipairs(retired.list) do
 			if core.on[f.id] and not byId[f.id] then
-				local ctx = ctxFor(f, opts, peeker(st))
+				local ctx = ctxFor(f, opts, peeker(st), nil, billRing.handle(st))
 				ctx.state = st:feature(f, ctx)
 				if guarded(f, "onDisable", "onDisable", f.gameScript.onDisable, ctx) then
 					local root = st:root()
@@ -444,10 +459,11 @@ function M.script(features, getOptions, onCheck, loadStamp)
 		if updates % M.CORE_CHECK_EVERY == 0 then bookkeeping(st, state, opts) end
 		updates = updates + 1
 		local peek = peeker(st)
+		local ring = billRing.handle(st)
 		for _, f in ipairs(registry.enabled(features, opts)) do
 			local gs = f.gameScript
 			if gs and gs.update then
-				local ctx = ctxFor(f, opts, peek)
+				local ctx = ctxFor(f, opts, peek, nil, ring)
 				ctx.state = st:feature(f, ctx)
 				guarded(f, "update", "update", gs.update, ctx, dt)
 			end
@@ -473,9 +489,10 @@ function M.script(features, getOptions, onCheck, loadStamp)
 		local result
 		local answers = 0
 		local peek = peeker(st)
+		local ring = billRing.handle(st)
 		for _, f in ipairs(list) do
 			if opts[f.id] and opts[f.id].enabled then
-				local ctx = ctxFor(f, opts, peek)
+				local ctx = ctxFor(f, opts, peek, nil, ring)
 				ctx.state = st:feature(f, ctx)
 				local ok, res = guarded(f, "handleEvent", kind, f.gameScript.handleEvent, ctx, src, id, name, param)
 				if ok and res ~= nil then
@@ -511,6 +528,8 @@ function M.script(features, getOptions, onCheck, loadStamp)
 		local result
 		local answers = 0
 		local peek = peeker(game)
+		-- read only: the GUI's wrapper never writes the game state
+		local ring = billRing.handle(game)
 		-- ctx.gameOn(id): whether the game script has the feature on, from
 		-- its bookkeeping in the saved state (core.on, set from the game
 		-- script's own params); nil while that cannot be told (state
@@ -529,7 +548,7 @@ function M.script(features, getOptions, onCheck, loadStamp)
 		for _, f in ipairs(registry.enabled(features, opts)) do
 			local fn = f.gui and f.gui[hook]
 			if fn then
-				local ctx = ctxFor(f, opts, peek)
+				local ctx = ctxFor(f, opts, peek, nil, ring)
 				ctx.gameState = game:feature(f, ctx)
 				ctx.guiState = gui:guiFeature(f)
 				ctx.gameOn = gameOn

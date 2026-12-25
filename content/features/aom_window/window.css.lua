@@ -7,7 +7,14 @@ local ssu = require "::/gui/main/stylesheetutil.lua"
 -- size per font setting (!font-small / -medium / -large), 1100 wide (a
 -- 1280-unit screen still holds it), 740 / 760 / 800 high. No window can be
 -- resized by the player or fitted to the screen (no API for either).
-local CONTENT_W = 1100
+-- 1240 since the statistics tab (D-20261215-11, replacing D-20261117-47's
+-- 1100): its two columns of tables side by side under a full-width card; a
+-- 1280-unit screen still holds it.
+-- Only that tab uses the width: the others keep the column they had in
+-- the 1100 window (COLUMN_W), left, the rest of the page empty (as the
+-- agreed mock has it), so their text, tables and banner stay as they were.
+local CONTENT_W = 1240
+local COLUMN_W = 1100
 local CONTENT_H = { small = 740, medium = 760, large = 800 }
 -- Window::Content's padding (base's 8), the row of the AoM tag and the
 -- tabs in the window's header (the tab indicators' height and a gap), and
@@ -17,8 +24,12 @@ local WIN_PAD, TABROW_H, FRAME_PAD = 8, 48, 8
 -- the About tab's left and right padding: with the 40 wide tag, the 48 the
 -- tag and its gap took beside the tabs (ui.lua windowHeader)
 local ABOUT_TAB_PAD = 4
+-- the page's frame and the scroll area take the window's width (the
+-- scroll bar at the window's right edge)
 local PAGE_W = CONTENT_W - 2 * WIN_PAD
 local SCROLL_W = PAGE_W - 2 * FRAME_PAD
+-- the scroll area the other tabs' widths come from: the one of the 1100 window
+local COLUMN_SCROLL_W = COLUMN_W - 2 * WIN_PAD - 2 * FRAME_PAD
 -- the page's frame and the scroll area's height for a font setting: the
 -- tall one for the tabs without a footer, the footer under the welcome's
 local function pageH(font) return CONTENT_H[font] - 2 * WIN_PAD - TABROW_H end
@@ -31,14 +42,94 @@ local function tallH(font) return pageH(font) - 2 * FRAME_PAD end
 -- SLACK: a few units spare, so a frame or gap the scroll area may add
 -- does not cut the right edge of the text (horizontal scrolling is off)
 local PAGE_PAD_L, PAGE_PAD_R, SCROLLBAR, SLACK = 8, 12, 8, 4
-local TEXT_W = SCROLL_W - PAGE_PAD_L - PAGE_PAD_R - SCROLLBAR - SLACK
+local TEXT_W = COLUMN_SCROLL_W - PAGE_PAD_L - PAGE_PAD_R - SCROLLBAR - SLACK
+-- The page in the scroll area (aom-page; its padding inside): as wide as
+-- the column of the 1100 window, left, for every tab but statistics, so
+-- what fills its width (the rule and hint boxes) or is centred in it (the
+-- welcome's banner) stays where it was; the statistics tab's page
+-- (aom-page-wide) as wide as the scroll area
+local COLUMN_PAGE_W = COLUMN_SCROLL_W - SCROLLBAR
+local WIDE_PAGE_W = SCROLL_W - SCROLLBAR
+-- the statistics tab's width for its tables (as TEXT_W of the wide page)
+local STATS_W = WIDE_PAGE_W - PAGE_PAD_L - PAGE_PAD_R - SLACK
+-- The statistics tab (stats_ui.lua; the mock of D-20261225-02): a card the
+-- full width with the figures at a glance, table 1 beside table 2, table
+-- 3's two lists beside each other. Each table a card of base's ground, its
+-- rows striped across it (ST.ROW_PAD inside, a 1 frame around); every cell
+-- a fixed width and a ST.CELL_GAP right margin, the names wrapping. The
+-- number columns hold an amount and its header at the large font in every
+-- language (worked out from the texts and the font's advance widths,
+-- 2026-12-25). But one: Spanish and Russian write a billion so long that at
+-- the large font a signed one (about 116) passes the balance column of
+-- table 1; table 3's columns, which leave the room to the lines' names,
+-- hold one up to 9.99 billion because it is written smaller there
+-- (stats.lua M.lineMoney)
+-- (one table: data() holds no more upvalues than Lua allows)
+local ST = { GAP = 8, ROW_PAD = 8, CELL_GAP = 6, FRAME = 1 }
+local function statInner(w) return w - 2 * ST.FRAME - 2 * ST.ROW_PAD end
+ST.inner = statInner
+ST.COLUMN_PAGE_W, ST.WIDE_PAGE_W, ST.STATS_W, ST.COLUMN_SCROLL_W = COLUMN_PAGE_W, WIDE_PAGE_W, STATS_W, COLUMN_SCROLL_W
+-- The two columns (l, r), halves; and tables 1 and 2 when table 1 has the
+-- subsidy column (a carrier has a subsidy: the public transport subsidy
+-- on): a fourth amount needs a wider table 1 (wide), and table 2 (narrow)
+-- has names that can wrap
+ST.HALF_W, ST.WIDE_W = math.floor((STATS_W - ST.GAP) / 2), 688
+ST.SPLIT = { l = ST.HALF_W, r = ST.HALF_W, wide = ST.WIDE_W, narrow = STATS_W - ST.GAP - ST.WIDE_W }
+-- the card on top: the filter (the longest mode at the large font and the
+-- box's arrow), and four figures in the rest, a 1 line right of each.
+-- TOP_CELL_W is a figure's room with its padding, TOP_TEXT_W what its rule
+-- takes: the game adds a padding outside minSize / maxSize (the filter was
+-- pushed 96 out of the card, 2026-12-25)
+ST.TOP_PAD, ST.FILTER_W, ST.TOP_LINE = 12, 210, 1
+ST.TOP_CELL_W = math.floor((STATS_W - 2 * ST.FRAME - (ST.FILTER_W + 2 * ST.TOP_PAD)) / 4) - ST.TOP_LINE
+ST.TOP_TEXT_W = ST.TOP_CELL_W - 2 * ST.TOP_PAD
+-- the AoM tag before an AoM figure (logo.lua: 40 x 24) and its gap
+ST.BADGE_W, ST.BADGE_H, ST.BADGE_GAP = 40, 24, 4
+-- the bars (aom-ui, 2026-12-25): 6 high, table 1's two of a mode 2 apart
+ST.BAR_H, ST.BAR_GAP, ST.BAR_MX = 6, 2, 6
+-- table 1: the name (its longest word), the amounts, the balance (with a
+-- sign); the bars the rest
+ST.T1_NAME_W, ST.T1_NUM_W, ST.T1_SIGNED_W = 139, 106, 110
+ST.T1_BARS_W = statInner(ST.HALF_W) - (ST.T1_NAME_W + ST.CELL_GAP) - 2 * (ST.T1_NUM_W + ST.CELL_GAP) - (ST.T1_SIGNED_W + ST.CELL_GAP) - 2 * ST.BAR_MX
+ST.T1_BARS_WIDE_W = statInner(ST.WIDE_W) - (ST.T1_NAME_W + ST.CELL_GAP) - 3 * (ST.T1_NUM_W + ST.CELL_GAP) - (ST.T1_SIGNED_W + ST.CELL_GAP) - 2 * ST.BAR_MX
+-- table 2: the bar, the amount, the share ("100 %" in German); the name the rest, its
+-- longest word whole beside the tag in the narrow one too
+ST.NUM_W, ST.SHARE_W, ST.BAR_W, ST.BAR_NARROW_W = 107, 54, 70, 62
+function ST.t2Name(w, bar) return statInner(w) - (bar + 2 * ST.BAR_MX) - (ST.NUM_W + ST.CELL_GAP) - (ST.SHARE_W + ST.CELL_GAP) - ST.CELL_GAP end
+ST.T2_NAME_W, ST.T2_NAME_NARROW_W = ST.t2Name(ST.HALF_W, ST.BAR_W), ST.t2Name(ST.SPLIT.narrow, ST.BAR_NARROW_W)
+-- table 3: the mode's icon and the line window's button; the numbers by
+-- language (stats_view.lineSize) and font size (small, medium, large), each
+-- { income and expenses, balance, vehicles }: the widest of the header and
+-- an amount below a billion (a longer one in Spanish and Russian is
+-- written smaller, stats.lua M.lineMoney). The name takes the rest (T3_GAP apart; more
+-- after the vehicles, whose "1" ran into an income of "8,593", 2026-12-25)
+ST.T3_ICON_W, ST.T3_BTN_W, ST.T3_GAP, ST.T3_VEH_GAP = 24, 40, 4, 12
+ST.T3_LANG = {
+	ja = { { 55, 63, 30 }, { 67, 77, 36 }, { 75, 85, 40 } },
+	en = { { 60, 59, 53 }, { 72, 71, 65 }, { 80, 79, 72 } },
+	de = { { 72, 81, 44 }, { 88, 97, 53 }, { 98, 109, 59 } },
+	es = { { 63, 71, 62 }, { 76, 86, 75 }, { 85, 96, 83 } },
+	fr = { { 63, 62, 61 }, { 76, 75, 74 }, { 84, 84, 82 } },
+	it = { { 64, 72, 44 }, { 77, 87, 52 }, { 86, 97, 58 } },
+	nl = { { 67, 72, 42 }, { 80, 87, 50 }, { 90, 97, 56 } },
+	pl = { { 67, 76, 50 }, { 81, 91, 60 }, { 91, 102, 67 } },
+	["pt-br"] = { { 60, 68, 54 }, { 73, 82, 65 }, { 81, 91, 73 } },
+	ru = { { 72, 80, 48 }, { 87, 97, 57 }, { 97, 108, 64 } },
+	ko = { { 49, 56, 51 }, { 60, 68, 62 }, { 66, 75, 68 } },
+	zh = { { 49, 56, 25 }, { 60, 68, 30 }, { 66, 75, 33 } },
+}
+function ST.t3Name(w)
+	return statInner(ST.HALF_W) - (ST.T3_ICON_W + ST.T3_GAP) - 2 * (w[1] + ST.T3_GAP) - (w[2] + ST.T3_GAP) - (w[3] + ST.T3_VEH_GAP)
+		- (ST.T3_BTN_W + ST.T3_GAP) - ST.T3_GAP
+end
 -- the feature descriptions are indented (aom-feature-text margin)
 local FEATURE_INDENT = 16
 -- the rule hints' note under its check (ui.lua kind "check"): indented
 -- under the label, past base's 16 px box and its gap
 local CHECK_INDENT = 24
--- the on / off label beside a feature's name
-local STATE_W = 80
+-- the on / off label beside a feature's name (whole at the large font in
+-- every language)
+local STATE_W = 86
 -- a rule row (ui.lua kind "rule"): the condition's column, the arrow,
 -- the result's column (the rest of the text width)
 -- The rows sit in a box (aom-rule-box: its padding and 1 px frame), so
@@ -60,11 +151,8 @@ local FOOTER_H = 80
 local HINT_PAD, HINT_ICON, HINT_GAP = 10, 24, 8
 -- the values of this game: the name's column
 local VALUE_NAME_W = 300
--- a table of words (ratings, cultural regions): the first column and the
--- others (two others at most fill the text width)
-local WCELL_FIRST_W = 200
-local WCELL_W = math.floor((TEXT_W - WCELL_FIRST_W - 3 * 4) / 2)
--- two columns of words: 1 : 2 of the text width (the UI review A4)
+-- a table of words (cultural regions), two columns: 1 : 2 of the text
+-- width (the UI review A4)
 local WCELL_THIRD_W = math.floor((TEXT_W - 2 * 4) / 3)
 -- the most parts a table's columns are cut into (ui.lua MAX_PARTS)
 local MAX_PARTS = 8
@@ -72,19 +160,22 @@ local WCELL_TWOTHIRDS_W = TEXT_W - 2 * 4 - WCELL_THIRD_W
 -- the least of a section title's heading line beside a long title
 local DECOR_MIN = 24
 -- the levels table of a measure (ui.lua steptable): fixed columns, the
--- cargo column takes the rest of the text width (each cell's right margin 4)
-local ST_LEVEL_W, ST_YEAR_W, ST_TECH_W, ST_EFFECT_W = 70, 56, 180, 130
+-- cargo column takes the rest of the text width (each cell's right margin
+-- 4). The fixed ones hold their texts at the large font in every language;
+-- the cargo column wraps, so it gives the room
+local ST_LEVEL_W, ST_YEAR_W, ST_TECH_W, ST_EFFECT_W = 76, 56, 192, 160
 local ST_CARGO_W = TEXT_W - ST_LEVEL_W - ST_YEAR_W - ST_TECH_W - ST_EFFECT_W - 4 * 4
 -- the background paragraphs: at most 860 wide, a long line reads badly
 local WHY_W = math.min(TEXT_W, 860)
--- the welcome's banner (view.WELCOME_IMAGE, 2072x710 px): a wide band
+-- the welcome's banner (view.WELCOME_IMAGE, 2072x400 px): a low band
 -- the text's full width (a narrower picture left wide margins beside
 -- it and cut the train's wheels), in the picture's shape.
 -- A maximum, not a size: whatever the game draws for an image it cannot
 -- load stays inside it, and may take less. 2072 px stay sharp up to 2x
--- UI scale; 355 high leaves the heading in view even with small text
+-- UI scale; 200 high, as under a 355 one the first screen showed only
+-- the first of the page's three themes
 local BANNER_W = TEXT_W
-local BANNER_H = math.floor(BANNER_W * 710 / 2072 + 0.5)
+local BANNER_H = math.floor(BANNER_W * 400 / 2072 + 0.5)
 
 -- base colours (gui/main/default_colors.gres), so the off state follows
 -- a recoloured UI like base's own; the base theme's values when the
@@ -97,6 +188,19 @@ local FALLBACK = {
 	BaseVeryLight = { 0.263, 0.306, 0.349, 1.0 },
 	AccentLight = { 0.541, 0.725, 0.945, 1.0 },
 	NeutralLight = { 0xb3 / 255, 0xb3 / 255, 0xb3 / 255, 1.0 },
+	-- base's good and bad numbers (jordyBlue, lightCoral): the statistics
+	-- tab's balances
+	Positive = { 0x8a / 255, 0xb9 / 255, 0xf1 / 255, 1.0 },
+	Negative = { 0xf0 / 255, 0x80 / 255, 0x80 / 255, 1.0 },
+	-- the growth and economy tabs' pictures
+	BaseVeryDark = { 0x17 / 255, 0x1b / 255, 0x1f / 255, 1.0 },
+	AccentDark = { 0x34 / 255, 0x53 / 255, 0x73 / 255, 1.0 },
+	Warning = { 0xda / 255, 0xa5 / 255, 0x20 / 255, 1.0 },
+	NeutralLightest = { 1.0, 1.0, 1.0, 1.0 },
+}
+-- a rating's colours (gui/entity_window/gameplay_colors.gres Satisfaction)
+local SATISFACTION = {
+	Sad = { 0xee / 255, 0x20 / 255, 0x4e / 255, 1.0 }, Aloof = { 1.0, 0xd7 / 255, 0.0, 1.0 }, Happy = { 0.0, 0x9e / 255, 0x60 / 255, 1.0 },
 }
 -- base's TabWidget page textures (builtin.css.lua TabWidget::Content):
 -- the page box keeps the look the page had inside the TabWidget
@@ -121,6 +225,15 @@ local function baseColors()
 	return out
 end
 
+local function satisfaction()
+	local ok, c = pcall(function()
+		return api.gui.genericRep.get(api.gui.genericRep.find("::/gui/entity_window/gameplay_colors.gres")).data.Satisfaction
+	end)
+	local out = {}
+	for k, v in pairs(SATISFACTION) do out[k] = (ok and type(c) == "table" and type(c[k]) == "table") and c[k] or v end
+	return out
+end
+
 -- a text that wraps at width (textAutoWrap needs a width to wrap at;
 -- base does the same, e.g. popover_react_util.css.lua !about TextView)
 local function wrapping(w, more)
@@ -130,7 +243,7 @@ local function wrapping(w, more)
 end
 
 -- the expected speed chart (ui.lua M.CHART, the tests compare them)
-local CHART = { labelGap = 8, gap = 16, W = 500, H = 170, plotH = 112, labelW = 40, labelH = 20, xlabelW = 60, valueW = 96, valueH = 26, mark = 10, swatchW = 28, swatchH = 12, maxPiece = 512 }
+local CHART = { labelGap = 8, gap = 16, W = 500, H = 178, plotH = 112, labelW = 40, labelH = 20, xlabelW = 60, valueW = 104, valueH = 26, mark = 10, swatchW = 28, swatchH = 12, maxPiece = 512 }
 -- line colours by region (class names: "_" is not allowed in a CSS class,
 -- stylesheetutil matches [%a%d%-]); the other regions' lines are dimmer (and thinner, ui.lua)
 local REGION_COLOR = {
@@ -155,6 +268,91 @@ local function fixed(w, h, more)
 	return t
 end
 
+-- The pictures of the growth and economy tabs (values_ui.lua). Cards of
+-- the text's width, base's chart card padding inside: CARD_W is what the
+-- card's rule takes, as the game adds the padding outside minSize /
+-- maxSize (the page cut it off on the right, and the pyramid stood left of
+-- the middle, 2026-12-25). The pyramid: at most
+-- eight columns in the card, a level 14 high and 2 apart, at most 13 high
+-- (Lv12 and the one step above it); a name two lines of the annotation
+-- font, in every language and font size. The town table's columns and
+-- their CELL_GAP fill the text width: each holds its heading in two lines
+-- at the large font in every language (Russian "Level" needs the 80)
+local VAL = { PAD_Y = 10, PAD_X = 18, CHART_H = 266, STEP_H = 14, STEP_GAP = 2, STEPS = 13, COL_W = 123, COL_GAP = 2, CELL_GAP = 4,
+	NAME_H = { small = 32, medium = 40, large = 46 }, COLS = { town = 192, level = 80, lowest = 135, speed = 235, cargo = 240, exp = 130 }, INDEX = {
+		wage = { 1.0, 1.0, 0x31 / 255, 1.0 }, price = { 0x8a / 255, 0xb9 / 255, 0xf1 / 255, 1.0 } } }
+VAL.CARD_W = TEXT_W - 2 * VAL.PAD_X
+VAL.INNER_W = VAL.CARD_W - 2
+
+local function valueRules(a, colors)
+	local W = "Window!aom-window "
+	a(W .. "!aom-val-card", { minSize = { VAL.CARD_W, -1 }, maxSize = { VAL.CARD_W, -1 }, margin = { 2, 0, 8, 0 },
+		padding = { VAL.PAD_Y, VAL.PAD_X, VAL.PAD_Y, VAL.PAD_X },
+		backgroundImage1 = CARD_SURFACE, backgroundColor1 = colors.BaseMedium, borderImage = CARD_CONTOUR, borderColor = colors.BaseVeryLight })
+	-- the graph: its legend over it (a line's colour 32 x 2, now's line
+	-- upright), then the chart
+	a(W .. "Chart!aom-ix-chart", fixed(VAL.INNER_W, VAL.CHART_H, { gravity = { 0, 0 } }))
+	a(W .. "!aom-ix-legend", { margin = { 0, 24, 6, 0 } })
+	a(W .. "TextView!aom-ix-legend-text", { gravity = { 0, 0.5 }, margin = { 0, 0, 0, 6 } })
+	a(W .. "!aom-ix-key-now", fixed(1, 14, { gravity = { 0, 0.5 }, backgroundColor = colors.NeutralLightest }))
+	for k, c in pairs(VAL.INDEX) do a(W .. "!aom-ix-key-" .. k, fixed(32, 2, { gravity = { 0, 0.5 }, backgroundColor = c })) end
+	-- the pyramid
+	a(W .. "TextView!aom-pyr-label", { margin = { 6, 16, 6, 0 }, gravity = { 0, 0 } })
+	a(W .. "!aom-pyr-cols", { gravity = { 0.5, 0 }, margin = { 8, 0, 0, 0 } })
+	a(W .. "!aom-pyr-col", { minSize = { VAL.COL_W, -1 }, maxSize = { VAL.COL_W, -1 }, gravity = { 0, 0 } })
+	a(W .. "!aom-pyr-gap", { margin = { 0, 0, 0, VAL.COL_GAP } })
+	local looks = {
+		now = { backgroundColor = colors.AccentLight },
+		short = { borderWidth = { 1, 1, 1, 1 }, borderColor = colors.Warning },
+		-- its fill alone is lost on the card's ground
+		above = { backgroundColor = colors.AccentDark, borderWidth = { 1, 1, 1, 1 }, borderColor = colors.AccentLight },
+	}
+	for k, look in pairs(looks) do
+		-- the game adds a frame outside the size: a framed level that much
+		-- smaller, or its column stands higher than the others
+		local f = look.borderWidth and 2 or 0
+		local step, key = fixed(VAL.COL_W - f, VAL.STEP_H - f, { margin = { 0, 0, VAL.STEP_GAP, 0 } }), fixed(18 - f, 10 - f, { gravity = { 0, 0.5 } })
+		for p, v in pairs(look) do step[p], key[p] = v, v end
+		a(W .. "!aom-pyr-" .. k, step)
+		a(W .. "!aom-pyr-key-" .. k, key)
+	end
+	for n = 1, VAL.STEPS do a(W .. "!aom-pyr-pad-" .. n, fixed(VAL.COL_W, n * (VAL.STEP_H + VAL.STEP_GAP))) end
+	local function name(prefix, font)
+		a(prefix .. W .. "TextView!aom-pyr-name", fixed(VAL.COL_W, VAL.NAME_H[font], { textAutoWrap = true, textAlignment = { 0.5, 0 }, margin = { 2, 0, 0, 0 } }))
+	end
+	name("", "medium")
+	for _, font in ipairs({ "small", "medium", "large" }) do name("!font-" .. font .. " ", font) end
+	local function line(color) return fixed(VAL.COL_W, -1, { textAlignment = { 0.5, 0 }, color = color }) end
+	local GREY = { 0.75, 0.75, 0.75, 1.0 }
+	a(W .. "TextView!aom-pyr-step", line(GREY))
+	a(W .. "TextView!aom-pyr-note", line(GREY))
+	a(W .. "TextView!aom-pyr-note-short", line(colors.Warning))
+	a(W .. "!aom-pyr-legend", { margin = { 8, 16, 0, 0 } })
+	a(W .. "TextView!aom-pyr-legend-text", { gravity = { 0, 0.5 }, margin = { 0, 0, 0, 4 } })
+	-- the towns: names and ratings left, the numbers centred (as the
+	-- window's other tables: right aligned they ran into the next column)
+	for k, w in pairs(VAL.COLS) do
+		a(W .. "TextView!aom-tv-" .. k, wrapping(w, { minSize = { w, -1 }, margin = { 3, VAL.CELL_GAP, 3, 0 }, gravity = { 0, 0.5 },
+			textAlignment = { (k == "town" or k == "lowest") and 0 or 0.5, 0.5 } }))
+	end
+	a(W .. "!aom-tv-lowest", { minSize = { VAL.COLS.lowest, -1 }, maxSize = { VAL.COLS.lowest, -1 }, margin = { 3, VAL.CELL_GAP, 3, 0 }, gravity = { 0, 0.5 } })
+	a(W .. "ImageView!aom-tv-icon", fixed(16, 16, { gravity = { 0, 0.5 } }))
+	a(W .. "!aom-tv-gauge", { gravity = { 0, 0.5 }, margin = { 0, 0, 0, 6 } })
+	-- base's rating bar at its statistics table's size: minSize too, as
+	-- base's own rule has 1200 there. The ground darker than base's, which
+	-- is the colour of every other row
+	local sad = satisfaction()
+	local ground = { backgroundColor1 = colors.BaseVeryDark, gravity = { 0, 0.5 } }
+	local empty = { backgroundColor1 = { sad.Sad[1], sad.Sad[2], sad.Sad[3], 0.1 }, borderColor = sad.Sad }
+	a(W .. "!aom-tv-gauge R::RatingBar ProgressBar", fixed(40, 12, ground))
+	-- after it, or the empty bar loses base's red
+	a(W .. "!aom-tv-gauge R::RatingBar!rating-bar-value-0 ProgressBar", empty)
+	-- the same steps without base's recipe
+	a(W .. "ProgressBar!aom-tv-bar", fixed(40, 12, ground))
+	for step, c in pairs({ [0] = sad.Sad, sad.Sad, sad.Aloof, sad.Aloof, sad.Happy, sad.Happy }) do a(W .. "ProgressBar!aom-tv-bar-" .. step, { color = c }) end
+	a(W .. "ProgressBar!aom-tv-bar!aom-tv-bar-0", empty)
+end
+
 function data()
 	local result = {}
 	local a = ssu.makeAdder(result)
@@ -169,15 +367,24 @@ function data()
 	-- dialogs pair 0.5 with this (popover_react_util.css.lua
 	-- Window!popover!dialog), its finance window uses the same gravity
 	a("Window!aom-window", { gravity = { 0.5, 0.5 }, anchorPoint = { 0.5, 0.5 } })
-	-- square like the layer buttons beside it; the lettering is wide
-	-- (2:1), so the padding leaves 30x16 for its 30x15, not base's 24x24
-	a("R::AoM_Button ToggleButton!aom-button", {
+	-- The button: the outer box of UI Overhaul's catchment toggles and
+	-- base's layer buttons beside it (catchment.css.lua, layers.css.lua):
+	-- size is the face inside the padding, so 32 + 4 + 4 + margins 1, 1,
+	-- 2, 1 is 42 x 43, theirs. Selected by the classes, as UI Overhaul's
+	-- are: base's stylesheetutil reads an element as [%a%d%-]+, so the
+	-- "_" of the plugin's name "AoM_Button" cut "R::AoM_Button" to
+	-- "R::AoM" and no rule of it ever matched; the button kept base's
+	-- padding 8 around the picture's own 48 x 24, 64 x 40, and looked
+	-- stuck to the next button (2026-12-07)
+	a("ToggleButton!aom-button", {
 		size = { 32, 32 }, minSize = { 32, 32 }, maxSize = { 32, 32 },
-		padding = { 8, 1, 8, 1 }, margin = { 0, 0, 0, 1 }, gravity = { 0.5, 0.5 },
+		padding = { 4, 4, 4, 4 }, margin = { 1, 1, 2, 1 }, gravity = { 0.5, 0.5 },
 	})
-	-- no colour of its own: base's ToggleButton rules tint it like the layer
-	-- icons beside it (builtin.css.lua, lighter / darker when checked)
-	a("R::AoM_Button ImageView!aom-button-logo", {
+	-- the lettering is wide (2:1): 30 x 15 centred in the 32 x 32 face,
+	-- a little room at its sides too. No colour of its own: base's
+	-- ToggleButton rules tint it like the layer icons (builtin.css.lua,
+	-- lighter / darker when checked)
+	a("ToggleButton!aom-button ImageView!aom-button-logo", {
 		size = { 30, 15 }, minSize = { 30, 15 }, maxSize = { 30, 15 }, gravity = { 0.5, 0.5 },
 	})
 	-- One fixed size per font setting (min = max), the medium one also
@@ -212,7 +419,13 @@ function data()
 	a("Window!aom-window !aom-header !aom-logo-badge", { margin = { 0, 0, 0, 0 }, gravity = { 0, 0.5 } })
 	a("Window!aom-window TabWidget!aom-tabs TabWidget::IndicatorLayout!north TabWidget::Indicator!first", { padding = { 10, ABOUT_TAB_PAD, 10, ABOUT_TAB_PAD } })
 	a("Window!aom-window TabWidget!aom-tabs", { gravity = { 0, 1 } })
-	a("Window!aom-window !aom-page", { padding = { 4, PAGE_PAD_R, 8, PAGE_PAD_L } })
+	-- the page: the 1100 window's column, the statistics tab the scroll
+	-- area's width (fixed, min = max: the scroll area's content would else
+	-- take its whole width and widen the boxes that fill it)
+	a("Window!aom-window !aom-page", { padding = { 4, PAGE_PAD_R, 8, PAGE_PAD_L },
+		minSize = { ST.COLUMN_PAGE_W, -1 }, maxSize = { ST.COLUMN_PAGE_W, -1 }, gravity = { 0, 0 } })
+	a("Window!aom-window !aom-page-wide", { padding = { 4, PAGE_PAD_R, 8, PAGE_PAD_L },
+		minSize = { ST.WIDE_PAGE_W, -1 }, maxSize = { ST.WIDE_PAGE_W, -1 }, gravity = { 0, 0 } })
 	a("Window!aom-window Button!aom-decade", { minSize = { 96, -1 }, margin = { 2, 6, 2, 0 } })
 	a("Window!aom-window ImageView!aom-banner", { maxSize = { BANNER_W, BANNER_H }, margin = { 0, 0, 6, 0 }, gravity = { 0.5, 0 } })
 	a("Window!aom-window TextView!aom-text", wrapping(TEXT_W, { margin = { 2, 0, 4, 0 } }))
@@ -269,8 +482,8 @@ function data()
 	a("Window!aom-window ImageView!aom-chip-dim", { color = { 1.0, 1.0, 1.0, 0.25 } })
 	a("Window!aom-window TextView!aom-chip-name", { margin = { 0, 0, 0, 4 }, gravity = { 0, 0.5 }, color = { 1.0, 1.0, 1.0, 1.0 } })
 	a("Window!aom-window TextView!aom-chip-name-dim", { margin = { 0, 0, 0, 4 }, gravity = { 0, 0.5 }, color = { 0.702, 0.702, 0.702, 1.0 } })
-	-- the levels table: level 70, year 56, technology 180, cargo the rest,
-	-- effect 130 on the right (the header "Pollution, noise" / 「公害・騒音」 fits whole)
+	-- the levels table: level 76, year 56, technology 192, cargo the rest,
+	-- effect 160 on the right (the header "Pollution, noise" / 「公害・騒音」 fits whole)
 	a("Window!aom-window TextView!aom-st-level", fixed(ST_LEVEL_W, -1, { margin = { 6, 4, 6, 0 } }))
 	a("Window!aom-window TextView!aom-st-year", fixed(ST_YEAR_W, -1, { margin = { 6, 4, 6, 0 } }))
 	a("Window!aom-window TextView!aom-st-tech", wrapping(ST_TECH_W, { margin = { 6, 4, 6, 0 } }))
@@ -294,8 +507,6 @@ function data()
 	-- rows' right edge, the UI review 29)
 	a("Window!aom-window !aom-stripe-odd", { minSize = { TEXT_W, -1 }, maxSize = { TEXT_W, -1 }, backgroundColor = colors.BaseLight })
 	a("Window!aom-window !aom-stripe-even", { minSize = { TEXT_W, -1 }, maxSize = { TEXT_W, -1 }, backgroundColor = colors.BaseMedium })
-	-- a gap between a table and the values right under it (28)
-	a("Window!aom-window !aom-gap", { minSize = { -1, 10 }, maxSize = { -1, 10 } })
 	-- columns as shares of the text width: aom-w<k>of<n>, k of n parts,
 	-- each cell's 4 margin taken out first (28)
 	for n = 1, MAX_PARTS do
@@ -308,16 +519,8 @@ function data()
 	-- a value that runs over a line reads left aligned (ui.lua LONG_VALUE)
 	a("Window!aom-window TextView!aom-value-long", wrapping(TEXT_W - VALUE_NAME_W - 4, { margin = { 1, 0, 1, 0 } }))
 	-- a table of words: wrapping cells
-	a("Window!aom-window TextView!aom-wcell-first", wrapping(WCELL_FIRST_W, { margin = { 1, 4, 1, 0 } }))
-	a("Window!aom-window TextView!aom-wcell", wrapping(WCELL_W, { margin = { 1, 4, 1, 0 } }))
 	a("Window!aom-window TextView!aom-wcell-third", wrapping(WCELL_THIRD_W, { margin = { 1, 4, 1, 0 } }))
 	a("Window!aom-window TextView!aom-wcell-twothirds", wrapping(WCELL_TWOTHIRDS_W, { margin = { 1, 4, 1, 0 } }))
-	-- a column of numbers, aligned right (the UI review 16, 21)
-	a("Window!aom-window TextView!aom-cell-num", { textAlignment = { 1, 0 } })
-	-- a number column centred, clear of its neighbours (the UI review 27:
-	-- right aligned, "15 公害 28%" read as one cell; a padding does not hold
-	-- on a fixed-size TextView in the game)
-	a("Window!aom-window TextView!aom-cell-mid", { textAlignment = { 0.5, 0 } })
 	a("Window!aom-window TextView!aom-small", wrapping(TEXT_W, { margin = { 2, 0, 2, 0 }, color = { 0.75, 0.75, 0.75, 1.0 } }))
 	-- the same in base's NeutralLight (#b3b3b3): a state the player cannot
 	-- change (D-20261117-42), as the cards' aom-note (ui.lua kind "note", grey)
@@ -328,7 +531,9 @@ function data()
 	-- column by gravity, its height fixed (FOOTER_H). On the window's own
 	-- ground (the UI review 13: the map showed through), a plain fill as
 	-- base's card separators have it (backgroundColor1 tints a picture)
-	a("Window!aom-window !aom-footer", { gravity = { -1, 0 }, minSize = { -1, FOOTER_H }, maxSize = { -1, FOOTER_H }, padding = { 6, 8, 8, 8 }, backgroundColor = colors.BaseDarkMedium })
+	-- (no wider than the 1100 window's scroll area: the page turning stays
+	-- under the column, D-20261215-11)
+	a("Window!aom-window !aom-footer", { gravity = { -1, 0 }, minSize = { -1, FOOTER_H }, maxSize = { ST.COLUMN_SCROLL_W, FOOTER_H }, padding = { 6, 8, 8, 8 }, backgroundColor = colors.BaseDarkMedium })
 	a("Window!aom-window !aom-spacer", { gravity = { -1, 0.5 } })
 	a("Window!aom-window Button!aom-nav", { minSize = { 72, -1 }, gravity = { 0, 0.5 } })
 	a("Window!aom-window TextView!aom-page-count", { gravity = { 0, 0.5 }, color = { 0.75, 0.75, 0.75, 1.0 } })
@@ -382,6 +587,107 @@ function data()
 	-- player acts on it)
 	a("Window!aom-window !aom-check-row", { margin = { 12, 0, 2, 0 } })
 	a("Window!aom-window TextView!aom-check-note", wrapping(TEXT_W - CHECK_INDENT, { margin = { 0, 0, 4, CHECK_INDENT } }))
+	valueRules(a, colors)
+	-- the statistics tab (stats_ui.lua): the cards' columns, side by side,
+	-- and a card's title as the other tabs' section titles (gold, the
+	-- heading line beside it), wrapping in its column
+	for col, w in pairs(ST.SPLIT) do
+		a("Window!aom-window !aom-stat-col-" .. col, { minSize = { w, -1 }, maxSize = { w, -1 }, gravity = { 0, 0 },
+			margin = { 0, (col == "l" or col == "wide") and ST.GAP or 0, 0, 0 } })
+		a("Window!aom-window TextView!aom-stat-heading-" .. col, { margin = { 4, 4, 4, 4 }, padding = { 0, 0, 0, 0 }, textAutoWrap = true,
+			maxSize = { w - 2 * 4 - DECOR_MIN, -1 }, color = GOLD })
+	end
+	-- the card: base's card ground and frame (as the rule box), the rows
+	-- across it
+	a("Window!aom-window !aom-stat-card", { gravity = { -1, 0 }, margin = { 2, 0, 8, 0 }, padding = { 6, 0, 6, 0 },
+		backgroundImage1 = CARD_SURFACE, backgroundColor1 = colors.BaseMedium, borderImage = CARD_CONTOUR, borderColor = colors.BaseVeryLight })
+	-- rows on base's alternating table ground (the finance table's), the
+	-- header without
+	a("Window!aom-window !aom-stat-head", { gravity = { -1, 0 }, padding = { 0, ST.ROW_PAD, 0, ST.ROW_PAD } })
+	a("Window!aom-window !aom-stat-odd", { gravity = { -1, 0 }, padding = { 0, ST.ROW_PAD, 0, ST.ROW_PAD }, backgroundColor = colors.BaseLight })
+	a("Window!aom-window !aom-stat-even", { gravity = { -1, 0 }, padding = { 0, ST.ROW_PAD, 0, ST.ROW_PAD }, backgroundColor = colors.BaseMedium })
+	-- the card on top: its rows of four figures (the lines between them from
+	-- row to row unbroken: no gap), each at the bottom of its row so the
+	-- values stand on one line; the filter in the middle of the height
+	local grey = { 0.75, 0.75, 0.75, 1.0 }
+	a("Window!aom-window !aom-stat-top", { minSize = { ST.STATS_W, -1 }, maxSize = { ST.STATS_W, -1 }, margin = { 2, 0, 8, 0 }, padding = { 8, 0, 8, 0 },
+		backgroundImage1 = CARD_SURFACE, backgroundColor1 = colors.BaseMedium, borderImage = CARD_CONTOUR, borderColor = colors.BaseVeryLight })
+	a("Window!aom-window !aom-stat-top-row", { gravity = { 0, 0 } })
+	a("Window!aom-window !aom-stat-top-cell", { minSize = { ST.TOP_TEXT_W, -1 }, maxSize = { ST.TOP_TEXT_W, -1 }, gravity = { 0, 1 }, padding = { 0, ST.TOP_PAD, 0, ST.TOP_PAD } })
+	a("Window!aom-window !aom-stat-top-line", { minSize = { ST.TOP_LINE, -1 }, maxSize = { ST.TOP_LINE, -1 }, gravity = { 0, -1 }, backgroundColor = colors.BaseVeryLight })
+	a("Window!aom-window TextView!aom-stat-top-note", { textAutoWrap = true, maxSize = { ST.TOP_TEXT_W, -1 }, color = grey })
+	a("Window!aom-window TextView!aom-stat-top-tagged", { textAutoWrap = true, maxSize = { ST.TOP_TEXT_W - ST.BADGE_W - ST.BADGE_GAP, -1 }, gravity = { 0, 0.5 }, color = grey })
+	a("Window!aom-window TextView!aom-stat-top-value", { maxSize = { ST.TOP_TEXT_W, -1 } })
+	a("Window!aom-window !aom-stat-filter-cell", { gravity = { 0, 0.5 }, padding = { 0, ST.TOP_PAD, 0, ST.TOP_PAD } })
+	a("Window!aom-window ComboBox!aom-stat-filter", { minSize = { ST.FILTER_W, -1 }, maxSize = { ST.FILTER_W, -1 }, gravity = { 0, 0.5 } })
+	-- the cells: fixed widths, a gap on the right; numbers right aligned,
+	-- names wrapping
+	local function cell(w, more)
+		local t = { minSize = { w, -1 }, maxSize = { w, -1 }, margin = { 3, ST.CELL_GAP, 3, 0 }, gravity = { 0, 0.5 } }
+		for k, v in pairs(more or {}) do t[k] = v end
+		return t
+	end
+	local right, wrap = { textAlignment = { 1, 0.5 } }, { textAutoWrap = true }
+	a("Window!aom-window TextView!aom-stat-t1-name", cell(ST.T1_NAME_W, wrap))
+	a("Window!aom-window TextView!aom-stat-t1-num", cell(ST.T1_NUM_W, right))
+	a("Window!aom-window TextView!aom-stat-t1-signed", cell(ST.T1_SIGNED_W, right))
+	a("Window!aom-window TextView!aom-stat-num", cell(ST.NUM_W, right))
+	a("Window!aom-window TextView!aom-stat-share", cell(ST.SHARE_W, right))
+	for suffix, w in pairs({ [""] = ST.T2_NAME_W, ["-narrow"] = ST.T2_NAME_NARROW_W }) do
+		local words = w - ST.BADGE_W - ST.BADGE_GAP
+		a("Window!aom-window !aom-stat-t2-name" .. suffix, cell(w))
+		a("Window!aom-window TextView!aom-stat-t2-label" .. suffix, { textAutoWrap = true, minSize = { words, -1 }, maxSize = { words, -1 }, gravity = { 0, 0.5 } })
+		a("Window!aom-window TextView!aom-stat-t2-note" .. suffix, { textAutoWrap = true, minSize = { words, -1 }, maxSize = { words, -1 }, color = grey })
+	end
+	a("Window!aom-window !aom-stat-badge", { margin = { 0, ST.BADGE_GAP, 0, 0 }, gravity = { 0, 0.5 } })
+	a("Window!aom-window !aom-stat-badge-space", fixed(ST.BADGE_W, ST.BADGE_H, { margin = { 0, ST.BADGE_GAP, 0, 0 } }))
+	-- table 3's columns: without a font class at the large font's widths
+	for lang, sizes in pairs(ST.T3_LANG) do
+		for i, font in ipairs({ "small", "medium", "large" }) do
+			local w = sizes[i]
+			local widths = { num = { w[1], right }, signed = { w[2], right }, veh = { w[3], right }, name = { ST.t3Name(w), wrap } }
+			for name, c in pairs(widths) do
+				local t = cell(c[1], c[2])
+				t.margin = { 3, name == "veh" and ST.T3_VEH_GAP or ST.T3_GAP, 3, 0 }
+				local sel = "Window!aom-window TextView!aom-stat-t3-" .. name .. "-" .. lang
+				a("!font-" .. font .. " " .. sel, t)
+				if font == "large" then a(sel, t) end
+			end
+		end
+	end
+	a("Window!aom-window !aom-stat-t3-mode", cell(ST.T3_ICON_W, { margin = { 3, ST.T3_GAP, 3, 0 } }))
+	a("Window!aom-window ImageView!aom-stat-t3-icon", fixed(ST.T3_ICON_W, ST.T3_ICON_W, { gravity = { 0, 0.5 } }))
+	a("Window!aom-window !aom-stat-t3-btn", cell(ST.T3_BTN_W, { margin = { 3, ST.T3_GAP, 3, 0 } }))
+	-- the line window's button: framed (secondary), base's entity window
+	-- button padding (guideline 4.3), its icon at the texture's size
+	a("Window!aom-window Button!aom-stat-open", { padding = { 3, 4, 3, 4 }, gravity = { 0, 0.5 } })
+	-- the one row of a table without rows (calculating, no lines, "-"), as
+	-- wide as the narrowest card
+	a("Window!aom-window TextView!aom-stat-msg", { textAutoWrap = true, minSize = { ST.inner(ST.SPLIT.narrow), -1 }, maxSize = { ST.inner(ST.SPLIT.narrow), -1 }, margin = { 3, 0, 3, 0 } })
+	-- the balances' colours: base's Positive / Negative (good / bad numbers)
+	a("Window!aom-window TextView!aom-stat-pos", { color = colors.Positive })
+	a("Window!aom-window TextView!aom-stat-neg", { color = colors.Negative })
+	-- the bars: base's ProgressBar without its ground, the income's in the
+	-- accent colour, a cost's grey (aom-ui: both seen on the lighter stripe)
+	local INCOME, COST = colors.AccentLight, colors.NeutralLight
+	local function barRule(w, color, my, mx)
+		return fixed(w, ST.BAR_H, { margin = { my, mx, my, mx }, gravity = { 0, 0.5 }, color = color, backgroundColor1 = { 0, 0, 0, 0 } })
+	end
+	a("Window!aom-window ProgressBar!aom-stat-bar", barRule(ST.BAR_W, COST, 0, ST.BAR_MX))
+	a("Window!aom-window ProgressBar!aom-stat-bar-narrow", barRule(ST.BAR_NARROW_W, COST, 0, ST.BAR_MX))
+	for col, w in pairs({ l = ST.T1_BARS_W, wide = ST.T1_BARS_WIDE_W }) do
+		local at = "Window!aom-window !aom-stat-col-" .. col .. " "
+		a(at .. "!aom-stat-t1-bars", { minSize = { w, -1 }, maxSize = { w, -1 }, margin = { 0, ST.BAR_MX, 0, ST.BAR_MX }, gravity = { 0, 0.5 } })
+		a(at .. "ProgressBar!aom-stat-bar-income", barRule(w, INCOME, ST.BAR_GAP / 2, 0))
+		a(at .. "ProgressBar!aom-stat-bar-cost", barRule(w, COST, ST.BAR_GAP / 2, 0))
+		-- the legend over the name and the bars, ending with them
+		local key = ST.T1_NAME_W + ST.CELL_GAP + w + ST.BAR_MX
+		a(at .. "!aom-stat-key", { minSize = { key, -1 }, maxSize = { key, -1 }, margin = { 3, ST.BAR_MX, 3, 0 }, gravity = { 0, 0.5 } })
+	end
+	a("Window!aom-window TextView!aom-stat-key-text", { gravity = { 0, 0.5 } })
+	for name, color in pairs({ income = INCOME, cost = COST }) do
+		a("Window!aom-window !aom-stat-swatch-" .. name, fixed(10, ST.BAR_H, { margin = { 0, 4, 0, 8 }, gravity = { 0, 0.5 }, backgroundColor = color }))
+	end
 	-- the rule hint's window (ui.lua ruleHint), centred as the AoM window
 	a("Window!aom-rule-hint", { gravity = { 0.5, 0.5 }, anchorPoint = { 0.5, 0.5 } })
 	a("Window!aom-rule-hint Window::Content", { size = { RH_W, -1 }, minSize = { RH_W, -1 }, maxSize = { RH_W, -1 }, padding = { RH_PAD, RH_PAD, RH_PAD, RH_PAD } })

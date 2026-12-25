@@ -75,7 +75,7 @@ local function world(opts)
 	api.util.getApplicationTime = function() return w.appTime end
 	w.appTime = 100
 	w.modParams = opts.params or { transit_subsidy = ON }
-	-- the book: [row carrier][kind][year] = year to date (negative: cost)
+	-- the book: [row carrier][kind][year] = booked in that year (negative: cost)
 	w.merged = opts.merged
 	w.book = {}
 	w.applied = 0
@@ -117,24 +117,14 @@ local function world(opts)
 		return landed
 	end
 	w.table = function()
-		local years = {}
-		for _, kinds in pairs(w.book) do
-			for _, ys in pairs(kinds) do for y in pairs(ys) do years[y] = true end end
-		end
-		local list = {}
-		for y in pairs(years) do list[#list + 1] = y end
-		table.sort(list)
-		while #list > 4 do table.remove(list, 1) end
-		local header = {}
-		for i, y in ipairs(list) do header[i] = tostring(y) end
-		w.finance.header = T.mock.userdata(header)
+		w.finance.header = T.mock.userdata({ "1850 - 2850" })
 		w.finance.rows = {}
 		for carrier, v in pairs(J.Carrier) do
 			local rows = {}
 			for kind, ys in pairs(w.book[row(carrier)] or {}) do
-				local vals = {}
-				for i, y in ipairs(list) do vals[i] = ys[y] or 0 end
-				rows[#rows + 1] = { K[kind], vals }
+				local sum = 0
+				for _, v in pairs(ys) do sum = sum + v end
+				rows[#rows + 1] = { K[kind], { sum } }
 			end
 			w.finance.rows[v] = rows
 		end
@@ -336,6 +326,20 @@ T.test("fleet: the passengers' part per carrier, by capacity and only on a line"
 	-- price_index: D-20261124-05), not x the index again
 	local wt2 = fleet.weights(1000)
 	T.eq(wt2.ROAD.all, 50000 + 3 * 1000); T.eq(wt2.ROAD.pass, 10000 + 1000)
+	-- U5 (D-20261216-09, factors D-20261216-17): the crew by carrier, each
+	-- vehicle its own carrier's amount (ROAD's x0.4, TRAM's x0.7); an
+	-- unreadable running cost still weighs its crew
+	local by = { ROAD = 400, RAIL = 1000, TRAM = 700, WATER = 1000, OTHER = 1000 }
+	local wt3, fail3 = fleet.weights(by)
+	T.eq(fail3, 1)
+	T.eq(wt3.ROAD.all, 50000 + 3 * 400); T.eq(wt3.ROAD.pass, 10000 + 400)
+	T.eq(wt3.RAIL.all, 140000 + 3 * 1000)
+	T.eq(wt3.TRAM.all, 20000 + 700)
+	T.eq(wt3.WATER.all, 1000, "running cost unreadable: its crew all the same")
+	-- a carrier missing from the table: no crew (price_index off gives {})
+	local wt4 = fleet.weights({ RAIL = 1000 })
+	T.eq(wt4.ROAD.all, 50000); T.eq(wt4.RAIL.all, 143000)
+	T.eq(fleet.weights({}).ROAD.all, 50000)
 	-- no passenger cargo id, no capacities: no passengers
 	api.res.cargoTypeRep = { getPassengerCargoTypeId = function() error("x") end }
 	T.eq(fleet.weights(0).ROAD.pass, 0)
@@ -348,10 +352,10 @@ end)
 T.test("model: rows spent x the passengers' share x the rate; freight-only carriers get nothing", function()
 	local wt = { ROAD = { all = 40000, pass = 10000, n = 2, np = 1 }, RAIL = { all = 50000, pass = 0, n = 1, np = 0 } }
 	local prev = { month = 100, year = 1985, read = true, weights = wt,
-		ytd = { ["ROAD.vehicle"] = { y1985 = -1000 }, ["ROAD.vmaint"] = { y1985 = -100 }, ["RAIL.vehicle"] = { y1985 = -5000 } } }
+		total = { ["ROAD.vehicle"] = -1000, ["ROAD.vmaint"] = -100, ["RAIL.vehicle"] = -5000 } }
 	local now = { month = 101, year = 1985, read = true, weights = wt,
-		ytd = { ["ROAD.vehicle"] = { y1985 = -9000 }, ["ROAD.vmaint"] = { y1985 = -2100 }, ["RAIL.vehicle"] = { y1985 = -15000 },
-			["ROAD.track"] = { y1985 = -1e9 } } }
+		total = { ["ROAD.vehicle"] = -9000, ["ROAD.vmaint"] = -2100, ["RAIL.vehicle"] = -15000,
+			["ROAD.track"] = -1e9 } }
 	local r = model.compute(prev, now, 0.4)
 	T.eq(r.spent, 10000 + 10000)
 	T.eq(r.carriers[1].carrier, "ROAD"); T.eq(r.carriers[1].spent, 10000); T.eq(r.carriers[1].share, 0.25)
@@ -359,7 +363,7 @@ T.test("model: rows spent x the passengers' share x the rate; freight-only carri
 	T.eq(r.carriers[2].carrier, "RAIL"); T.eq(r.carriers[2].amount, 0, "freight only")
 	T.eq(r.amount, 1000)
 	-- a refund is no cost; the same month / going back / no prev: nothing
-	local refund = { month = 102, year = 1985, read = true, weights = wt, ytd = { ["ROAD.vehicle"] = { y1985 = -8000 } } }
+	local refund = { month = 102, year = 1985, read = true, weights = wt, total = { ["ROAD.vehicle"] = -8000 } }
 	T.eq(model.compute(now, refund, 0.4).amount, 0)
 	T.eq(model.compute(now, now, 0.4), nil)
 	T.eq(model.compute(now, prev, 0.4), nil)
@@ -367,15 +371,15 @@ T.test("model: rows spent x the passengers' share x the rate; freight-only carri
 	-- a table not read: nothing
 	T.eq(model.compute(prev, { month = 101, year = 1985, read = false, weights = wt }, 0.4).amount, 0)
 	-- the vehicle rows only are kept
-	local kept = model.vehicleRows(now.ytd)
+	local kept = model.vehicleRows(now.total)
 	T.truthy(kept["ROAD.vehicle"] and kept["ROAD.vmaint"]); T.eq(kept["ROAD.track"], nil)
 end)
 
 T.test("model: TRAM rows read as ROAD's: the trams weigh in the ROAD row, nothing under TRAM", function()
 	local wt = { ROAD = { all = 40000, pass = 10000, n = 2, np = 1 }, TRAM = { all = 20000, pass = 20000, n = 1, np = 1 } }
-	local prev = { month = 100, year = 1985, read = true, weights = wt, alias = { TRAM = "ROAD" }, ytd = { ["ROAD.vehicle"] = { y1985 = 0 } } }
+	local prev = { month = 100, year = 1985, read = true, weights = wt, alias = { TRAM = "ROAD" }, total = { ["ROAD.vehicle"] = 0 } }
 	local now = { month = 101, year = 1985, read = true, weights = wt, alias = { TRAM = "ROAD" },
-		ytd = { ["ROAD.vehicle"] = { y1985 = -6000 }, ["TRAM.vehicle"] = { y1985 = -6000 } } }
+		total = { ["ROAD.vehicle"] = -6000, ["TRAM.vehicle"] = -6000 } }
 	local r = model.compute(prev, now, 1)
 	T.eq(#r.carriers, 1); T.eq(r.carriers[1].carrier, "ROAD")
 	T.eq(r.carriers[1].share, 0.5); T.eq(r.amount, 3000)
@@ -402,7 +406,8 @@ local function playMonth(w, m, names)
 	w.year = y
 	w.table()
 	local n = #w.sent
-	w.gameTime = m * 1000
+	-- (7 days of the month gone: price_index bills by this clock)
+	w.gameTime = m * 1000 + 300
 	w.appTime = w.appTime + 3
 	T.worker(names or NAMES, w).guiUpdate(nil, w.state, w.guiState)
 	for i = n + 1, #w.sent do
@@ -411,7 +416,7 @@ local function playMonth(w, m, names)
 			T.worker(names or NAMES, w).handleEvent(nil, w.state, "", c.id, c.name, c.p)
 		end
 	end
-	w.gameTime = m * 1000 + 10
+	w.gameTime = m * 1000 + 310
 	T.worker(names or NAMES, w).update(nil, w.state, 1)
 	for _, e in ipairs(SPEND) do w.add_(e[1], e[2], y, -e[3]) end
 	return w.applyJournal(y)
@@ -447,10 +452,14 @@ local function shares(m1, m2, merged)
 		local Wi = P.wageAt(y)
 		local crew = FIXED * Wi
 		local function w(rc) return rc + crew end
+		-- buses and trucks x0.4 of the crew, trams x0.7 (D-20261216-17), as
+		-- price_index bills it
+		local function wr(rc) return rc + crew * 0.4 end
+		local function wt(rc) return rc + crew * 0.7 end
 		local rows = {
-			ROAD = { all = w(10000) + w(30000), pass = w(10000) },
+			ROAD = { all = wr(10000) + wr(30000), pass = wr(10000) },
 			RAIL = { all = 2 * w(50000), pass = w(50000) },
-			TRAM = { all = w(20000), pass = w(20000) },
+			TRAM = { all = wt(20000), pass = wt(20000) },
 		}
 		if merged then rows.ROAD = { all = rows.ROAD.all + rows.TRAM.all, pass = rows.ROAD.pass + rows.TRAM.pass } end
 		for c, r in pairs(rows) do
@@ -533,7 +542,7 @@ T.test("with price_index: TRAM rows handed out as ROAD's are read once", functio
 	T.truthy(slice(w).snap.alias and slice(w).snap.alias.TRAM == "ROAD")
 end)
 
-T.test("with price_index: over a year change (January without the new year's column)", function()
+T.test("with price_index: over a year change", function()
 	local w, months = run({}, 1985 * 12 + 9, 6)
 	expectMonths(w, months, false)
 end)
@@ -583,8 +592,8 @@ end)
 -- the game script's edges
 ------------------------------------------------------------------------
 
-local function snap(month, year, ytd, weights, read)
-	return { month = month, year = year, read = read ~= false, ytd = ytd or {}, weights = weights or {} }
+local function snap(month, year, total, weights, read)
+	return { month = month, year = year, read = read ~= false, total = total or {}, weights = weights or {} }
 end
 local WT = { ROAD = { all = 100, pass = 100, n = 1, np = 1 } }
 
@@ -594,8 +603,8 @@ end
 
 T.test("game script: booked from update only, once, not between a build's pre and post", function()
 	local w = world()
-	ledgerEvent(w, snap(1985 * 12, 1985, { ["ROAD.vehicle"] = { y1985 = 0 } }, WT))
-	ledgerEvent(w, snap(1985 * 12 + 1, 1985, { ["ROAD.vehicle"] = { y1985 = -1000 } }, WT))
+	ledgerEvent(w, snap(1985 * 12, 1985, { ["ROAD.vehicle"] = 0 }, WT))
+	ledgerEvent(w, snap(1985 * 12 + 1, 1985, { ["ROAD.vehicle"] = -1000 }, WT))
 	T.eq(#subsidies(w), 0, "nothing from handleEvent")
 	T.eq(#slice(w).pending, 1)
 	local s = T.worker("transit_subsidy", w)
@@ -610,17 +619,17 @@ T.test("game script: booked from update only, once, not between a build's pre an
 	T.worker("transit_subsidy", w).update(nil, w.state, 1)
 	T.eq(#subsidies(w), 1, "once")
 	-- a resend of the same month: ignored
-	ledgerEvent(w, snap(1985 * 12 + 1, 1985, { ["ROAD.vehicle"] = { y1985 = -9000 } }, WT))
+	ledgerEvent(w, snap(1985 * 12 + 1, 1985, { ["ROAD.vehicle"] = -9000 }, WT))
 	T.eq(slice(w).pending, nil)
 end)
 
 T.test("game script: a table not read keeps the old base; an unusable snapshot is logged once; an unreadable state takes nothing", function()
 	local w = world()
-	ledgerEvent(w, snap(1985 * 12, 1985, { ["ROAD.vehicle"] = { y1985 = 0 } }, WT))
+	ledgerEvent(w, snap(1985 * 12, 1985, { ["ROAD.vehicle"] = 0 }, WT))
 	ledgerEvent(w, snap(1985 * 12 + 1, 1985, {}, WT, false))
 	T.eq(slice(w).pending, nil)
-	T.eq(slice(w).snap.month, 1985 * 12 + 1); T.eq(slice(w).snap.ytd["ROAD.vehicle"].y1985, 0)
-	ledgerEvent(w, snap(1985 * 12 + 2, 1985, { ["ROAD.vehicle"] = { y1985 = -2000 } }, WT))
+	T.eq(slice(w).snap.month, 1985 * 12 + 1); T.eq(slice(w).snap.total["ROAD.vehicle"], 0)
+	ledgerEvent(w, snap(1985 * 12 + 2, 1985, { ["ROAD.vehicle"] = -2000 }, WT))
 	T.eq(slice(w).pending[1].amount, 800, "two months' costs with the next read")
 	ledgerEvent(w, "junk"); ledgerEvent(w, { month = "x" })
 	T.eq(w.logsWith("ledger snapshot unusable"), 1)
@@ -635,8 +644,8 @@ T.test("onDisable: what was not sent goes, it starts afresh", function()
 	local w = world()
 	-- an update while on: the core then knows it was on
 	T.worker("transit_subsidy", w).update(nil, w.state, 1)
-	ledgerEvent(w, snap(1985 * 12, 1985, { ["ROAD.vehicle"] = { y1985 = 0 } }, WT))
-	ledgerEvent(w, snap(1985 * 12 + 1, 1985, { ["ROAD.vehicle"] = { y1985 = -1000 } }, WT))
+	ledgerEvent(w, snap(1985 * 12, 1985, { ["ROAD.vehicle"] = 0 }, WT))
+	ledgerEvent(w, snap(1985 * 12 + 1, 1985, { ["ROAD.vehicle"] = -1000 }, WT))
 	T.truthy(slice(w).pending)
 	w.modParams = { transit_subsidy = 1 }
 	T.worker("transit_subsidy", w).update(nil, w.state, 1)
@@ -659,7 +668,7 @@ T.test("GUI: one snapshot a month on the read day, vehicle rows and weights only
 	T.eq(#w.sent, 1)
 	local p = w.sent[1].p
 	T.eq(w.sent[1].name, LEDGER); T.eq(p.month, 1985 * 12 + 2); T.eq(p.read, true)
-	T.eq(p.ytd["ROAD.vehicle"].y1985, -500); T.eq(p.ytd["RAIL.track"], nil)
+	T.eq(p.total["ROAD.vehicle"], -500); T.eq(p.total["RAIL.track"], nil)
 	T.eq(p.weights.ROAD.pass, 10000)
 	-- not again within the wait; taken: not again this month
 	w.appTime = w.appTime + 5
@@ -727,8 +736,7 @@ local function withRegion(eraSlice, m)
 	local names = { "era_and_region", "transit_subsidy" }
 	local function ev(month, spent)
 		T.worker(names, w).handleEvent(nil, w.state, "", "hummer_age_of_mobility", LEDGER,
-			{ month = month, year = math.floor(month / 12), read = true, ytd = { ["ROAD.vehicle"] = { ["y" .. math.floor(month / 12)] = spent } },
-				years = { ["y" .. math.floor(month / 12)] = true }, weights = { ROAD = { all = 1, pass = 1, n = 1, np = 1 } } })
+			{ month = month, year = math.floor(month / 12), read = true, total = { ["ROAD.vehicle"] = spent }, weights = { ROAD = { all = 1, pass = 1, n = 1, np = 1 } } })
 	end
 	ev(m, 0)
 	ev(m + 1, -100000)
@@ -753,17 +761,12 @@ T.test("game script: a decade boundary pays the older month's decade", function(
 	T.eq(withRegion({ region = "europe" }, 1970 * 12).rate, 0.25)
 end)
 
-T.test("model: the old year's column missing, and a carrier no longer aliased has no base", function()
+T.test("model: a carrier no longer aliased has no base", function()
 	local wt = { ROAD = { all = 1, pass = 1, n = 1, np = 1 }, TRAM = { all = 1, pass = 1, n = 1, np = 1 } }
-	local prev = { month = 1985 * 12 + 11, year = 1985, read = true, weights = wt, ytd = { ["ROAD.vehicle"] = { y1985 = -1000 } } }
-	local now = { month = 1986 * 12, year = 1986, read = true, weights = wt, years = { y1986 = true },
-		ytd = { ["ROAD.vehicle"] = { y1986 = -300 } } }
-	local r = model.compute(prev, now, 1)
-	T.eq(r.lostYear, 1985); T.eq(r.amount, 300, "only the new year's column")
 	-- TRAM read as ROAD's before, as its own now: TRAM is not paid this month
-	local p2 = { month = 100, year = 1985, read = true, weights = wt, alias = { TRAM = "ROAD" }, ytd = { ["ROAD.vehicle"] = { y1985 = -50 } } }
+	local p2 = { month = 100, year = 1985, read = true, weights = wt, alias = { TRAM = "ROAD" }, total = { ["ROAD.vehicle"] = -50 } }
 	local n2 = { month = 101, year = 1985, read = true, weights = wt,
-		ytd = { ["ROAD.vehicle"] = { y1985 = -150 }, ["TRAM.vehicle"] = { y1985 = -5000 } } }
+		total = { ["ROAD.vehicle"] = -150, ["TRAM.vehicle"] = -5000 } }
 	local r2 = model.compute(p2, n2, 1)
 	T.eq(#r2.carriers, 1); T.eq(r2.carriers[1].carrier, "ROAD"); T.eq(r2.amount, 100)
 end)
@@ -777,10 +780,10 @@ T.test("month summary: months counts from the last table read after a month not 
 	local w = world()
 	api.util.getDefaultYearDuration = function() return 12000 end
 	local function ev(p) ledgerEvent(w, p) end
-	local a = snap(1985 * 12, 1985, { ["ROAD.vehicle"] = { y1985 = 0 } }, WT); a.at = 5
+	local a = snap(1985 * 12, 1985, { ["ROAD.vehicle"] = 0 }, WT); a.at = 5
 	ev(a)
 	ev(snap(1985 * 12 + 1, 1985, {}, WT, false))
-	ev(snap(1985 * 12 + 2, 1985, { ["ROAD.vehicle"] = { y1985 = -2000 } }, WT))
+	ev(snap(1985 * 12 + 2, 1985, { ["ROAD.vehicle"] = -2000 }, WT))
 	T.eq(slice(w).month_summary.v.months, 2)
 	T.eq(slice(w).month_summary.v.subsidy, 800)
 end)
@@ -821,4 +824,42 @@ T.test("hidden and off in a new game: no subsidy, and price_index's months as wi
 	T.eq(piSlice(both), piSlice(alone), "price_index's slice")
 	T.eq(#mb, #ma)
 	for i = 1, #ma do T.eq(#(mb[i].landed or {}), #(ma[i].landed or {}), "what landed, month " .. i) end
+end)
+
+T.test("bill ring U2: the subsidy sent goes into the ring as an income (positive), per carrier", function()
+	local ring = require "hummer_age_of_mobility::/core/bill_ring.lua"
+	local w = world()
+	w.gameTime = 5 * 100
+	ledgerEvent(w, snap(1985 * 12, 1985, { ["ROAD.vehicle"] = 0 }, WT))
+	ledgerEvent(w, snap(1985 * 12 + 1, 1985, { ["ROAD.vehicle"] = -1000 }, WT))
+	T.worker("transit_subsidy", w).update(nil, w.state, 1)
+	local j = subsidies(w)
+	T.eq(#j, 1)
+	local r = w.state.data.core.ring
+	T.eq(ring.at(r, 5, "ROAD", "subsidy"), j[1].entry.amount)
+	T.eq(ring.at(r, 5), 400)
+	T.worker("transit_subsidy", w).update(nil, w.state, 1)
+	T.eq(ring.at(w.state.data.core.ring, 5), 400, "once")
+end)
+
+-- vanilla's finance window names the row "助成金" (msgid "Subsidies"), so
+-- the description points there; only that word was approved for change
+-- (2026-12-16), so the other "補助金" and the English stay as they were
+T.test("texts: the description names vanilla's finance row 助成金", function()
+	T.truthy(f.description.ja:find("財務では助成金の行に入り、", 1, true))
+	T.eq(f.description.ja:find("補助金の行", 1, true), nil)
+	T.truthy(f.description.ja:find("補助金として払い戻します", 1, true))
+	-- vanilla's own subsidies are its "助成金" too (approved 2026-12-16)
+	T.truthy(f.description.ja:find("バニラの助成金には触りません", 1, true))
+	T.eq(f.description.ja:find("バニラの補助金", 1, true), nil)
+end)
+
+-- only that one word changed: the mod's own refund keeps "補助金" once, and
+-- "助成金" stands for vanilla's row and vanilla's subsidies only
+T.test("texts: the description's 補助金 and 助成金, each where it belongs", function()
+	local ja = f.description.ja
+	local function count(w) local _, n = ja:gsub(w, "") return n end
+	T.eq(count("補助金"), 1, "the mod's refund only")
+	T.eq(count("助成金"), 2, "vanilla's finance row and vanilla's subsidies")
+	T.truthy(ja:find("毎月、補助金として払い戻します", 1, true))
 end)

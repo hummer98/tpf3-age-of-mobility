@@ -16,8 +16,8 @@ local F = {}
 F.id = "late_level_demands"
 F.name = { ja = "Lv12 以降も需要を増やす", en = "Demands past level 11" }
 F.description = {
-	ja = "バニラでは町の需要の種類が Lv11 で増えなくなります。Lv12 以降も一定のレベルごとに商業・工業の需要を交互に1種ずつ足します。気候の貨物の種類が尽きるか、「止めるレベル」に達したら止まります（止めても、すでに足した需要は町から消えません）。すでにそのレベルを過ぎた町は次のレベルアップで需要を得ます。",
-	en = "In vanilla, towns stop gaining demand types at level 11. This adds one commercial or industrial demand (taking turns) every few levels from level 12, until the climate's cargo types run out or the \"Last level\" is reached (demands towns already have are kept). Towns already past a level get it at their next level-up.",
+	ja = "バニラでは、町の需要の種類は Lv11 で増えなくなります。Lv12 以降も、一定のレベルごとに、商業と工業の需要の枠が交互に 1 つずつ増えます。「町のピラミッドで産業を解禁」がオンのときは、解禁された貨物だけが入ります。町がその気候の貨物を全部求めるか、「止めるレベル」に届くと、増えなくなります。",
+	en = "In vanilla, a town gains no more demand types after level 11. Past level 11, a commercial and an industrial demand slot are added in turn every few levels; with \"Industries unlocked by the town pyramid\" on, only unlocked cargo goes in. No more are added once the town demands every cargo type of the map's climate, or at the \"Last level\".",
 }
 F.defaultEnabled = true
 
@@ -25,7 +25,7 @@ F.params = {
 	{
 		key = "first",
 		name = { ja = "最初のレベル", en = "First level" },
-		tooltip = { ja = "需要を足し始める町のレベル。", en = "Town level of the first added demand." },
+		tooltip = { ja = "需要の追加を始める町のレベル。", en = "Town level of the first added demand." },
 		values = {
 			{ value = 12, ja = "Lv12", en = "Lv12" },
 			{ value = 13, ja = "Lv13", en = "Lv13" },
@@ -37,7 +37,7 @@ F.params = {
 	{
 		key = "step",
 		name = { ja = "間隔", en = "Interval" },
-		tooltip = { ja = "何レベルごとに1種足すか。", en = "Levels between added demands." },
+		tooltip = { ja = "何レベルごとに需要の枠を 1 つ追加するか。", en = "Levels between added demands." },
 		values = {
 			{ value = 1, ja = "1レベル", en = "1 level" },
 			{ value = 2, ja = "2レベル", en = "2 levels" },
@@ -55,8 +55,8 @@ F.params = {
 		key = "last",
 		name = { ja = "止めるレベル", en = "Last level" },
 		tooltip = {
-			ja = "このレベルまで需要を足し、それより上には足しません。「尽きるまで」は気候の貨物が尽きるまで足します。最初のレベルより低いと何も足しません。すでに町が持つ需要は消えません。",
-			en = "Demands are added up to this level, none above it. \"Until exhausted\" adds until the climate's cargo types run out. Below the first level nothing is added. Demands towns already have are kept.",
+			ja = "このレベルまで需要の枠を追加し、それより上には追加しません。「尽きるまで」は、町がその気候の貨物を全部求めるまで追加します。",
+			en = "Demand slots are added up to this level and not above it. \"Until exhausted\" adds them until the town demands every cargo type of the climate.",
 		},
 		values = {
 			{ value = 0, ja = "尽きるまで", en = "Until exhausted" },

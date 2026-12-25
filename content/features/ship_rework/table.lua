@@ -87,7 +87,7 @@ M.YARD = {
 	maintenance = 45000,
 }
 
--- Ship roles by the speed in port (ship_role_speed_spec_20261124): a ship
+-- Ship roles by the speed in port: a ship
 -- that may carry anything (the general cargo ships: wilhelm, dunara_castle,
 -- sydfart, terra_nova, wopper) loads at 0.6 of vanilla's loadSpeed, a ship
 -- built for one cargo (the fishing boats, the tankers, the bulk-only
@@ -174,8 +174,6 @@ M.SHIPS = {
 	-- years come from here, so off it never shows 【推測】: -1 / -1 hiding
 	-- is measured for modules only, not yet for a vehicle (e2e, slot 3).
 	-- "was" is the file's own (no cargo capacity: passengers alone).
-	-- From 1850, not 1884: with the Wilhelm and the Dunara Castle cargo
-	-- only, no passenger ship would be sold from 1850 to 1884
 	{ id = "aom_ferry_small",
 		was = { topSpeed = 38, loadSpeed = 15, yearFrom = -1, yearTo = -1 }, yearFrom = 1850, yearTo = 1960 },
 	-- stage 2: the planing launch (vehicle/ship/aom_planing_launch,

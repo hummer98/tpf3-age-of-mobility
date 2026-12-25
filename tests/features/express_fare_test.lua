@@ -1,6 +1,7 @@
--- express_fare: lines rated by their scheduled speed (straight line
--- between stops over a lap with stops) against the era's car speed x a
--- factor; rated lines' passengers pay +15% / +30-60% by era / +100% (super express, railways from 1981).
+-- express_fare: lines rated by their running speed (straight line
+-- between stops over the sum of sectionTimes, the stops not counted:
+-- D-20261221-10) against the thresholds by decade (D-20261201-12,
+-- D-20261221-10); rated lines' passengers pay +15% / +30-60% by decade / +100% (super express, railways from 1981).
 local T = ...
 
 local f = T.feature("express_fare")
@@ -86,109 +87,184 @@ end
 -- the reference
 ------------------------------------------------------------------------
 
-T.test("reference: the era's car speed is the expected speed table's intercity x 7, by region and decade", function()
-	T.eq(model.carKmh(1900, "europe"), 17)
-	T.eq(model.carKmh(1975, "europe"), 90)
-	T.eq(model.carKmh(1980, "europe"), 105)
-	T.eq(model.carKmh(1980, "japan"), 90)
-	T.eq(model.carKmh(1970, "north_america"), 105)
-	T.eq(model.carKmh(2050, "japan"), 105, "the same end everywhere")
-	T.eq(model.carKmh(1980, nil), 105, "nil: Europe")
-	T.eq(model.carKmh(1980, "mars"), 105, "unknown: Europe")
-	-- it moves in the decades the expected speed between towns moves, so
-	-- the regions' timing is the same
-	for _, r in ipairs({ "europe", "north_america", "japan" }) do
-		for d = 1910, 2050, 10 do
-			local a, b = psx.expectedFor(d - 10, r).intercityKmh, psx.expectedFor(d, r).intercityKmh
-			T.eq(model.carKmh(d, r) ~= model.carKmh(d - 10, r), a ~= b, r .. " " .. d)
-			T.truthy(model.carKmh(d, r) >= model.carKmh(d - 10, r), "never falls " .. r .. " " .. d)
+-- the table of D-20261221-10 (the thresholds; the rates of D-20261201-12
+-- kept), written out here as the goal has it: decade, express, limited,
+-- the limited express's multiplier
+local SPEC = {
+	{ 1900, 44, 55, 1.30 }, { 1910, 49, 60, 1.30 }, { 1920, 54, 64, 1.30 }, { 1930, 62, 75, 1.30 },
+	{ 1940, 70, 85, 1.40 }, { 1950, 75, 88, 1.40 }, { 1960, 80, 90, 1.50 }, { 1970, 80, 92, 1.50 },
+	{ 1980, 80, 94, 1.60 },
+}
+
+T.test("table: every decade's thresholds and rate as the goal's table (D-20261221-10), the express its own column", function()
+	T.eq(#model.DECADES, #SPEC)
+	for i, r in ipairs(SPEC) do
+		local d, ex, lim, m = r[1], r[2], r[3], r[4]
+		for _, y in ipairs({ d, d + 5, d + 9 }) do
+			local th = model.thresholds(y)
+			T.eq(th.decade, d, "decade of " .. y)
+			T.eq(th.limited, lim, "limited " .. y)
+			T.eq(th.express, ex, "express " .. y)
+			T.eq(th.limitedMult, m, "rate " .. y)
 		end
+		local row = model.decadeRows()[i]
+		T.eq(row.decade, d); T.eq(row.limited, lim); T.eq(row.express, ex); T.eq(row.mult, m)
 	end
+	-- whole km/h: the rating's numbers are the ones shown
+	for _, row in ipairs(model.decadeRows()) do
+		T.eq(row.express, math.floor(row.express)); T.eq(row.limited, math.floor(row.limited))
+	end
+	-- the express is a column of the table, no longer a ratio of the limited
+	-- express (D-20261221-10 replaces D-20261201-12's x 0.8)
+	T.eq(model.EXPRESS_RATIO, nil)
+	for _, x in ipairs(model.DECADES) do T.truthy(tonumber(x.express), "express column, " .. x.decade) end
+	-- the super tier unchanged: 150 km/h from 1981, +100%
+	T.eq(model.SUPER_KMH, 150); T.eq(model.SUPER_YEAR, 1981); T.eq(model.SUPER_MULT, 2.00)
+	T.eq(model.thresholds(1980).super, nil); T.eq(model.thresholds(1981).super, 150)
 end)
 
-T.test("tiers: express from 0.8 of the threshold, limited express from 1.0, with the factor", function()
-	local th = model.thresholds(1980, "europe", 0.8)
-	T.eq(th.car, 105)
-	T.near(th.limited, 84, 1e-9)
-	T.near(th.express, 67.2, 1e-9)
-	local function tier(v) return (model.tier(v, th)) end
-	T.eq(tier(84), "limited")
-	T.eq(select(2, model.tier(84, th)), 1.60)
-	T.eq(tier(83.99), "express")
-	T.eq(tier(67.2), "express")
-	T.eq(select(2, model.tier(70, th)), 1.15)
-	T.eq(tier(67.19), nil)
-	T.eq(select(2, model.tier(10, th)), 1)
-	T.eq(tier(nil), nil)
-	T.eq(select(2, model.tier(90, nil)), 1)
-	-- the factor moves both
-	local th1 = model.thresholds(1980, "europe", 1.0)
-	T.near(th1.limited, 105, 1e-9)
-	T.eq((model.tier(90, th1)), "express")
-	-- a factor that is not a positive number: the default
-	T.near(model.thresholds(1980, "europe", "x").limited, 105 * model.DEFAULT_COEF, 1e-9)
-	T.near(model.thresholds(1980, "europe", 0).limited, 105 * model.DEFAULT_COEF, 1e-9)
+T.test("table: the edges of the decades and of the rates; before 1900, nil and after 1990", function()
+	local function lim(y) return model.thresholds(y).limited end
+	local function rate(y) return model.thresholds(y).limitedMult end
+	T.eq(lim(1909), 55); T.eq(lim(1910), 60)
+	T.eq(lim(1939), 75); T.eq(lim(1940), 85)
+	T.eq(rate(1939), 1.30); T.eq(rate(1940), 1.40)
+	T.eq(rate(1959), 1.40); T.eq(rate(1960), 1.50)
+	T.eq(rate(1979), 1.50); T.eq(rate(1980), 1.60)
+	T.eq(lim(1989), 94)
+	-- from 1990 the 1980s' row holds
+	for _, y in ipairs({ 1990, 1999, 2000, 2035, 2100 }) do
+		local th = model.thresholds(y)
+		T.eq(th.decade, 1980, tostring(y)); T.eq(th.limited, 94); T.eq(th.express, 80); T.eq(th.limitedMult, 1.60)
+	end
+	-- the game starts in 1900 (D-20261124-07): before it, nil or not a
+	-- number, the first row, never an error
+	for _, y in ipairs({ 1850, 1899 }) do T.eq(model.thresholds(y).limited, 55) end
+	T.eq(model.thresholds(nil).limited, 55)
+	T.eq(model.thresholds(nil).express, 44)
+	T.eq(model.thresholds("x").limited, 55)
+	T.eq(model.thresholds(0 / 0).limited, 55)
+	T.eq(model.thresholds(nil).super, nil)
+	-- a year given as a string of digits reads as the number
+	T.eq(model.thresholds("1945").limited, 85)
 end)
 
-T.test("floor: the limited express threshold is never below 50 km/h, express 40 (D-20261117-59)", function()
-	T.eq(model.LIMITED_FLOOR_KMH, 50)
-	-- 1900: a horse carriage's 17 km/h x 0.8 = 13.6, the floor instead
-	local th = model.thresholds(1900, "europe", 0.8)
-	T.eq(th.car, 17)
-	T.eq(th.coef, 0.8)
-	T.near(th.limited, 50, 1e-9)
-	T.near(th.express, 40, 1e-9)
-	T.eq(th.floor, true)
-	-- the measured Mogul line (54.6 km/h): a limited express, near its low end
-	T.eq((model.tier(54.6, th)), "limited")
-	T.eq((model.tier(45, th)), "express")
-	T.eq((model.tier(40, th)), "express")
-	T.eq((model.tier(39.9, th)), nil)
-	-- 1980: the car is above, no floor
-	local th80 = model.thresholds(1980, "europe", 0.8)
-	T.near(th80.limited, 84, 1e-9)
-	T.eq(th80.floor, false)
-	-- the decade the car x factor passes it: Europe 1950 55 x 0.8 = 44
-	-- (floor), 1960 73 x 0.8 = 58.4
-	T.near(model.thresholds(1950, "europe", 0.8).limited, 50, 1e-9)
-	T.eq(model.thresholds(1950, "europe", 0.8).floor, true)
-	T.near(model.thresholds(1960, "europe", 0.8).limited, 58.4, 1e-9)
-	T.near(model.thresholds(1960, "europe", 0.8).express, 58.4 * 0.8, 1e-9)
-	T.eq(model.thresholds(1960, "europe", 0.8).floor, false)
-	T.near(model.thresholds(1950, "north_america", 0.8).limited, 55.2, 1e-9)
-	T.eq(model.thresholds(1940, "north_america", 0.8).floor, true)
-	T.eq(model.thresholds(1960, "japan", 0.8).floor, true)
-	T.near(model.thresholds(1970, "japan", 0.8).limited, 58.4, 1e-9)
-	-- the factor is on the car only, not on the floor
-	T.near(model.thresholds(1900, "europe", 0.6).limited, 50, 1e-9)
-	T.near(model.thresholds(1900, "europe", 1.0).limited, 50, 1e-9)
-	T.near(model.thresholds(1960, "europe", 0.6).limited, 50, 1e-9, "73 x 0.6 = 43.8: still the floor")
-	T.near(model.thresholds(1970, "europe", 0.6).limited, 54, 1e-9)
-	T.near(model.thresholds(1950, "europe", 1.0).limited, 55, 1e-9)
-	-- exactly at the floor (Europe 1940, 50 x 1.0): car x factor, the same value
-	local at = model.thresholds(1940, "europe", 1.0)
-	T.near(at.limited, 50, 1e-9)
-	T.eq(at.floor, false)
-	-- everywhere: max(floor, car x factor), express 0.8 of it
-	for _, r in ipairs({ "europe", "north_america", "japan" }) do
-		for _, c in ipairs({ 0.6, 0.8, 1.0 }) do
-			for d = 1900, 2050, 10 do
-				local t = model.thresholds(d, r, c)
-				local want = math.max(50, model.carKmh(d, r) * c)
-				T.near(t.limited, want, 1e-9, r .. " " .. d .. " " .. c)
-				T.near(t.express, want * model.EXPRESS_RATIO, 1e-9)
-				T.eq(t.floor, model.carKmh(d, r) * c < 50)
+T.test("table: the same in every cultural region; a region or a factor passed along is not read", function()
+	for y = 1900, 2040, 7 do
+		local base = model.thresholds(y)
+		for _, r in ipairs({ "europe", "north_america", "japan", "mars", nil }) do
+			for _, c in ipairs({ 0.6, 1.0, "x" }) do
+				local th = model.thresholds(y, r, c)
+				T.eq(th.limited, base.limited); T.eq(th.express, base.express); T.eq(th.limitedMult, base.limitedMult)
+				T.eq(th.super, base.super)
 			end
 		end
 	end
-	-- a th saved before the flag existed (to 0.1 km/h) is read from its numbers
-	T.eq(model.isFloor({ car = 17, coef = 0.8, limited = 50, express = 40 }), true)
-	T.eq(model.isFloor({ car = 105, coef = 0.8, limited = 84, express = 67.2 }), false)
-	T.eq(model.isFloor({ car = 17, coef = 0.8, limited = 13.6, express = 10.9 }), false, "saved before the floor: as rated then")
-	T.eq(model.isFloor({ car = 1, coef = 0.3, limited = 0.3 }), false, "rounded to 0.1 up: not the floor")
-	T.eq(model.isFloor({ car = 105, coef = 0.8, limited = 84, floor = true }), true, "the flag wins")
-	T.eq(model.isFloor(nil), false)
-	T.eq(model.isFloor({}), false)
+	-- nothing of the car, the factor or the floor is left in the model
+	for _, k in ipairs({ "carKmh", "CAR_SCALE", "LIMITED_RATES", "LIMITED_FLOOR_KMH", "DEFAULT_COEF", "coefOf", "coefText", "currentCoef", "isFloor", "limitedMult" }) do
+		T.eq(model[k], nil, k)
+	end
+	local th = model.thresholds(1980)
+	T.eq(th.car, nil); T.eq(th.coef, nil); T.eq(th.floor, nil)
+end)
+
+T.test("table: tuning a row moves the thresholds and the rating together", function()
+	local saved = model.DECADES[5]
+	model.DECADES[5] = { decade = 1940, express = 73, limited = 91, mult = 1.45 }
+	local ok, err = pcall(function()
+		local th = model.thresholds(1944)
+		T.eq(th.limited, 91); T.eq(th.express, 73); T.eq(th.limitedMult, 1.45)
+		T.eq((model.tier(91, th)), "limited")
+		T.eq(select(2, model.tier(91, th)), 1.45)
+		T.eq((model.tier(90.9, th)), "express")
+		T.eq((model.tier(73, th)), "express")
+		T.eq((model.tier(72.9, th)), nil)
+	end)
+	model.DECADES[5] = saved
+	if not ok then error(err, 0) end
+end)
+
+T.test("tiers: at the express threshold an express, at the limited one a limited express (the value itself the tier above)", function()
+	local th = model.thresholds(1980)
+	local function tier(v) return (model.tier(v, th)) end
+	T.eq(tier(94), "limited")
+	T.eq(select(2, model.tier(94, th)), 1.60)
+	T.eq(tier(93.99), "express")
+	T.eq(tier(80), "express")
+	T.eq(select(2, model.tier(85, th)), 1.15)
+	T.eq(tier(79.99), nil)
+	T.eq(select(2, model.tier(10, th)), 1)
+	T.eq(tier(nil), nil)
+	T.eq(select(2, model.tier(90, nil)), 1)
+	-- 1900: 55 / 44 (D-20261221-10)
+	local th00 = model.thresholds(1900)
+	T.eq((model.tier(55, th00)), "limited")
+	T.eq(select(2, model.tier(55, th00)), 1.30)
+	T.eq((model.tier(54.9, th00)), "express")
+	T.eq((model.tier(44, th00)), "express")
+	T.eq((model.tier(43.9, th00)), nil)
+	-- 1953: 88 / 75
+	local th53 = model.thresholds(1953)
+	for _, v in ipairs({ 52.5, 74.9 }) do T.eq((model.tier(v, th53)), nil, tostring(v)) end
+	T.eq((model.tier(87.9, th53)), "express")
+	-- the super tier unchanged: 150 from 1981, railways only
+	T.eq(model.thresholds(1980).super, nil)
+	T.eq(model.thresholds(1981).super, 150)
+	T.eq((model.tier(150, model.thresholds(1981))), "super")
+	T.eq(select(2, model.tier(150, model.thresholds(1981))), 2.00)
+	T.eq((model.tier(150, model.thresholds(1980))), "limited")
+	T.eq((model.tier(150, model.forLine(model.thresholds(1981), false))), "limited")
+end)
+
+T.test("decade change: the same smoothed speed changes its tier and fare at the turn of the decade (lineMonth)", function()
+	-- 80 km/h: a limited express in 1939 (75), an express in 1940 (70..85)
+	local prev = { v = 80, at = 10 }
+	local r39 = model.lineMonth(prev, nil, 11, model.forLine(model.thresholds(1939), true))
+	T.eq(r39.tier, "limited"); T.eq(r39.m, 1.30)
+	local r40 = model.lineMonth(prev, nil, 11, model.forLine(model.thresholds(1940), true))
+	T.eq(r40.tier, "express"); T.eq(r40.m, 1.15)
+	T.eq(r40.v, 80)
+	-- 89 km/h: limited +40% in 1959 (88), express in 1960 (80..90)
+	local r59 = model.lineMonth({ v = 89, at = 10 }, nil, 11, model.thresholds(1959))
+	T.eq(r59.tier, "limited"); T.eq(r59.m, 1.40)
+	local r60 = model.lineMonth({ v = 89, at = 10 }, nil, 11, model.thresholds(1960))
+	T.eq(r60.tier, "express"); T.eq(r60.m, 1.15)
+	-- 93 km/h: limited +50% in 1979 (92), express in 1980 (80..94)
+	T.eq(model.lineMonth({ v = 93, at = 10 }, nil, 11, model.thresholds(1979)).m, 1.50)
+	T.eq(model.lineMonth({ v = 93, at = 10 }, nil, 11, model.thresholds(1980)).m, 1.15)
+	-- a fast line keeps its tier, the rate goes up: 130 km/h 1979 +50%, 1980 +60%
+	T.eq(model.lineMonth({ v = 130, at = 10 }, nil, 11, model.thresholds(1979)).m, 1.50)
+	T.eq(model.lineMonth({ v = 130, at = 10 }, nil, 11, model.thresholds(1980)).m, 1.60)
+	-- and an express can drop to none: 60 km/h in 1929 (54..64) and 1930 (62..)
+	T.eq(model.lineMonth({ v = 60, at = 10 }, nil, 11, model.thresholds(1929)).tier, "express")
+	T.eq(model.lineMonth({ v = 60, at = 10 }, nil, 11, model.thresholds(1930)).tier, nil)
+end)
+
+T.test("expected speeds: untouched by the express fare's table (passenger_speed_xp's values as before D-20261201-12)", function()
+	-- town / intercity per decade 1900..2050, as the table was before the
+	-- express fare stopped reading it
+	local WANT = {
+		north_america = "1.4/2.4,1.8/3.1,2.5/4.3,3.3/5.7,3.8/7.1,4.2/9.9,4.2/12.5,4.2/15,4.2/15,4.2/15,4.2/15,4.2/15,4.2/15,4.2/15,4.2/15,4.2/15",
+		europe = "1.4/2.4,1.7/2.9,2.1/3.6,2.5/4.3,3.3/7.1,3.8/7.9,4.2/10.4,4.2/12.8,4.2/15,4.2/15,4.2/15,4.2/15,4.2/15,4.2/15,4.2/15,4.2/15",
+		japan = "1.4/2.4,1.5/2.6,1.7/2.9,2.1/3.6,2.5/4.3,3.3/6.4,3.8/7.9,4.2/10.4,4.2/12.8,4.2/15,4.2/15,4.2/15,4.2/15,4.2/15,4.2/15,4.2/15",
+	}
+	for r, want in pairs(WANT) do
+		local row = {}
+		for d = 1900, 2050, 10 do
+			local e = psx.expectedFor(d, r)
+			row[#row + 1] = tostring(e.townKmh) .. "/" .. tostring(e.intercityKmh)
+		end
+		T.eq(table.concat(row, ","), want, r)
+	end
+end)
+
+T.test("limited express multiplier of a saved th: its own, else its year's row", function()
+	T.eq(model.limitedMultOf({ limitedMult = 1.45 }), 1.45)
+	T.eq(model.limitedMultOf({ year = 1965 }), 1.50)
+	T.eq(model.limitedMultOf({ year = 1999 }), 1.60)
+	T.eq(model.limitedMultOf({}), 1.30)
+	T.eq(model.limitedMultOf(nil), 1.30)
+	T.eq(model.limitedMultOf({ limitedMult = 0, year = 1945 }), 1.40)
 end)
 
 ------------------------------------------------------------------------
@@ -204,20 +280,29 @@ T.test("straight line: a lap goes back to the first stop; a missing stop or fewe
 	T.eq(model.straightLength({}), nil)
 end)
 
-T.test("lap: from the departures with the stops in them, the missing section by its share", function()
+T.test("lap: from the departures with the stops in them, the missing section by its share; the sum of the sections (s) apart", function()
 	-- 3 stops, newest at stop 2: left 1 at 100, 2 at 400, 3 at -200 (a lap before)
 	local lap, sum = model.vehicleLap({ 100, 400, 0 }, { 3, 3, 3 }, 3, nil)
 	T.eq(lap, nil, "a stop never left: unvisited")
 	T.eq(sum, "unvisited")
 	T.eq(select(2, model.vehicleLap({ 100, -5, 50 }, { 3, 3, 3 }, 3)), "unvisited")
-	-- even: 3 sections of 1000 ms, newest at 2: dep2 = 5000, dep1 = 4000, dep3 = 3000
-	lap = model.vehicleLap({ 4000, 5000, 3000 }, { 1, 1, 1 }, 3, 5100)
+	-- sectionTimes in game s, the departures in game ms. Even: 3 sections
+	-- of 1 s, no stop, newest at 2: dep2 = 5000, dep1 = 4000, dep3 = 3000
+	lap, sum = model.vehicleLap({ 4000, 5000, 3000 }, { 1, 1, 1 }, 3, 5100)
 	T.near(lap, 3000, 1e-9)
-	-- uneven: the sections with the stops 1000, 2000, 3000 (1->2, 2->3,
-	-- 3->1); newest at 1 (t = 10000): left 3 at 7000, 2 at 5000. Missing:
-	-- section 1 (1->2, 1000): lap = 5000 x 6 / 5 = 6000, exact
+	T.eq(sum, 3)
+	-- uneven: sections of 1, 2, 3 s (1->2, 2->3, 3->1), no stop; newest at
+	-- 1 (t = 10000): left 3 at 7000, 2 at 5000. Missing: section 1 (1->2,
+	-- 1 s): lap = 5000 x 6 / 5 = 6000, exact
 	lap, sum = model.vehicleLap({ 10000, 5000, 7000 }, { 1, 2, 3 }, 3, 10000)
 	T.near(lap, 6000, 1e-9)
+	T.eq(sum, 6)
+	-- the same sections with a stop of 1 s at every stop: left 2 at 3000, 3
+	-- at 6000 (2 s running, 1 s at 3), 1 at 10000. The lap with the stops
+	-- grows (7000 x 6 / 5, the stop at 2 not in it); the running time, the
+	-- speed's (D-20261221-10), stays 6 s
+	lap, sum = model.vehicleLap({ 10000, 3000, 6000 }, { 1, 2, 3 }, 3, 10000)
+	T.near(lap, 8400, 1e-9)
 	T.eq(sum, 6)
 	-- the order is broken (a stop skipped): 2 left after 1 though 1 is newest
 	T.eq(select(2, model.vehicleLap({ 10000, 9000, 7000 }, { 1, 1, 1 }, 3)), "order")
@@ -246,18 +331,18 @@ T.test("median and speed", function()
 end)
 
 T.test("smoothing: the first month as measured, then half and half; kept STALE_MONTHS without a sample; a long gap starts over", function()
-	local th = model.thresholds(1980, "europe", 0.8)
-	local r = model.lineMonth(nil, 90, 10, th)
-	T.eq(r.v, 90)
+	local th = model.thresholds(1980)
+	local r = model.lineMonth(nil, 100, 10, th)
+	T.eq(r.v, 100)
 	T.eq(r.tier, "limited")
 	T.eq(r.at, 10)
-	r = model.lineMonth(r, 70, 11, th)
-	T.eq(r.v, 80)
+	r = model.lineMonth(r, 80, 11, th)
+	T.eq(r.v, 90)
 	T.eq(r.tier, "express")
-	T.eq(r.raw, 70)
+	T.eq(r.raw, 80)
 	-- no sample: kept for STALE_MONTHS, then gone
 	local k = model.lineMonth(r, nil, 11 + model.STALE_MONTHS, th)
-	T.eq(k.v, 80)
+	T.eq(k.v, 90)
 	T.eq(k.raw, nil)
 	T.eq(k.at, 11)
 	T.eq(model.lineMonth(r, nil, 12 + model.STALE_MONTHS, th), nil)
@@ -280,18 +365,22 @@ end
 
 T.test("game script: a line rated in the month; its rides pay x1.60 (1980: +60%), other lines' rides nothing", function()
 	local w = world()
-	fastLine(w, 7, 90)
+	fastLine(w, 7, 130)
 	fastLine(w, 8, 40)
 	local s = T.worker("express_fare", w)
 	update(s, w)
 	local st = slice(w)
 	T.eq(st.month, 10)
-	T.near(st.lines["7"].v, 90, 0.05)
+	T.near(st.lines["7"].v, 130, 0.05)
 	T.eq(st.lines["7"].tier, "limited")
 	T.eq(st.express["7"], 1.60)
 	T.eq(st.express["8"], nil)
 	T.eq(st.lines["8"].tier, nil)
-	T.eq(st.th.car, 105)
+	-- the saved thresholds: the 1980s' row, the year kept (events.lua and
+	-- ship_rework read it), nothing of the car, the factor or the floor
+	T.eq(st.th.limited, 94); T.eq(st.th.express, 80); T.eq(st.th.decade, 1980); T.eq(st.th.year, 1980)
+	T.eq(st.th.limitedMult, 1.60)
+	T.eq(st.th.car, nil); T.eq(st.th.coef, nil); T.eq(st.th.floor, nil)
 	local res = s.handleEvent(nil, w.state, "", PAX, FARE, T.mock.userdata({ ride(7, 1), ride(8, 2), ride(7, 3) }))
 	T.eq(res[1], 1.60)
 	T.eq(res[2], nil)
@@ -307,44 +396,44 @@ T.test("game script: a line rated in the month; its rides pay x1.60 (1980: +60%)
 	T.eq(w.state.sets, sets)
 end)
 
-T.test("game script: express at 0.8, the next month smoothed, a new worker reads the rating from the state", function()
+T.test("game script: express at the express threshold, the next month smoothed, a new worker reads the rating from the state", function()
 	local w = world()
-	fastLine(w, 7, 70)
+	fastLine(w, 7, 85)
 	update(T.worker("express_fare", w), w)
 	T.eq(slice(w).express["7"], 1.15)
-	-- the next month the line runs at 98: (70 + 98) / 2 = 84 -> limited
+	-- the next month the line runs at 103: (85 + 103) / 2 = 94 -> limited
 	w.gameTime = 11 * MONTH + 1
 	w.lineVehicles[7] = {}
-	for i = 1, 2 do addVehicle(w, 700 + i, 7, 2, lapFor(20000, 98)) end
+	for i = 1, 2 do addVehicle(w, 700 + i, 7, 2, lapFor(20000, 103)) end
 	local s2 = T.worker("express_fare", w)
 	update(s2, w)
-	T.near(slice(w).lines["7"].v, 84, 0.05)
+	T.near(slice(w).lines["7"].v, 94, 0.05)
 	T.eq(slice(w).express["7"], 1.60)
 	-- another worker, its own cache: the same answer
 	local s3 = T.worker("express_fare", w)
 	T.eq(s3.handleEvent(nil, w.state, "", PAX, FARE, { ride(7) })[1], 1.60)
 	-- the card shows the smoothed value it is rated on and this month's
 	local c = s3.guiHandleEvent(nil, w.state, w.guiState, "", "", model.EV_READ, { line = 7 })
-	T.eq(c.speed, "84 km/h")
-	T.truthy(c.speedTip:find("Average speed with stops: 84 km/h (measured monthly, smoothed with the month before; rated on this), this month's measurement 98 km/h", 1, true), c.speedTip)
+	T.eq(c.speed, "94 km/h")
+	T.truthy(c.speedTip:find("Average running speed: 94 km/h (measured monthly, smoothed with the month before; rated on this)\nThis month's measurement 103 km/h", 1, true), c.speedTip)
 	-- a month without a sample: the kept value, said so
 	w.gameTime = 12 * MONTH + 1
 	for _, v in ipairs(w.lineVehicles[7]) do w.components[v].TRANSPORT_VEHICLE.userStopped = true end
 	update(T.worker("express_fare", w), w)
 	c = T.worker("express_fare", w).guiHandleEvent(nil, w.state, w.guiState, "", "", model.EV_READ, { line = 7 })
-	T.truthy(c.speedTip:find("not measured this month", 1, true), c.speedTip)
+	T.truthy(c.speedTip:find("rated on this)\nNot measured this month (the last value kept)", 1, true), c.speedTip)
 end)
 
 T.test("game script: stopped, depot and incomplete vehicles are not counted; a line with none keeps its value two months", function()
 	local w = world()
 	addLine(w, 7, { { 0, 0 }, { 10000, 0 } })
-	addVehicle(w, 71, 7, 2, lapFor(20000, 90))
+	addVehicle(w, 71, 7, 2, lapFor(20000, 130))
 	addVehicle(w, 72, 7, 2, lapFor(20000, 30), { stopped = true })
 	addVehicle(w, 73, 7, 2, lapFor(20000, 30), { state = 3 })
 	addVehicle(w, 74, 7, 2, lapFor(20000, 30), { state = 0 })
 	addVehicle(w, 75, 7, 2, lapFor(20000, 30), { sections = {} })
 	update(T.worker("express_fare", w), w)
-	T.near(slice(w).lines["7"].v, 90, 0.05, "only the running, complete vehicle")
+	T.near(slice(w).lines["7"].v, 130, 0.05, "only the running, complete vehicle")
 	T.eq(w.logsWith("not used: depot 2, sections 1, stopped 1"), 1)
 	-- the next months every vehicle is stopped: kept, then gone
 	for _, v in ipairs(w.lineVehicles[7]) do w.components[v].TRANSPORT_VEHICLE.userStopped = true end
@@ -361,7 +450,7 @@ T.test("game script: stopped, depot and incomplete vehicles are not counted; a l
 	-- not known)
 	local w2 = world()
 	addLine(w2, 7, { { 0, 0 }, { 10000, 0 } })
-	addVehicle(w2, 71, 7, 2, lapFor(20000, 90), { depot = 555 })
+	addVehicle(w2, 71, 7, 2, lapFor(20000, 130), { depot = 555 })
 	update(T.worker("express_fare", w2), w2)
 	T.eq(slice(w2).express["7"], 1.60)
 end)
@@ -369,7 +458,7 @@ end)
 T.test("game script: no year, no measuring (the next update tries again); a line left without vehicles keeps its value", function()
 	local w = world()
 	w.year = nil
-	fastLine(w, 7, 90)
+	fastLine(w, 7, 130)
 	local s = T.worker("express_fare", w)
 	update(s, w)
 	T.eq(slice(w) and slice(w).month, nil, "nothing measured")
@@ -400,54 +489,65 @@ T.test("game script: a line without vehicles, with one stop, or with an unreadab
 	T.eq(next(slice(w).lines), nil)
 end)
 
-T.test("game script: the setting picks the factor and the kinds of line rated", function()
+T.test("game script: the setting picks the kinds of line rated; a factor left from an older save is not read", function()
 	local w = world()
-	fastLine(w, 7, 90)
+	fastLine(w, 7, 130)
 	addLine(w, 8, { { 0, 0 }, { 10000, 0 } })
-	addVehicle(w, 81, 8, 2, lapFor(20000, 90), { carrier = ROAD })
+	addVehicle(w, 81, 8, 2, lapFor(20000, 130), { carrier = ROAD })
 	update(T.worker("express_fare", w), w)
 	T.eq(slice(w).express["7"], 1.60)
 	T.eq(slice(w).express["8"], nil, "buses: not by default")
 	T.eq(slice(w).other["8"], true)
-	-- factor 1.0 (threshold 105, express 84) and rail, tram and bus
+	-- rail, tram and bus; the old factor setting's value (1.0 = index 5)
+	-- still in the params: ignored, no error, the table's thresholds
 	local w2 = world()
 	w2.modParams = { express_fare__coef = 5, express_fare__modes = 2 }
-	fastLine(w2, 7, 90)
+	fastLine(w2, 7, 130)
 	addLine(w2, 8, { { 0, 0 }, { 10000, 0 } })
-	addVehicle(w2, 81, 8, 2, lapFor(20000, 90), { carrier = ROAD })
+	addVehicle(w2, 81, 8, 2, lapFor(20000, 130), { carrier = ROAD })
 	update(T.worker("express_fare", w2), w2)
-	T.eq(slice(w2).express["7"], 1.15)
-	T.eq(slice(w2).express["8"], 1.15)
-	T.near(slice(w2).th.limited, 105, 1e-9)
+	T.eq(slice(w2).express["7"], 1.60)
+	T.eq(slice(w2).express["8"], 1.60)
+	T.eq(slice(w2).th.limited, 94)
+	T.eq(w2.logsWith("error"), 0)
+	-- an odd value there neither
+	local w3 = world()
+	w3.modParams = { express_fare__coef = "x" }
+	fastLine(w3, 7, 130)
+	update(T.worker("express_fare", w3), w3)
+	T.eq(slice(w3).express["7"], 1.60)
+	-- the setting itself is gone
+	for _, p in ipairs(f.params) do T.truthy(p.key ~= "coef", "no coef setting") end
 	local o = T.options({ f }, {})
-	T.eq(o.express_fare.coef, model.DEFAULT_COEF)
+	T.eq(o.express_fare.coef, nil)
 	T.eq(o.express_fare.modes, "rail")
 	T.eq(o.express_fare.enabled, true)
 end)
 
-T.test("game script: the region and the decade move the threshold", function()
-	-- 1980: Europe 105 x 0.8 = 84, Japan 90 x 0.8 = 72; a line at 80
+T.test("game script: the decade moves the threshold, the region does not", function()
+	-- a line at 91: 1970s express (80..92), 1960s limited +50% (90),
+	-- 1980s express (80..94)
 	local era = T.feature("era_and_region")
 	local function rated(regionName, y)
 		local w = world()
 		w.year = y
-		fastLine(w, 7, 80)
+		fastLine(w, 7, 91)
 		w.state.data = { f = { era_and_region = { region = regionName } }, v = { era_and_region = era.gameScript.stateVersion }, core = {} }
 		update(T.worker({ "era_and_region", "express_fare" }, w), w)
 		return slice(w).express["7"], slice(w).th
 	end
-	local eu, the = rated("europe", 1980)
-	T.eq(eu, 1.15)
-	T.eq(the.car, 105)
-	local jp, thj = rated("japan", 1980)
-	T.eq(jp, 1.50, "Japan 1980: a car of 90, +50%")
-	T.eq(thj.car, 90)
-	T.eq((rated("europe", 1975)), 1.50, "the 1970s: 90 x 0.8 = 72, a car of 85-100: +50%")
+	for _, r in ipairs({ "europe", "north_america", "japan" }) do
+		local m80, th80 = rated(r, 1980)
+		T.eq(m80, 1.15, r .. " 1980")
+		T.eq(th80.limited, 94, r)
+		T.eq((rated(r, 1975)), 1.15, r .. " 1975: 80..92, an express")
+		T.eq((rated(r, 1965)), 1.50, r .. " 1965: 90, a limited express +50%")
+	end
 end)
 
 T.test("game script: switched off, no fares and the ratings go", function()
 	local w = world()
-	fastLine(w, 7, 90)
+	fastLine(w, 7, 130)
 	update(T.worker("express_fare", w), w)
 	T.eq(slice(w).express["7"], 1.60)
 	w.modParams = { express_fare = 1 }
@@ -461,7 +561,7 @@ T.test("fares: multiplied with the minimum-distance fare and the price index", f
 	local cff = T.feature("city_flat_fare")
 	local pi = T.feature("price_index")
 	local w = world()
-	fastLine(w, 7, 90)
+	fastLine(w, 7, 130)
 	local s = T.worker({ "city_flat_fare", "price_index", "express_fare" }, w)
 	update(s, w)
 	-- a 250 m ride of a 500 m minimum pays x2 for the distance; x1.60 on top
@@ -493,14 +593,15 @@ end)
 
 T.test("log: one month line, the detail of the lines near their threshold, nothing for lines far below", function()
 	local w = world()
-	fastLine(w, 7, 90)
+	fastLine(w, 7, 130)
 	fastLine(w, 8, 20)
 	update(T.worker("express_fare", w), w)
-	T.eq(w.logsWith("express_fare: month 10 (year 1980, europe): thresholds car 105 km/h x 0.8 = limited 84.0 / express 67.2 km/h"), 1)
+	T.eq(w.logsWith("express_fare: month 10 (year 1980, europe): thresholds of the 1980s limited 94.0 / express 80.0 km/h"), 1)
 	T.eq(w.logsWith("lines 2 (rated kind 2, measured 2: limited 1, express 0; freight only 0; same departures as last month 0)"), 1)
 	T.eq(w.logsWith("month 10 top 1 of 1 lines"), 1)
-	T.eq(w.logsWith("e7 #7 limited: 90.0 km/h"), 1)
-	T.eq(w.logsWith("lap with stops 800.0 s"), 1)
+	T.eq(w.logsWith("e7 #7 limited: 130.0 km/h"), 1)
+	-- the lap with stops beside the running time the speed is of
+	T.eq(w.logsWith("lap with stops 553.8 s, lap from frequency - s (neither in the speed), sectionTimes sum 553.8 s (the speed's running time)"), 1, w.logs[#w.logs])
 	T.eq(w.logsWith("e8 #8"), 0, "far below the threshold")
 	-- no line to rate: no month line
 	local w2 = world()
@@ -510,7 +611,7 @@ end)
 
 T.test("month summary: the month line's numbers in the state for the telemetry, also with nothing to rate", function()
 	local w = world()
-	fastLine(w, 7, 90)
+	fastLine(w, 7, 130)
 	fastLine(w, 8, 20)
 	update(T.worker("express_fare", w), w)
 	local ms = slice(w).month_summary
@@ -518,8 +619,9 @@ T.test("month summary: the month line's numbers in the state for the telemetry, 
 	local v = ms.v
 	T.eq(v.lines, 2); T.eq(v.eligible, 2); T.eq(v.measured, 2); T.eq(v.limited, 1); T.eq(v.express, 0)
 	T.eq(v.freight, 0); T.eq(v.repeated, 0); T.eq(v.year, 1980)
-	T.eq(v.car_kmh, 105); T.eq(v.coef, 0.8)
-	T.eq(string.format("%.1f", v.limited_kmh), "84.0"); T.eq(string.format("%.1f", v.express_kmh), "67.2")
+	-- the car, the factor and the floor gone; nothing added (spec 3.5)
+	T.eq(v.car_kmh, nil); T.eq(v.coef, nil); T.eq(v.floor, nil); T.eq(v.decade, nil)
+	T.eq(v.limited_kmh, 94); T.eq(v.express_kmh, 80); T.eq(v.limited_mult, 1.60)
 	T.eq(type(v.used), "number")
 	-- no line: no month line, but the summary says 0 lines
 	local w2 = world()
@@ -649,7 +751,7 @@ T.test("new sample: the same departures as last month are not one", function()
 	T.eq(model.newSample({ nd = 100 }, nil, false), true)
 end)
 
-T.test("game script: a line whose vehicle did not leave a stop since last month keeps its value; a long stop slows it", function()
+T.test("game script: a line whose vehicle did not leave a stop since last month keeps its value; a long stop does not slow it", function()
 	local w = world()
 	-- 2 stops 10 km apart, one train, sections 400 s: it left stop 1 at
 	-- t - 401 s and stop 2 at t - 1 s (800 s a lap, 90 km/h)
@@ -665,11 +767,15 @@ T.test("game script: a line whose vehicle did not leave a stop since last month 
 	update(T.worker("express_fare", w), w)
 	T.eq(slice(w).month, 10, "the same month: nothing")
 	w.gameTime = 11 * MONTH + 1
-	-- now - oldest = 1000 s + 401 s > 800 s: the lap in progress, slower
+	-- now - oldest = 1000 s + 401 s > 800 s: the lap in progress is longer
+	-- (the log says so), but the speed is of the time running, which a
+	-- wait at a stop does not lengthen (D-20261221-10): still 90 km/h
 	update(T.worker("express_fare", w), w)
 	local r2 = slice(w).lines["7"]
-	T.near(r2.raw, 20000 / ((MONTH + 401000) / 1000) * 3.6, 0.05)
+	T.near(r2.raw, 90, 0.05)
+	T.near(r2.v, 90, 0.05)
 	T.eq(w.logsWith("1 in a lap longer than the departures say"), 1, w.logs[#w.logs])
+	T.eq(w.logsWith("lap with stops 1401.0 s"), 1, w.logs[#w.logs])
 	-- a repeat: the departures did not change and the lap did not grow.
 	-- Next month the train left stop 1 at now - 401 s and stop 2 at now -
 	-- 1 s again (as fastLine set it a month ago), and last month's record
@@ -700,30 +806,32 @@ end
 
 T.test("line window: tier, speed, the fare's effect, the bar and how far off the next tier is", function()
 	local w = world()
-	fastLine(w, 7, 90)
-	fastLine(w, 8, 70)
+	fastLine(w, 7, 100)
+	fastLine(w, 8, 85)
 	fastLine(w, 9, 50)
 	update(T.worker("express_fare", w), w)
 	local c7 = card(w, 7)
 	T.eq(c7.title, "Express fare")
 	T.eq(c7.state, "rated")
-	T.eq(c7.speed, "90 km/h")
-	T.truthy(c7.speedTip:find("Average speed with stops = ", 1, true), "how it is measured in the tooltip")
-	-- the name, with the railway term and what it is not (D-20261118-03)
-	T.truthy(c7.speedTip:find("(what railways call the scheduled speed). It is not the top speed or the current speed.", 1, true), c7.speedTip)
+	T.eq(c7.speed, "100 km/h")
+	T.truthy(c7.speedTip:find("Average running speed = ", 1, true), "how it is measured in the tooltip")
+	-- the name, with how it is measured and what it is not (D-20261118-03)
+	T.truthy(c7.speedTip:find("(time at stops not counted).\nIt is not the top speed or the current speed.\nAfter a line is sped up", 1, true), c7.speedTip)
 	T.eq(c7.tier, "Limited express")
 	T.eq(c7.fare.label, "+60%")
+	T.inLanguage("fr", function() T.eq(card(w, 7).fare.label, "+60\194\160%", "the player's language") end)
 	T.eq(c7.fare.on, true)
 	T.truthy(c7.fare.tooltip:find("Surcharge on passenger fares", 1, true) and c7.fare.tooltip:find("not to freight", 1, true), c7.fare.tooltip)
-	T.eq(c7.bar.tooltip, "Thresholds: limited express 84 km/h, express 67 km/h\nThe thresholds are the era's car speed x a factor; while cars are still slow, a floor of limited express 50 km/h, express 40 km/h holds.")
-	-- the limited threshold at 3/4 of the bar, the express one at 0.8 of that
-	T.near(c7.bar.marks[1], 0.6, 1e-9)
+	T.eq(c7.bar.tooltip, "Thresholds: limited express 94 km/h, express 80 km/h\nThe thresholds are set by decade (the table in the AoM window's \"Expected speed\" tab).")
+	-- the limited threshold at 3/4 of the bar, the express one where its
+	-- whole km/h is (80 / 94 of that)
+	T.near(c7.bar.marks[1], 0.75 * 80 / 94, 1e-9)
 	T.near(c7.bar.marks[2], 0.75, 1e-9)
-	T.near(c7.bar.value, 90 / (84 / 0.75), 0.01)
+	T.near(c7.bar.value, 100 / (94 / 0.75), 0.01)
 	T.eq(c7.notes[1], "6 km/h above the limited express threshold")
 	T.eq(#c7.notes, 1)
-	local th = model.thresholds(1980, "europe", 0.8)
-	local at = model.lineView({ rec = { v = 84.2 }, th = th }, function(k) return f.strings[k].en end, function(x) return x end)
+	local th = model.thresholds(1980)
+	local at = model.lineView({ rec = { v = 94.2 }, th = th }, function(k) return f.strings[k].en end, function(x) return x end)
 	T.eq(at.notes[1], "Right at the limited express threshold")
 	-- far above: the bar full, not past it
 	local fast = model.lineView({ rec = { v = 400 }, th = th }, function(k) return f.strings[k].en end, function(x) return x end)
@@ -731,12 +839,12 @@ T.test("line window: tier, speed, the fare's effect, the bar and how far off the
 	local c8 = card(w, 8)
 	T.eq(c8.tier, "Express")
 	T.eq(c8.fare.label, "+15%")
-	T.eq(c8.notes[1], "14 km/h more for a limited express")
+	T.eq(c8.notes[1], "9 km/h more for a limited express")
 	local c9 = card(w, 9)
 	T.eq(c9.tier, "No surcharge")
 	T.eq(c9.fare.label, "+0%")
 	T.eq(c9.fare.on, false)
-	T.eq(c9.notes[1], "18 km/h more for an express (34 km/h for a limited express)")
+	T.eq(c9.notes[1], "30 km/h more for an express (44 km/h for a limited express)")
 	-- a line not measured (yet): said so, and the thresholds
 	local c5 = card(w, 5)
 	T.eq(c5.state, "not_measured")
@@ -751,32 +859,33 @@ T.test("line window: tier, speed, the fare's effect, the bar and how far off the
 	T.eq(T.worker("express_fare", w).guiHandleEvent(nil, w.state, w.guiState, "", "", model.EV_READ, nil), nil)
 end)
 
-T.test("line window: a kind of line not rated says so; off: no card; before any month: the thresholds of now", function()
+T.test("line window: a kind of line not rated: no card; off: no card; before any month: the thresholds of now", function()
 	local w = world()
 	addLine(w, 8, { { 0, 0 }, { 10000, 0 } })
 	addVehicle(w, 81, 8, 2, lapFor(20000, 90), { carrier = ROAD })
 	update(T.worker("express_fare", w), w)
-	local c = card(w, 8)
-	T.eq(c.state, "not_eligible")
-	T.eq(#c.notes, 1)
-	T.truthy(c.notes[1]:find("not rated", 1, true))
-	-- switched off: the GUI hook is not called
-	w.modParams = { express_fare = 1 }
+	T.eq(slice(w).other["8"], true)
 	T.eq(card(w, 8), nil)
-	-- no month measured yet: the thresholds from the year and the factor
+	-- switched off: the GUI hook is not called (a rated line, which has a
+	-- card while on)
+	fastLine(w, 7, 90)
+	T.eq(card(w, 7).state, "not_measured")
+	w.modParams = { express_fare = 1 }
+	T.eq(card(w, 7), nil)
+	-- no month measured yet: the thresholds from the year
 	local w2 = world()
 	local c2 = card(w2, 7)
-	T.truthy(c2.notesTip:find("limited express 84 km/h", 1, true), c2.notesTip)
+	T.truthy(c2.notesTip:find("limited express 94 km/h", 1, true), c2.notesTip)
 end)
 
 T.test("line window: a freight-only line: the note alone (no bar, no fare effect), rated or not", function()
 	local w = world()
 	api.res.cargoTypeRep = { getPassengerCargoTypeId = function() return 0 end }
 	addLine(w, 7, { { 0, 0 }, { 10000, 0 } })
-	addVehicle(w, 71, 7, 2, lapFor(20000, 90), { capacities = { 0, 40 } })
-	fastLine(w, 8, 90, 1, { capacities = { 120, 0 } })
+	addVehicle(w, 71, 7, 2, lapFor(20000, 130), { capacities = { 0, 40 } })
+	fastLine(w, 8, 130, 1, { capacities = { 120, 0 } })
 	-- a vehicle whose seats cannot be read counts as carrying passengers
-	fastLine(w, 9, 90, 1)
+	fastLine(w, 9, 130, 1)
 	update(T.worker("express_fare", w), w)
 	T.eq(slice(w).freight["7"], true)
 	T.eq(slice(w).freight["8"], nil)
@@ -795,31 +904,31 @@ T.test("line window: a freight-only line: the note alone (no bar, no fare effect
 	T.eq(#card(w, 8).notes, 1)
 	local function tr(k) return f.strings[k].ja end
 	local function fill(s, ...) local a = { ... } return (s:gsub("{(%d)}", function(i) return tostring(a[tonumber(i)]) end)) end
-	local v = model.lineView({ rec = { v = 70 }, th = model.thresholds(1980, "europe", 0.8), freight = true }, tr, fill)
+	local v = model.lineView({ rec = { v = 70 }, th = model.thresholds(1980), freight = true }, tr, fill)
 	T.eq(v.notes[1], "割増は旅客だけです。この路線は旅客を運ばないので収入は変わりません。")
 	-- not rated (the in-game case, 2026-11-17: a logs/planks line got the
 	-- bar): the note alone too; not measured: the same
-	v = model.lineView({ rec = { v = 10 }, th = model.thresholds(1980, "europe", 0.8), freight = true }, tr, fill)
+	v = model.lineView({ rec = { v = 10 }, th = model.thresholds(1980), freight = true }, tr, fill)
 	T.eq(v.state, "freight")
 	T.eq(v.bar, nil)
 	T.eq(#v.notes, 1)
-	T.eq(model.lineView({ th = model.thresholds(1980, "europe", 0.8), freight = true }, tr, fill).state, "freight")
-	-- a kind of line not rated stays so, freight or not
-	T.eq(model.lineView({ th = model.thresholds(1980, "europe", 0.8), freight = true, eligible = false }, tr, fill).state, "not_eligible")
+	T.eq(model.lineView({ th = model.thresholds(1980), freight = true }, tr, fill).state, "freight")
+	-- a railway line left out for light rail stays so, freight or not
+	T.eq(model.lineView({ th = model.thresholds(1980), freight = true, eligible = false }, tr, fill).state, "not_eligible")
 end)
 
 T.test("line window: the Japanese texts", function()
-	local th = model.thresholds(1980, "europe", 0.8)
+	local th = model.thresholds(1980)
 	local function tr(k) return f.strings[k].ja end
 	local function fill(s, ...) local a = { ... } return (s:gsub("{(%d)}", function(i) return tostring(a[tonumber(i)]) end)) end
-	local v = model.lineView({ rec = { v = 80, raw = 78 }, th = th, eligible = true }, tr, fill)
+	local v = model.lineView({ rec = { v = 90, raw = 78 }, th = th, eligible = true }, tr, fill)
 	T.eq(v.title, "特急料金")
-	T.eq(v.speed, "80 km/h")
+	T.eq(v.speed, "90 km/h")
 	T.eq(v.tier, "急行")
 	T.eq(v.fare.label, "+15%")
 	T.truthy(v.fare.tooltip:find("^乗客の運賃の割増\n"), v.fare.tooltip)
 	T.truthy(v.speedTip:find("今月の測定 78 km/h", 1, true), v.speedTip)
-	T.eq(v.bar.tooltip, "基準: 特急 84 km/h・急行 67 km/h\n基準は、その時代の自家用車の速さ × 係数です。自家用車がまだ遅い時代は、下限の特急 50 km/h・急行 40 km/h になります。")
+	T.eq(v.bar.tooltip, "基準: 特急 94 km/h・急行 80 km/h\n基準は年代ごとに決まります（AoM ウィンドウの「期待速度と速達性」の表）。")
 	T.eq(v.notes[1], "特急まで あと 4 km/h")
 	T.eq(model.lineView(nil, tr, fill), nil)
 	T.eq(model.lineView({ rec = {} }, tr, fill), nil, "no thresholds")
@@ -827,102 +936,81 @@ T.test("line window: the Japanese texts", function()
 	T.eq(model.lineView({ rec = {}, th = th }, tr, fill).state, "not_measured")
 end)
 
-T.test("line window: while the floor holds the thresholds say so, the card's numbers follow it", function()
+T.test("line window: 1900's row (55 / 44) as any other: no floor mark, the basis without figures", function()
 	local function tr(k) return f.strings[k].ja end
 	local function fill(s, ...) local a = { ... } return (s:gsub("{(%d)}", function(i) return tostring(a[tonumber(i)]) end)) end
-	local th = model.thresholds(1900, "europe", 0.8)
-	local v = model.lineView({ rec = { v = 45, raw = 45 }, th = th, eligible = true }, tr, fill)
-	-- only the mark: today's car x factor read as "about to pass it"
-	T.eq(v.bar.tooltip, "基準: 特急 50 km/h・急行 40 km/h（下限）\n基準は、その時代の自家用車の速さ × 係数です。自家用車がまだ遅い時代は、下限の特急 50 km/h・急行 40 km/h になります。")
-	T.eq(v.bar.tooltip:find("17 km/h", 1, true), nil, "no car speed of today while the floor holds")
+	local th = model.thresholds(1900)
+	local v = model.lineView({ rec = { v = 50, raw = 50 }, th = th, eligible = true }, tr, fill)
+	T.eq(v.bar.tooltip, "基準: 特急 55 km/h・急行 44 km/h\n基準は年代ごとに決まります（AoM ウィンドウの「期待速度と速達性」の表）。")
 	T.eq(v.tier, "急行")
 	T.eq(v.notes[1], "特急まで あと 5 km/h")
-	T.near(v.bar.value, 45 / (50 / 0.75), 1e-9)
-	local slow = model.lineView({ rec = { v = 30 }, th = th }, tr, fill)
-	T.eq(slow.notes[1], "急行まで あと 10 km/h（特急まで 20 km/h）")
-	-- not measured: the tooltip of the note
-	T.truthy(model.lineView({ th = th }, tr, fill).notesTip:find("（下限）\n基準は、", 1, true))
-	T.truthy(model.lineView({ th = th }, tr, fill).notesTip:find("下限の特急 50 km/h・急行 40 km/h になります。\n割増は乗客全員", 1, true), "the basis, then how the surcharge applies")
-	T.truthy(model.lineView({ th = th }, function(k) return f.strings[k].en end, fill).notesTip:find("(floor)\nThe thresholds are the era's car speed", 1, true), "in English too")
-	-- English
+	T.near(v.bar.value, 50 / (55 / 0.75), 1e-9)
+	local slow = model.lineView({ rec = { v = 34 }, th = th }, tr, fill)
+	T.eq(slow.notes[1], "急行まで あと 10 km/h（特急まで 21 km/h）")
+	-- not measured: the thresholds, the basis, then how the surcharge applies
+	T.truthy(model.lineView({ th = th }, tr, fill).notesTip:find("基準: 特急 55 km/h・急行 44 km/h\n基準は年代ごとに", 1, true))
+	T.truthy(model.lineView({ th = th }, tr, fill).notesTip:find("の表）。\n割増は乗客全員", 1, true))
 	local en = model.lineView({ rec = { v = 60 }, th = th }, function(k) return f.strings[k].en end, fill)
-	T.eq(en.bar.tooltip, "Thresholds: limited express 50 km/h, express 40 km/h (floor)\nThe thresholds are the era's car speed x a factor; while cars are still slow, a floor of limited express 50 km/h, express 40 km/h holds.")
+	T.eq(en.bar.tooltip, "Thresholds: limited express 55 km/h, express 44 km/h\nThe thresholds are set by decade (the table in the AoM window's \"Expected speed\" tab).")
 	T.eq(en.tier, "Limited express")
-	-- above it: the car x factor, as before
-	local v80 = model.lineView({ rec = { v = 80 }, th = model.thresholds(1980, "europe", 0.8) }, tr, fill)
-	T.eq(v80.bar.tooltip, "基準: 特急 84 km/h・急行 67 km/h\n基準は、その時代の自家用車の速さ × 係数です。自家用車がまだ遅い時代は、下限の特急 50 km/h・急行 40 km/h になります。")
+	-- the keys of the floor are gone
+	T.eq(f.strings.line_threshold_floor, nil)
+	-- a th saved before (with the car, the factor and the floor flag): its
+	-- numbers as they are, no floor mark, no error
+	local old = model.lineView({ rec = { v = 45 }, th = { car = 17, coef = 0.8, limited = 50, express = 40, floor = true } }, tr, fill)
+	T.eq(old.bar.tooltip, "基準: 特急 50 km/h・急行 40 km/h\n基準は年代ごとに決まります（AoM ウィンドウの「期待速度と速達性」の表）。")
 end)
 
-T.test("game script: 1900 rates against the floor, saves it flagged; the card and the log say so", function()
+T.test("game script: 1902 rates against the 1900s' row (55 / 44, +30%); the card and the log say the row", function()
 	local w = world()
 	w.year = 1902
-	fastLine(w, 7, 54.6)
+	fastLine(w, 7, 56)
 	fastLine(w, 8, 45)
 	fastLine(w, 9, 30)
 	update(T.worker("express_fare", w), w)
 	local th = slice(w).th
-	T.eq(th.car, 17)
-	T.eq(th.limited, 50)
-	T.eq(th.express, 40)
-	T.eq(th.floor, true)
+	T.eq(th.limited, 55)
+	T.eq(th.express, 44)
+	T.eq(th.decade, 1900)
 	T.eq(th.year, 1902)
+	T.eq(th.floor, nil)
 	T.eq(slice(w).express["7"], 1.30)
 	T.eq(slice(w).express["8"], 1.15)
 	T.eq(slice(w).express["9"], nil)
-	T.eq(w.logsWith("thresholds car 17 km/h x 0.8 = limited 50.0 (floor) / express 40.0 km/h"), 1)
-	T.truthy(card(w, 7).bar.tooltip:find("express 40 km/h (floor)", 1, true))
-	-- 1980: no floor in the log
-	local w2 = world()
-	fastLine(w2, 7, 90)
-	update(T.worker("express_fare", w2), w2)
-	T.eq(slice(w2).th.floor, false)
-	T.eq(w2.logsWith("(floor)"), 0)
-	-- the telemetry summary carries it as a number
-	T.eq(slice(w).month_summary.v.floor, 1)
-	T.eq(slice(w).month_summary.v.limited_kmh, 50)
-	T.eq(slice(w2).month_summary.v.floor, 0)
+	T.eq(w.logsWith("thresholds of the 1900s limited 55.0 / express 44.0 km/h"), 1)
+	T.eq(w.logsWith("(floor)"), 0)
+	T.eq(card(w, 7).bar.tooltip:find("(floor)", 1, true), nil)
+	T.eq(slice(w).month_summary.v.limited_kmh, 55)
+	T.eq(slice(w).month_summary.v.express_kmh, 44)
 end)
 
-T.test("floor: the texts that state it in figures follow the constant", function()
-	local fl, ex = tostring(model.LIMITED_FLOOR_KMH), tostring(model.LIMITED_FLOOR_KMH * model.EXPRESS_RATIO)
-	local tip = f.params[1].key == "coef" and f.params[1].tooltip or nil
-	for _, p in ipairs(f.params) do if p.key == "coef" then tip = p.tooltip end end
-	T.truthy(tip.ja:find("特急 " .. fl .. " km/h・急行 " .. ex .. " km/h", 1, true), tip.ja)
-	T.truthy(tip.en:find("limited express " .. fl .. " km/h, express " .. ex .. " km/h", 1, true), tip.en)
-	local tabs = require "hummer_age_of_mobility::/features/aom_window/tabs.lua"
-	local found = false
-	local function walk(t, seen)
-		if type(t) ~= "table" or seen[t] then return end
-		seen[t] = true
-		if type(t.ja) == "string" and t.ja:find("自家用車がまだ遅い時代は", 1, true) then
-			found = true
-			T.truthy(t.ja:find("特急 " .. fl .. " km/h・急行 " .. ex .. " km/h", 1, true), t.ja)
-			T.truthy(t.en:find("limited express " .. fl .. " km/h, express " .. ex .. " km/h", 1, true), t.en)
-		end
-		for _, v in pairs(t) do walk(v, seen) end
-	end
-	walk(tabs, {})
-	T.truthy(found, "the rules row")
-end)
-
-T.test("era lines: the save's first introduction states the threshold even under the floor", function()
-	-- Europe 1930: under the floor, no change, so no line ...
-	T.eq(#model.eraLines("europe", 1930, 0.8).ja, 0)
-	-- ... but the first introduction of a save started then says it, without an arrow
-	local l = model.eraLines("europe", 1930, 0.8, true).ja[1]
-	T.eq(l, "特急料金の基準 50km/h： 停車込みの平均速度がこれ以上の路線は特急で運賃 +30%、40km/h以上なら急行で +15%。")
-	-- a decade it changes: the arrow as before
-	T.truthy(model.eraLines("europe", 1960, 0.8, true).ja[1]:find("50 → 58km/h", 1, true))
-	T.eq(#model.eraLines("europe", 1990, 0.8, true).ja, 2, "after the motorways too, and the super tier's (a game started after 1981)")
-	T.eq(model.eraLines("europe", 1990, 0.8, true).ja[1]:find("→", 1, true), nil)
-	T.truthy(model.eraLines("europe", 1990, 0.8, true).ja[2]:find("超特急 1981年から：", 1, true))
+T.test("era lines: the save's first introduction states the threshold even where it does not change", function()
+	-- the 1990s: the 1980s' row holds, no change, so no line ...
+	T.eq(#model.eraLines("europe", 1990).ja, 0)
+	T.eq(#model.eraLines("europe", 2000).ja, 0)
+	-- ... but the first introduction of a save started then says it, without
+	-- an arrow, with the super tier's line (a game started after 1981)
+	local l = model.eraLines("europe", 1990, true).ja
+	T.eq(#l, 2)
+	T.eq(l[1], "特急料金の基準 94km/h： 走行時の平均速度がこれ以上の路線は特急で運賃 +60%、80km/h以上なら急行で +15%。")
+	T.eq(l[1]:find("→", 1, true), nil)
+	T.truthy(l[2]:find("超特急 1981年から：", 1, true))
+	-- the first decade: no arrow, first or not
+	T.eq(model.eraLines("europe", 1900, true).ja[1], "特急料金の基準 55km/h： 走行時の平均速度がこれ以上の路線は特急で運賃 +30%、44km/h以上なら急行で +15%。")
+	T.eq(model.eraLines("europe", 1900).ja[1], model.eraLines("europe", 1900, true).ja[1])
+	-- a first introduction in a decade it changes: still no arrow
+	T.eq(model.eraLines("europe", 1940, true).ja[1], "特急料金の基準 85km/h： 走行時の平均速度がこれ以上の路線は特急で運賃 +40%、70km/h以上なら急行で +15%。")
 	-- through the era texts
-	T.eq(#texts.runtimeLines("europe", 1930, { speeds = false, emissions = false, express = 0.8 }).ja, 0)
-	T.truthy(table.concat(texts.runtimeLines("europe", 1930, { speeds = false, emissions = false, express = 0.8, expressFirst = true }).ja, "\n"):find("特急料金の基準 50km/h：", 1, true))
-	-- the notification carries it
+	T.eq(#texts.runtimeLines("europe", 1990, { speeds = false, emissions = false, express = true }).ja, 0)
+	T.truthy(table.concat(texts.runtimeLines("europe", 1990, { speeds = false, emissions = false, express = true, expressFirst = true }).ja, "\n"):find("特急料金の基準 94km/h：", 1, true))
+	-- an old notice's factor (a number) is the same as true
+	T.eq(table.concat(texts.runtimeLines("europe", 1950, { speeds = false, emissions = false, express = 0.6 }).ja, "\n"),
+		table.concat(texts.runtimeLines("europe", 1950, { speeds = false, emissions = false, express = true }).ja, "\n"))
+	-- the notification carries it; an old notice's expressCoef is not read
 	local build = T.mock.useFn("hummer_age_of_mobility::/features/era_and_region/notice.script@build")
-	T.truthy(build({ kind = "era", region = "europe", decade = 1930, express = true, expressCoef = 0.8, expressFirst = true }, "ja").description:find("特急料金の基準 50km/h", 1, true))
-	T.eq(build({ kind = "era", region = "europe", decade = 1930, express = true, expressCoef = 0.8 }, "ja").description:find("特急料金", 1, true), nil)
+	T.truthy(build({ kind = "era", region = "europe", decade = 1990, express = true, expressFirst = true }, "ja").description:find("特急料金の基準 94km/h", 1, true))
+	T.truthy(build({ kind = "era", region = "europe", decade = 1990, express = true, expressCoef = 0.6, expressFirst = true }, "ja").description:find("特急料金の基準 94km/h", 1, true))
+	T.eq(build({ kind = "era", region = "europe", decade = 1990, express = true }, "ja").description:find("特急料金", 1, true), nil)
 end)
 
 -- every widget of kind w in a tree
@@ -961,8 +1049,8 @@ T.test("line window: the plugin resource and its script (the design's rows from 
 	w.modules["/gui/main/content_card.tl"] = { ContentCard = widget("ContentCard") }
 	w.modules["/gui/main/gui_react_util.tl"] = { IconLabelIndicator = widget("IconLabelIndicator") }
 	w.modules["/gui/entity_window/line/line_eow.script.tl"] = { LineEowExtensionPoint = "EP" }
-	local th = model.thresholds(1980, "europe", 0.8)
-	local answer = model.lineView({ rec = { v = 90, raw = 95 }, th = th }, function(k) return f.strings[k].ja end,
+	local th = model.thresholds(1980)
+	local answer = model.lineView({ rec = { v = 130, raw = 135 }, th = th }, function(k) return f.strings[k].ja end,
 		function(s, ...) local a = { ... } return (s:gsub("{(%d)}", function(i) return tostring(a[tonumber(i)]) end)) end)
 	api.gui = { fireGuiScriptEvent = function(id, name, p)
 		T.eq(id, "hummer_age_of_mobility")
@@ -993,10 +1081,10 @@ T.test("line window: the plugin resource and its script (the design's rows from 
 	-- tier was cut to "Lim" beside it)
 	local top = rows[1].children
 	T.eq(top[1].path, "::/gui/entity_window/icons/symbol_speed.tga")
-	T.eq(top[2].text, "90 km/h")
+	T.eq(top[2].text, "130 km/h")
 	T.eq(top[2].meta.class, "font-scale-headline")
 	T.eq(top[2].meta.tooltip, answer.speedTip)
-	for _, c in ipairs(top) do T.truthy(c.text ~= "停車込みの平均速度", "the speed's name off the top row") end
+	for _, c in ipairs(top) do T.truthy(c.text ~= "走行時の平均速度", "the speed's name off the top row") end
 	-- the tier takes the free width with a gap after the speed; the
 	-- fare's effect and its check right after it, at the right end
 	T.eq(top[3].text, "特急")
@@ -1011,7 +1099,7 @@ T.test("line window: the plugin resource and its script (the design's rows from 
 	T.eq(ili.meta.class, "boost-factor-indicator")
 	T.eq(effect.layout.children[1].meta.class, "boosted")
 	-- 2: the speed's name, grey, right under the speed
-	T.eq(rows[2].text, "停車込みの平均速度")
+	T.eq(rows[2].text, "走行時の平均速度")
 	T.eq(rows[2].meta.class, "font-scale-annotation, aom-note, aom-fare-speed-name")
 	T.eq(rows[2].meta.tooltip, answer.speedTip)
 	-- 3: base's bar with the two thresholds
@@ -1020,7 +1108,7 @@ T.test("line window: the plugin resource and its script (the design's rows from 
 	T.eq(#rows[3].thresholds, 2)
 	T.eq(rows[3].meta.tooltip, answer.bar.tooltip)
 	-- 4: how far from the threshold, an annotation
-	T.eq(rows[4].text, "特急の基準を 6 km/h 上回っています")
+	T.eq(rows[4].text, "特急の基準を 36 km/h 上回っています")
 	T.eq(rows[4].meta.class, "font-scale-annotation", "the rated card's distance stays white")
 	-- without a speed name: no row for it
 	answer.speedName = nil
@@ -1078,16 +1166,14 @@ local function frequencies(w, map)
 	end }
 end
 
-T.test("estimate: the laps' speed first, the frequency's lap only without one, nil without either", function()
+T.test("estimate: the laps' speed, nil without one (no estimate from the frequency, D-20261221-10)", function()
 	T.eq(model.estimate(nil, 100), nil)
 	local e = model.estimate({ speed = 72, used = 3, total = 3, straight = 20000 }, 100)
 	T.eq(e.kmh, 72)
 	T.eq(e.source, "laps")
 	T.eq(e.used, 3)
-	-- no lap: 20 km over a 1000 s lap from the frequency = 72 km/h
-	e = model.estimate({ used = 0, total = 2, straight = 20000 }, 1000)
-	T.near(e.kmh, 72, 1e-9)
-	T.eq(e.source, "frequency")
+	-- no lap: nothing, whatever the frequency
+	T.eq(model.estimate({ used = 0, total = 2, straight = 20000 }, 1000), nil)
 	-- no vehicle, no frequency, no straight line: nothing
 	T.eq(model.estimate({ total = 0, straight = 20000 }, 1000), nil)
 	T.eq(model.estimate({ total = 2, straight = 20000 }, nil), nil)
@@ -1113,8 +1199,10 @@ T.test("estimate: the mark's place in the bar's holder (its middle at the value)
 	T.eq(model.markH(nil), 0)
 end)
 
-T.test("line window estimate: 0, 1 and many vehicles, none lapped, the frequency only", function()
+T.test("line window estimate: 0, 1 and many vehicles, none lapped (no estimate, the frequency not read)", function()
 	local w = world()
+	-- the 1940s (express 70, limited 85): 60 none, 80 an express, 120 a limited express
+	w.year = 1945
 	frequencies(w, { [5] = 1 / 500, [6] = 1 / 500, [3] = 1 / 500 })
 	-- 0 vehicles: no estimate (no lap, no vehicle for the frequency)
 	addLine(w, 4, { { 0, 0 }, { 10000, 0 } })
@@ -1124,7 +1212,8 @@ T.test("line window estimate: 0, 1 and many vehicles, none lapped, the frequency
 	addLine(w, 8, { { 0, 0 }, { 10000, 0 } })
 	for i, kmh in ipairs({ 60, 100, 80 }) do addVehicle(w, 80 + i, 8, 2, lapFor(20000, kmh)) end
 	-- a vehicle that has not run a lap (a stop never left), a frequency
-	-- of one every 500 s with 2 vehicles: a lap of 1000 s = 72 km/h
+	-- of one every 500 s with 2 vehicles: no estimate (D-20261221-10; it
+	-- was a lap of 1000 s with the stops, 72 km/h)
 	addLine(w, 5, { { 0, 0 }, { 10000, 0 } })
 	addVehicle(w, 51, 5, 2, lapFor(20000, 90)).lineStopDepartures = T.mock.userdata({ 0, w.gameTime - 1000 })
 	addVehicle(w, 52, 5, 2, lapFor(20000, 90)).lineStopDepartures = T.mock.userdata({ 0, 0 })
@@ -1135,8 +1224,7 @@ T.test("line window estimate: 0, 1 and many vehicles, none lapped, the frequency
 	addLine(w, 6, { { 0, 0 }, { 10000, 0 } })
 	addVehicle(w, 61, 6, 2, lapFor(20000, 90), { state = 0 })
 	addVehicle(w, 62, 6, 2, lapFor(20000, 90), { stopped = true })
-	-- one train running but not lapped, one in a depot: the lap is the
-	-- interval (500 s) x the one running = 144 km/h over 20 km
+	-- one train running but not lapped, one in a depot: no estimate either
 	addLine(w, 3, { { 0, 0 }, { 10000, 0 } })
 	addVehicle(w, 31, 3, 2, lapFor(20000, 90)).lineStopDepartures = T.mock.userdata({ 0, 0 })
 	addVehicle(w, 32, 3, 2, lapFor(20000, 90), { state = 0 })
@@ -1149,14 +1237,14 @@ T.test("line window estimate: 0, 1 and many vehicles, none lapped, the frequency
 	-- not rated yet: when the first rating comes, not why the two differ
 	T.eq(c7.estimate.note, "The first rating comes at the start of next month.")
 	T.eq(card(w, 8).estimate.value, "80 km/h", "the median of 60, 80, 100")
+	w.freqReads = 0
 	local c5 = card(w, 5)
-	T.eq(c5.estimate.value, "72 km/h", "from the frequency")
-	T.eq(c5.estimate.note, "No vehicle has run a full lap yet, so this estimate comes from the line's interval. The first rating comes at the start of next month.")
+	T.eq(c5.state, "not_measured")
+	T.eq(c5.estimate, nil, "no lap: none from the frequency")
 	T.eq(card(w, 9).estimate, nil, "no lap, no frequency")
 	T.eq(card(w, 6).estimate, nil, "no train running")
-	T.eq(card(w, 3).estimate.value, "144 km/h", "the one running x 500 s: 20 km in a lap of 500 s")
-	-- the frequency is read only for a line without a lap
-	w.freqReads = 0
+	T.eq(card(w, 3).estimate, nil, "one running, not lapped")
+	-- the frequency is not read for the estimate
 	card(w, 7)
 	card(w, 8)
 	T.eq(w.freqReads, 0)
@@ -1166,7 +1254,7 @@ T.test("line window estimate: 0, 1 and many vehicles, none lapped, the frequency
 	T.eq(r8.state, "rated")
 	T.eq(r8.estimate.value, "80 km/h")
 	T.eq(r8.estimate.tier, "(on course for an express)")
-	T.near(r8.bar.est, 80 / (84 / 0.75), 1e-9)
+	T.near(r8.bar.est, 80 / (85 / 0.75), 1e-9)
 	T.near(r8.bar.est, r8.estimate.mark, 1e-12)
 	-- rated: why the estimate and the rating can differ
 	T.truthy(r8.estimate.note:find("can differ from the estimate", 1, true), r8.estimate.note)
@@ -1184,6 +1272,107 @@ T.test("line window estimate: 0, 1 and many vehicles, none lapped, the frequency
 	T.eq(r8.bar.est, 1, "past the bar's end: at the end")
 end)
 
+------------------------------------------------------------------------
+-- the running time (D-20261221-10): the speed is the straight line over
+-- the sum of sectionTimes (s, the sections without the stops), not over
+-- the lap with stops from the departures
+------------------------------------------------------------------------
+
+-- EP025's VSE as read in game 2026-12-21 (express_fare_ep025_read): a
+-- 9,759 m lap of 2 stops, running 192.4 + 195.2 s; the departures say a
+-- lap of lapS s with the stops
+local RUN_SECTIONS = { 192.4, 195.2 }
+local RUN_STRAIGHT = 9759
+local function runningVehicle(w, id, line, lapS)
+	local tv = addVehicle(w, id, line, 2, lapS * 1000)
+	-- newest at stop 1: the lap from the departures is span x sum / (sum -
+	-- sections[1]) (model.vehicleLap), so span is set for a lap of lapS
+	local span = lapS * 1000 * RUN_SECTIONS[2] / (RUN_SECTIONS[1] + RUN_SECTIONS[2])
+	local newest = w.gameTime - 1000
+	tv.lineStopDepartures = T.mock.userdata({ newest, newest - span })
+	tv.sectionTimes = T.mock.userdata(RUN_SECTIONS)
+	return tv
+end
+
+T.test("running time: straight / sum of sectionTimes, not the lap with stops (C1: 90.6 km/h, an express in 2012)", function()
+	local w = world()
+	w.year = 2012
+	addLine(w, 7, { { 0, 0 }, { RUN_STRAIGHT / 2, 0 } })
+	local tv = runningVehicle(w, 71, 7, 510)
+	-- the lap from the departures is 510 s as set, not one in progress
+	local lap, sum, _, raised = model.vehicleLap({ tv.lineStopDepartures[1], tv.lineStopDepartures[2] }, RUN_SECTIONS, 2, w.gameTime)
+	T.near(lap, 510000, 1e-6); T.near(sum, 387.6, 1e-9); T.eq(raised, false)
+	-- the old measure (the lap with stops) would say about 69 km/h
+	T.near(model.speedKmh(RUN_STRAIGHT, lap), 68.9, 0.05)
+	update(T.worker("express_fare", w), w)
+	local rec = slice(w).lines["7"]
+	T.near(rec.v, 90.6, 1e-9)
+	T.near(RUN_STRAIGHT / 387.6 * 3.6, 90.64, 0.005)
+	-- 2012: express 80, limited 94
+	T.eq(rec.tier, "express"); T.eq(rec.m, 1.15)
+	T.eq(slice(w).th.express, 80); T.eq(slice(w).th.limited, 94)
+	-- the line window's estimate measures the same way
+	T.eq(card(w, 7).estimate.value, "91 km/h")
+end)
+
+T.test("running time: the same sectionTimes with longer stops give the same speed (C2)", function()
+	local w = world()
+	w.year = 2012
+	addLine(w, 7, { { 0, 0 }, { RUN_STRAIGHT / 2, 0 } })
+	addLine(w, 8, { { 0, 0 }, { RUN_STRAIGHT / 2, 0 } })
+	runningVehicle(w, 71, 7, 510)
+	-- stops of 300 s more over the lap: the departures differ, the sections not
+	runningVehicle(w, 81, 8, 810)
+	update(T.worker("express_fare", w), w)
+	local a, b = slice(w).lines["7"], slice(w).lines["8"]
+	T.near(a.v, 90.6, 1e-9)
+	T.eq(b.v, a.v)
+	T.eq(b.tier, a.tier)
+	T.eq(card(w, 8).estimate.value, card(w, 7).estimate.value)
+	-- the line's value is the median over its vehicles' running times: a
+	-- third vehicle with longer stops moves nothing
+	local w2 = world()
+	w2.year = 2012
+	addLine(w2, 7, { { 0, 0 }, { RUN_STRAIGHT / 2, 0 } })
+	runningVehicle(w2, 71, 7, 510)
+	runningVehicle(w2, 72, 7, 900)
+	runningVehicle(w2, 73, 7, 700)
+	update(T.worker("express_fare", w2), w2)
+	T.near(slice(w2).lines["7"].v, 90.6, 1e-9)
+end)
+
+T.test("running time: no estimate from the frequency without a lap; unreadable, 0 or NaN sectionTimes not counted (C4)", function()
+	-- the model: no lap, a frequency given: nothing (it would be a lap with stops)
+	T.eq(model.estimate({ used = 0, total = 2, straight = 20000 }, 1000), nil)
+	T.eq(model.estimate({ used = 0, total = 2, straight = 20000 }), nil)
+	local e = model.estimate({ speed = 72, used = 3, total = 3, straight = 20000 }, 100)
+	T.eq(e.kmh, 72); T.eq(e.source, "laps")
+	-- in the line window: a vehicle that has not left every stop yet
+	-- (unvisited), the line's frequency readable: no estimate, the
+	-- frequency not read
+	local w = world()
+	w.year = 2012
+	frequencies(w, { [5] = 1 / 500 })
+	addLine(w, 5, { { 0, 0 }, { 10000, 0 } })
+	addVehicle(w, 51, 5, 2, lapFor(20000, 90)).lineStopDepartures = T.mock.userdata({ 0, w.gameTime - 1000 })
+	addVehicle(w, 52, 5, 2, lapFor(20000, 90)).lineStopDepartures = T.mock.userdata({ 0, 0 })
+	w.freqReads = 0
+	local c = card(w, 5)
+	T.eq(c.state, "not_measured")
+	T.eq(c.estimate, nil)
+	T.eq(w.freqReads, 0)
+	-- sectionTimes unreadable, 0 or NaN: the vehicle is not counted
+	for _, sec in ipairs({ { "x", 1 }, { 0, 100 }, { 0 / 0, 100 }, { math.huge, 100 }, { -1, 100 } }) do
+		T.eq(select(2, model.vehicleLap({ 2000, 1000 }, sec, 2)), "sections", tostring(sec[1]))
+	end
+	local w2 = world()
+	addLine(w2, 6, { { 0, 0 }, { 10000, 0 } })
+	addVehicle(w2, 61, 6, 2, lapFor(20000, 90), { sections = { 0 / 0, 400 } })
+	addVehicle(w2, 62, 6, 2, lapFor(20000, 90), { sections = { 0, 400 } })
+	update(T.worker("express_fare", w2), w2)
+	T.eq(slice(w2).lines["6"], nil, "no vehicle counted: not measured")
+end)
+
 T.test("line window estimate: none for a freight line or a kind not rated; Japanese texts", function()
 	local w = world()
 	api.res.cargoTypeRep = { getPassengerCargoTypeId = function() return 0 end }
@@ -1197,22 +1386,19 @@ T.test("line window estimate: none for a freight line or a kind not rated; Japan
 	update(T.worker("express_fare", w), w)
 	T.eq(card(w, 7).state, "freight")
 	T.eq(card(w, 7).estimate, nil)
-	T.eq(card(w, 8).state, "not_eligible")
-	T.eq(card(w, 8).estimate, nil)
+	T.eq(card(w, 8), nil)
 	api.res.cargoTypeRep = nil
 	-- the texts of the spec
-	local th = model.thresholds(1980, "europe", 0.8)
+	-- the 1930s (express 62, limited 75)
+	local th = model.thresholds(1935)
 	local v = model.lineView({ rec = { v = 80 }, th = th, est = { kmh = 90, source = "laps" } }, ja, fillJa)
-	T.eq(v.speedName, "停車込みの平均速度")
+	T.eq(v.speedName, "走行時の平均速度")
 	T.eq(v.estimate.label, "今の運行での見込み")
 	T.eq(v.estimate.value, "90 km/h")
 	T.eq(v.estimate.tier, "（特急の基準に届く見込み）")
 	T.eq(v.estimate.note, "見込みは、走っている車両の直近の1周の中央値です（止めた車両・車庫の車両は数えません）。認定は月ごとに測って前の月と均すので、見込みとずれることがあります。")
-	-- rated, from the frequency: its note alone
-	T.eq(model.lineView({ rec = { v = 80 }, th = th, est = { kmh = 70, source = "frequency" } }, ja, fillJa).estimate.note, "1周した車両がまだ無いので、運行間隔から出した見込みです。")
-	-- not rated yet: the first rating's note instead; from the frequency, after its note
+	-- not rated yet: the first rating's note instead
 	T.eq(model.lineView({ th = th, est = { kmh = 70, source = "laps" } }, ja, fillJa).estimate.note, "認定は、次の月のはじめに初めて決まります。")
-	T.eq(model.lineView({ th = th, est = { kmh = 70, source = "frequency" } }, ja, fillJa).estimate.note, "1周した車両がまだ無いので、運行間隔から出した見込みです。認定は、次の月のはじめに初めて決まります。")
 	T.eq(model.lineView({ rec = { v = 80 }, th = th, est = { kmh = 70 } }, ja, fillJa).estimate.tier, "（急行の基準に届く見込み）")
 	T.eq(model.lineView({ rec = { v = 80 }, th = th, est = { kmh = 30 } }, ja, fillJa).estimate.tier, "（まだどの基準にも届かない見込み）")
 	-- without an estimate: no row, no mark
@@ -1259,13 +1445,13 @@ end
 
 T.test("vehicle window: a rated kind on a line shows its line's card; another kind none; on no line a grey line", function()
 	local w = world()
-	fastLine(w, 7, 90)
+	fastLine(w, 7, 130)
 	update(T.worker("express_fare", w), w)
 	-- a rail vehicle of line 7: the line's card under its name, no estimate
 	local c = vcard(w, 71).fare
 	T.eq(c.state, "rated")
 	T.eq(c.title, "Express fare")
-	T.eq(c.speed, "90 km/h")
+	T.eq(c.speed, "130 km/h")
 	T.eq(c.tier, "Limited express")
 	T.eq(c.line.entity, 7)
 	T.eq(c.line.text, "Rating of line e7 (as in the line window)")
@@ -1328,7 +1514,7 @@ T.test("vehicle window: freight and not-measured lines as in the line window; th
 	T.eq(c.notes[1], card(w, 7).notes[1])
 	-- the texts of the spec
 	local tr, fill = ja, fillJa
-	local th = model.thresholds(1980, "europe", 0.8)
+	local th = model.thresholds(1980)
 	local v = model.vehicleView({ kind = true, line = 7, lineName = "東海道線", view = model.lineView({ rec = { v = 90 }, th = th, est = { kmh = 95 } }, tr, fill) }, tr, fill)
 	T.eq(v.line.text, "路線 東海道線 の認定（路線ウィンドウと同じ）")
 	T.eq(v.estimate, nil)
@@ -1392,8 +1578,8 @@ T.test("vehicle window: the plugin resource at order 12 and its script (the line
 	w.modules["/gui/main/content_card.tl"] = { ContentCard = function(p) return cardRecipe(p) end }
 	w.modules["/gui/main/gui_react_util.tl"] = { IconLabelIndicator = B.recipe("IconLabelIndicator") }
 	w.modules["/gui/entity_window/vehicle/vehicle_eow.script.tl"] = { VehicleEowExtensionPoint = "VEP" }
-	local th = model.thresholds(1980, "europe", 0.8)
-	local answer = { fare = model.vehicleView({ kind = true, line = 7, lineName = "本線", view = model.lineView({ rec = { v = 90 }, th = th }, ja, fillJa) }, ja, fillJa) }
+	local th = model.thresholds(1980)
+	local answer = { fare = model.vehicleView({ kind = true, line = 7, lineName = "本線", view = model.lineView({ rec = { v = 130 }, th = th }, ja, fillJa) }, ja, fillJa) }
 	answer.fare.line.tip = "開く"
 	api.gui = { fireGuiScriptEvent = function(id, name, p)
 		T.eq(id, "hummer_age_of_mobility")
@@ -1429,11 +1615,11 @@ T.test("vehicle window: the plugin resource at order 12 and its script (the line
 	T.eq(rows[1].meta.tooltip, "開く")
 	-- then the line window's rows: the speed row (the tier whole), the
 	-- speed's name under it, the bar, the distance
-	T.eq(rows[2].children[2].text, "90 km/h")
+	T.eq(rows[2].children[2].text, "130 km/h")
 	T.eq(rows[2].children[3].text, "特急")
-	T.eq(rows[3].text, "停車込みの平均速度")
+	T.eq(rows[3].text, "走行時の平均速度")
 	T.eq(rows[4].w, "ProgressBar", "no mark: the plain bar")
-	T.eq(rows[5].text, "特急の基準を 6 km/h 上回っています")
+	T.eq(rows[5].text, "特急の基準を 36 km/h 上回っています")
 	T.eq(#rows, 5)
 	-- the click opens the line's window as base's vehicle window does
 	rows[1].onClick()
@@ -1478,6 +1664,84 @@ T.test("vehicle window: the plugin resource at order 12 and its script (the line
 	api.gui = nil
 end)
 
+-- Regression: base's react.lua hands on api.gui.react.fireEvent, which in
+-- the game (build 40460, BHP's e2e of 2026-12-12) is a callable engine
+-- value whose type() is "table". The card checked type() == "function", so
+-- the line's row never became the button that opens the line's window.
+T.test("vehicle window: the line's row is a button for any fireEvent but nil (a function, a callable table); a raising one is logged once", function()
+	local function setup(fireEvent)
+		local w = world()
+		local B = T.mock.builtin()
+		local hooks, state = {}, { v = nil }
+		local reactMod = {
+			RegisterPluginRecipe = function(ep, name, fn) return { ep = ep, name = name, fn = fn } end,
+			useState = function(init)
+				if state.v == nil then state.v = init end
+				return { old = function() return state.v end, set = function(_, v) state.v = v end }
+			end,
+			onMount = function(fn) hooks.mount = fn end,
+			onEvent = function(name, fn) hooks[name] = fn end,
+			fireEvent = fireEvent,
+		}
+		w.modules["/gui/main/react.lua"] = reactMod
+		w.modules["/gui/main/builtin.lua"] = B.b
+		local cardRecipe = B.recipe("ContentCard")
+		w.modules["/gui/main/content_card.tl"] = { ContentCard = function(p) return cardRecipe(p) end }
+		w.modules["/gui/main/gui_react_util.tl"] = { IconLabelIndicator = B.recipe("IconLabelIndicator") }
+		w.modules["/gui/entity_window/vehicle/vehicle_eow.script.tl"] = { VehicleEowExtensionPoint = "VEP" }
+		local th = model.thresholds(1980)
+		local answer = { fare = model.vehicleView({ kind = true, line = 7, lineName = "本線", view = model.lineView({ rec = { v = 130 }, th = th }, ja, fillJa) }, ja, fillJa) }
+		api.gui = { fireGuiScriptEvent = function() return answer end }
+		local recipe = T.mock.useFn("hummer_age_of_mobility::/features/express_fare/vehicle_eow.script@AoM_ExpressFareVehicle")
+		local params = { entityId = 42, gameCtx = {} }
+		recipe.fn(params)
+		hooks.mount()
+		local tree = B.tree(recipe.fn(params))
+		local rows = tree.children[1].children[2].extraChildrenPermanent[1].children
+		return w, rows[1], reactMod
+	end
+	local fired = {}
+	local function record(_, name, p) fired[#fired + 1] = { name = name, p = p } end
+	local function check(what)
+		T.eq(#fired, 1, what)
+		T.eq(fired[1].name, "selectEntity", what)
+		T.eq(fired[1].p.entity, 7, what)
+		T.eq(fired[1].p.stack, true, what)
+	end
+	-- a Lua function (the tests' react, older bases)
+	local _, row = setup(record)
+	T.eq(row.w, "Button", "function")
+	row.onClick()
+	check("function")
+	-- a callable table, as the game's api.gui.react.fireEvent
+	fired = {}
+	local callable = setmetatable({}, { __call = function(_, ...) return record(...) end })
+	T.eq(type(callable), "table")
+	_, row = setup(callable)
+	T.eq(row.w, "Button", "callable table")
+	T.eq(row.meta.class, "aom-fare-line-link")
+	row.onClick()
+	check("callable table")
+	-- none: the grey text alone, nothing to press
+	local w
+	w, row = setup(nil)
+	T.eq(row.w, "TextView", "nil")
+	T.eq(row.text, "路線 本線 の認定（路線ウィンドウと同じ）")
+	T.eq(row.onClick, nil)
+	T.eq(w.logsWith("open line"), 0)
+	-- one that raises: the click does not raise, the window stays; logged once
+	local calls = 0
+	w, row = setup(function() calls = calls + 1 error("no window here") end)
+	T.eq(row.w, "Button", "raising")
+	T.eq(select("#", row.onClick()), 1, "the click returns (nil), no error")
+	local ok = pcall(row.onClick)
+	T.truthy(ok, "a second click does not raise either")
+	T.eq(calls, 2, "fireEvent was called on each click")
+	T.eq(w.logsWith("AoM_ExpressFareVehicle (vehicle window, entity 42) open line failed"), 1, "one log line for the same error")
+	T.eq(w.logsWith("no window here"), 1)
+	api.gui = nil
+end)
+
 T.test("line window: the estimate under base's separator, the white mark over the bar", function()
 	local w = world()
 	local B = T.mock.builtin()
@@ -1493,7 +1757,8 @@ T.test("line window: the estimate under base's separator, the white mark over th
 	w.modules["/gui/main/content_card.tl"] = { ContentCard = function(p) return cardRecipe(p) end }
 	w.modules["/gui/main/gui_react_util.tl"] = { IconLabelIndicator = B.recipe("IconLabelIndicator") }
 	w.modules["/gui/entity_window/line/line_eow.script.tl"] = { LineEowExtensionPoint = "EP" }
-	local th = model.thresholds(1980, "europe", 0.8)
+	-- the 1930s (express 62, limited 75): 70 an express, 90 a limited express
+	local th = model.thresholds(1935)
 	local answer = model.lineView({ rec = { v = 70 }, th = th, est = { kmh = 90, source = "laps" } }, ja, fillJa)
 	api.gui = { fireGuiScriptEvent = function() return answer end }
 	local recipe = T.mock.useFn("hummer_age_of_mobility::/features/express_fare/line.script@AoM_ExpressFareLine")
@@ -1521,7 +1786,7 @@ T.test("line window: the estimate under base's separator, the white mark over th
 	T.eq(fl.children[1].item.w, "ProgressBar")
 	T.eq(fl.children[1].item.meta.class, "aom-fare-bar, font-scale-annotation")
 	T.eq(#fl.children[1].item.thresholds, 2)
-	T.near(fl.children[2].h, model.markH(90 / (84 / 0.75)), 1e-12)
+	T.near(fl.children[2].h, model.markH(90 / (75 / 0.75)), 1e-12)
 	T.eq(fl.children[2].item.meta.class, "aom-fare-est-mark")
 	T.eq(fl.children[2].item.mouseTransparent, true, "the bar keeps its tooltip")
 	-- under the separator: the clock row and the grey note
@@ -1540,12 +1805,12 @@ T.test("line window: the estimate under base's separator, the white mark over th
 	T.eq(est[3].meta.class, "font-scale-annotation, aom-note")
 	T.truthy(est[3].text:find("^見込みは、走っている車両の直近の1周の中央値です"), est[2].text)
 	-- not measured yet, with an estimate: the note, then the estimate part
-	answer = model.lineView({ th = th, est = { kmh = 50, source = "frequency" } }, ja, fillJa)
+	answer = model.lineView({ th = th, est = { kmh = 50, source = "laps" } }, ja, fillJa)
 	hooks[model.EV_TICK]()
 	cc = render().children[1].children[2]
 	T.eq(#cc.extraChildrenPermanent[1].children, 1)
 	T.eq(cc.extraChildrenPermanent[2].children[1].layout.children[3].text, "50 km/h")
-	T.eq(cc.extraChildrenPermanent[2].children[3].text, "1周した車両がまだ無いので、運行間隔から出した見込みです。認定は、次の月のはじめに初めて決まります。")
+	T.eq(cc.extraChildrenPermanent[2].children[3].text, "認定は、次の月のはじめに初めて決まります。")
 	-- without an estimate: one part, the plain bar
 	answer = model.lineView({ rec = { v = 70 }, th = th }, ja, fillJa)
 	hooks[model.EV_TICK]()
@@ -1560,106 +1825,89 @@ end)
 -- the era introduction and the AoM window
 ------------------------------------------------------------------------
 
-T.test("era lines: in the decades the threshold changes, with the setting's factor", function()
-	local eu80 = model.eraLines("europe", 1980, 0.8)
+T.test("era lines: every decade of the table 1910-1980 has its line with the arrow, none from 1990; the same in every region", function()
+	local eu80 = model.eraLines("europe", 1980)
 	-- the values only (N15, N16): how the threshold is made is the AoM window's
-	T.eq(eu80.ja[1], "特急料金の基準 72 → 84km/h： 停車込みの平均速度がこれ以上の路線は特急で運賃 +50% → +60%、67km/h以上なら急行で +15%。")
-	T.eq(eu80.en[1], "Express fare threshold 72 → 84km/h: lines at or above it in average speed with stops are limited expresses (fares +50% → +60%), from 67km/h expresses (+15%).")
-	T.eq(#model.eraLines("europe", 1990, 0.8).ja, 0, "no change after the motorways")
-	T.eq(#model.eraLines("japan", 1990, 0.8).ja, 1, "Japan gets there later")
-	T.truthy(model.eraLines("europe", 1900, 0.8).ja[1]:find("^特急料金の基準 50km/h："), "the first decade: no arrow")
-	-- the factor shows in the numbers only (factor 1: 105 km/h)
-	T.truthy(model.eraLines("europe", 1980, 1).ja[1]:find("→ 105km/h", 1, true), model.eraLines("europe", 1980, 1).ja[1])
-	T.eq(model.eraLines("europe", 1980, 1).ja[1]:find("係数", 1, true), nil)
-	T.eq(#model.eraLines("europe", nil, 0.8).ja, 0)
+	T.eq(eu80.ja[1], "特急料金の基準 92 → 94km/h： 走行時の平均速度がこれ以上の路線は特急で運賃 +50% → +60%、80km/h以上なら急行で +15%。")
+	T.eq(eu80.en[1], "Express fare threshold 92 → 94km/h: lines at or above it in average running speed are limited expresses (fares +50% → +60%), from 80km/h expresses (+15%).")
+	-- the 1980s: with the super tier's line after it
+	T.eq(#eu80.ja, 2)
+	T.truthy(eu80.ja[2]:find("超特急 1981年から：", 1, true))
+	-- each decade from the row before, the fare's arrow where it changes
+	local want = {
+		[1910] = { "55 → 60km/h", "運賃 +30%、", "49km/h以上" },
+		[1920] = { "60 → 64km/h", "運賃 +30%、", "54km/h以上" },
+		[1930] = { "64 → 75km/h", "運賃 +30%、", "62km/h以上" },
+		[1940] = { "75 → 85km/h", "運賃 +30% → +40%、", "70km/h以上" },
+		[1950] = { "85 → 88km/h", "運賃 +40%、", "75km/h以上" },
+		[1960] = { "88 → 90km/h", "運賃 +40% → +50%、", "80km/h以上" },
+		[1970] = { "90 → 92km/h", "運賃 +50%、", "80km/h以上" },
+		[1980] = { "92 → 94km/h", "運賃 +50% → +60%、", "80km/h以上" },
+	}
+	for _, r in ipairs({ "europe", "north_america", "japan" }) do
+		for d = 1910, 1980, 10 do
+			local l = model.eraLines(r, d).ja
+			T.truthy(#l >= 1, r .. " " .. d)
+			for _, piece in ipairs(want[d]) do T.truthy(l[1]:find(piece, 1, true), r .. " " .. d .. ": " .. l[1]) end
+			T.eq(l[1], model.eraLines("europe", d).ja[1], "the same in every region")
+		end
+		for d = 1990, 2050, 10 do T.eq(#model.eraLines(r, d).ja, 0, r .. " " .. d) end
+	end
+	T.truthy(model.eraLines("europe", 1900).ja[1]:find("^特急料金の基準 55km/h："), "the first decade: no arrow")
+	T.eq(#model.eraLines("europe", nil).ja, 0)
+	T.eq(#model.eraLines("europe", "x").ja, 0)
+	-- no car, factor or floor in any line
+	for d = 1900, 2050, 10 do
+		for _, first in ipairs({ false, true }) do
+			for _, l in ipairs(model.eraLines("europe", d, first).ja) do
+				for _, w in ipairs({ "係数", "下限", "自家用車" }) do T.eq(l:find(w, 1, true), nil, l) end
+			end
+		end
+	end
 	-- wrap-friendly like the expected speed lines: short runs, the unit on
 	-- its number, no space after 。 or 、 (the game's textAutoWrap wraps it;
 	-- a space showed as a gap)
 	local function chars(s) local _, n = s:gsub("[^\128-\191]", "") return n end
-	for _, r in ipairs({ "europe", "north_america", "japan" }) do
-		for d = 1900, 2050, 10 do
-			for _, l in ipairs(model.eraLines(r, d, 0.8).ja) do
-				T.eq(l:find("%d km/h"), nil, l)
-				T.eq(l:find("[。、]%s"), nil, l)
-				-- the floor's reason is one approved sentence without a space
-				-- (D-20261119-15), like the pollution control lines: the
-				-- window wraps it (textAutoWrap); what must not happen is a
-				-- line starting with punctuation or a unit
-				for run in l:gmatch("%S+") do
-					T.truthy(chars(run) <= 24, run)
-					for _, bad in ipairs({ "。", "、", "：", "km/h" }) do T.truthy(run:sub(1, #bad) ~= bad, run) end
-				end
-			end
-		end
-	end
-end)
-
-T.test("era lines: the floor, and no change announced while it holds", function()
-	local eu00 = model.eraLines("europe", 1900, 0.8)
-	T.eq(eu00.ja[1], "特急料金の基準 50km/h： 停車込みの平均速度がこれ以上の路線は特急で運賃 +30%、40km/h以上なら急行で +15%。")
-	T.eq(eu00.en[1], "Express fare threshold 50km/h: lines at or above it in average speed with stops are limited expresses (fares +30%), from 40km/h expresses (+15%).")
-	-- the car rises in 1910-1950, the threshold does not: no line
-	for d = 1910, 1950, 10 do T.eq(#model.eraLines("europe", d, 0.8).ja, 0, "europe " .. d) end
-	-- the decade the car x factor passes it: from the floor, as the car
-	local eu60 = model.eraLines("europe", 1960, 0.8).ja[1]
-	T.eq(eu60, "特急料金の基準 50 → 58km/h： 停車込みの平均速度がこれ以上の路線は特急で運賃 +30% → +40%、47km/h以上なら急行で +15%。")
-	T.truthy(model.eraLines("north_america", 1950, 0.8).ja[1]:find("50 → 55km/h", 1, true))
-	T.eq(#model.eraLines("north_america", 1940, 0.8).ja, 0)
-	T.truthy(model.eraLines("japan", 1970, 0.8).ja[1]:find("50 → 58km/h", 1, true))
-	T.eq(#model.eraLines("japan", 1960, 0.8).ja, 0)
-	-- factor 0.6: Europe passes it in 1970 (90 x 0.6 = 54); in 1960 the
-	-- threshold stays at the floor but the fare goes by the car (73: +40%),
-	-- so the decade has its line, the fare's arrow without the threshold's
-	local eu60f = model.eraLines("europe", 1960, 0.6).ja[1]
-	T.truthy(eu60f:find("特急料金の基準 50km/h：", 1, true), eu60f)
-	T.truthy(eu60f:find("運賃 +30% → +40%、", 1, true), eu60f)
-	T.truthy(model.eraLines("europe", 1970, 0.6).ja[1]:find("50 → 54km/h", 1, true))
-	-- factor 1.0: Europe 1940 reaches 50 exactly (the same threshold: no
-	-- line), 1950 55
-	T.eq(#model.eraLines("europe", 1940, 1.0).ja, 0)
-	T.truthy(model.eraLines("europe", 1950, 1.0).ja[1]:find("50 → 55km/h", 1, true))
-	-- no line ever announces a change that is none, nor the car x factor
-	-- while the floor holds
-	for _, r in ipairs({ "europe", "north_america", "japan" }) do
-		for _, c in ipairs({ 0.6, 0.8, 1.0 }) do
-			for d = 1900, 2050, 10 do
-				for _, l in ipairs(model.eraLines(r, d, c).ja) do
-					local a, b = l:match("基準 (%d+) → (%d+)km/h")
-					T.truthy(a == nil or a ~= b, l)
-					-- the floor and the car x factor are not told here (N15, N16)
-					T.eq(l:find("下限", 1, true), nil, l); T.eq(l:find("自家用車", 1, true), nil, l)
-				end
+	for d = 1900, 2050, 10 do
+		for _, l in ipairs(model.eraLines("europe", d, true).ja) do
+			T.eq(l:find("%d km/h"), nil, l)
+			T.eq(l:find("[。、]%s"), nil, l)
+			for run in l:gmatch("%S+") do
+				T.truthy(chars(run) <= 24, run)
+				for _, bad in ipairs({ "。", "、", "：", "km/h" }) do T.truthy(run:sub(1, #bad) ~= bad, run) end
 			end
 		end
 	end
 	-- through era_and_region (the popup's text)
-	T.truthy(texts.expressLines("europe", 1900, 0.8).ja[1]:find("^特急料金の基準 50km/h："))
-	T.eq(#texts.expressLines("europe", 1930, 0.8).ja, 0)
+	T.truthy(texts.expressLines("europe", 1900).ja[1]:find("^特急料金の基準 55km/h："))
+	T.eq(#texts.expressLines("europe", 1990).ja, 0)
+	T.truthy(texts.expressLines("japan", 1940).ja[1]:find("75 → 85km/h", 1, true))
 end)
 
 T.test("era lines: in the popup and the notification only while express_fare is on", function()
 	local function systems(t) return table.concat(t.impacts.systems.ja, "\n") end
-	T.truthy(systems(texts.decadeText("europe", 1980, { speeds = true, express = true })):find("特急料金の基準 72 → 84km/h", 1, true))
+	T.truthy(systems(texts.decadeText("europe", 1980, { speeds = true, express = true })):find("特急料金の基準 92 → 94km/h", 1, true))
 	T.eq(systems(texts.decadeText("europe", 1980, { speeds = true })):find("特急料金", 1, true), nil, "not asked: none")
 	T.eq(systems(texts.decadeText("europe", 1990, { speeds = true, express = true })):find("特急料金", 1, true), nil, "no change that decade")
 	-- passenger_speed_xp off, express_fare on: the express line alone
 	local only = systems(texts.decadeText("europe", 1980, { speeds = false, express = true }))
 	T.truthy(only:find("特急料金", 1, true))
 	T.eq(only:find("期待速度", 1, true), nil)
-	-- the setting's factor
+	-- an old factor setting left in the params, or params that cannot be
+	-- read: the table's numbers all the same
 	local w = world()
 	w.modParams = { express_fare__coef = 5 }
-	T.truthy(texts.expressLines("europe", 1980).ja[1]:find("90 → 105km/h", 1, true))
+	T.truthy(texts.expressLines("europe", 1980).ja[1]:find("92 → 94km/h", 1, true))
 	w.paramsFail = true
-	T.truthy(texts.expressLines("europe", 1980).ja[1]:find("72 → 84km/h", 1, true), "unreadable: the default")
+	T.truthy(texts.expressLines("europe", 1980).ja[1]:find("92 → 94km/h", 1, true), "unreadable: the same")
 	-- the notification
 	local build = T.mock.useFn("hummer_age_of_mobility::/features/era_and_region/notice.script@build")
 	T.truthy(build({ kind = "era", region = "europe", decade = 1980, express = true }, "en").description:find("Express fare threshold", 1, true))
 	T.eq(build({ kind = "era", region = "europe", decade = 1980 }, "en").description:find("Express fare", 1, true), nil)
-	-- the factor sent along is used, not the current setting
+	-- a factor an older notice sent along is not read
 	w.paramsFail = false
 	w.modParams = {}
-	T.truthy(build({ kind = "era", region = "europe", decade = 1980, express = true, expressCoef = 1 }, "en").description:find("90 → 105km/h", 1, true))
+	T.truthy(build({ kind = "era", region = "europe", decade = 1980, express = true, expressCoef = 1 }, "en").description:find("92 → 94km/h", 1, true))
 	-- the popup (aom_window view)
 	local view = require "hummer_age_of_mobility::/features/aom_window/view.lua"
 	local region = require "hummer_age_of_mobility::/features/era_and_region/region.lua"
@@ -1679,8 +1927,8 @@ T.test("era lines: in the popup and the notification only while express_fare is 
 	end
 	T.eq(has(popup(true)), true)
 	T.eq(has(popup(false)), false)
-	-- the factor the game script rated with reaches the popup, also when
-	-- this GUI cannot read the setting
+	-- the popup reads no factor (an old expressCoef in the input is ignored),
+	-- also when this GUI cannot read the settings
 	w.paramsFail = true
 	local p = view.popup({
 		lang = "ja", tr = function(id, key, fb) return text.get(id, key, fb, "ja") end,
@@ -1689,21 +1937,22 @@ T.test("era lines: in the popup and the notification only while express_fare is 
 	})
 	local found = false
 	for _, sec in ipairs(p.sections) do
-		for _, l in ipairs(sec.lines) do if l:find("90 → 105km/h", 1, true) then found = true end end
+		for _, l in ipairs(sec.lines) do if l:find("92 → 94km/h", 1, true) then found = true end end
 	end
-	T.truthy(found, "factor 1 from the game script")
-	-- the save's first introduction under the floor: the threshold said once
+	T.truthy(found, "the table's numbers")
+	-- the save's first introduction where the threshold does not change (the
+	-- 1990s): said once
 	local function popupAt(recorded, decade)
 		return has(view.popup({
 			lang = "ja", tr = function(id, key, fb) return text.get(id, key, fb, "ja") end,
 			isOn = function(id) return id == "express_fare" or id == "era_and_region" or id == "aom_window" end,
-			era = { region = "europe", recordedYear = recorded }, texts = texts, region = region, decade = decade, expressCoef = 0.8,
+			era = { region = "europe", recordedYear = recorded }, texts = texts, region = region, decade = decade,
 		}))
 	end
-	T.eq(popupAt(1930, 1930), true, "started in 1930: told")
-	T.eq(popupAt(1925, 1930), true, "started mid-1920s: the 1930s are its first")
-	T.eq(popupAt(1900, 1930), false, "started in 1900: told then, nothing new in 1930")
-	T.truthy(table.concat(texts.decadeText("europe", 1980, { speeds = false, express = 1 }).impacts.systems.ja, "\n"):find("90 → 105km/h", 1, true))
+	T.eq(popupAt(1990, 1990), true, "started in 1990: told")
+	T.eq(popupAt(1985, 1990), true, "started in the late 1980s: the 1990s are its first")
+	T.eq(popupAt(1900, 1990), false, "started in 1900: nothing new in 1990")
+	T.eq(popupAt(1900, 1930), true, "every decade up to 1980 changes")
 end)
 
 T.test("era notice: the game script marks whether express_fare is on", function()
@@ -1726,11 +1975,12 @@ T.test("era notice: the game script marks whether express_fare is on", function(
 	local on = sent({ era_and_region__notices = NOTIFICATION })
 	T.truthy(on, "a notice was sent")
 	T.eq(on.express, true)
-	T.eq(on.expressCoef, model.DEFAULT_COEF)
+	-- no factor sent along any more (D-20261201-12), also with an old
+	-- slice that still has one
+	T.eq(on.expressCoef, nil)
+	T.eq(sent({ era_and_region__notices = NOTIFICATION }, { th = { coef = 1 } }).expressCoef, nil)
 	-- the save's first introduction (recorded in 1980, the 1980s): marked
 	T.eq(on.expressFirst, true)
-	-- the factor express_fare rated with, before the setting
-	T.eq(sent({ era_and_region__notices = NOTIFICATION }, { th = { coef = 1 } }).expressCoef, 1)
 	T.eq(sent({ era_and_region__notices = NOTIFICATION, express_fare = 1 }).express, false)
 	T.eq(sent({ era_and_region__notices = NOTIFICATION, express_fare = 1 }).expressFirst, nil, "off: not marked")
 end)
@@ -1752,19 +2002,18 @@ T.test("AoM window: the speed tab has the feature's line and why", function()
 	for _, h in ipairs(eco.hints) do for _, n in ipairs(h.needs) do T.truthy(n ~= "express_fare", "no express hint in economy") end end
 	for _, it in ipairs(eco.features) do T.truthy(it.id ~= "express_fare", "not listed in economy") end
 	for _, p in ipairs(eco.background) do T.truthy(not (p.needs and p.needs[1] == "express_fare"), "no express paragraph in economy") end
-	-- its rows under the fourth heading, after the speed bonus's three
-	T.eq(speed.groups[4].title.ja, "特急料金（路線の運賃）")
-	T.eq(speed.groups[4].rows[1].needs[1], "express_fare")
-	local line, modes
+	-- its rows under the third heading, after the trip speed's two
+	T.eq(speed.groups[3].title.ja, "特急料金")
+	T.eq(speed.groups[3].rows[1].needs[1], "express_fare")
+	local modes
 	for _, r in ipairs(rows.rows) do
-		if r.option then line = r end
-		if r.cond.ja == "対象の路線" then modes = r end
+		T.eq(r.option, nil, "no row with a setting (the factor is gone)")
+		if r.cond.ja == "急行・特急・超特急の認定" then modes = r end
 	end
-	T.truthy(line, "a rule row with the factor")
-	T.eq(line.option[2], "coef")
-	T.truthy(line.res.ja:find("{1}", 1, true) and line.res.en:find("{1}", 1, true))
+	-- the thresholds by decade under the rows (view.lua groupTables)
+	T.eq(speed.groups[3].table, "express")
 	-- the lines rated: railways by default, the setting widens them (J-5)
-	T.truthy(modes and modes.res.ja:find("初期設定は鉄道", 1, true))
+	T.truthy(modes and modes.res.ja:find("対象は鉄道の路線です", 1, true) and modes.res.ja:find("設定「対象の路線」で", 1, true))
 	local why = false
 	for _, p in ipairs(speed.background) do
 		if p.needs and p.needs[1] == "express_fare" and not p.bg then
@@ -1785,7 +2034,7 @@ T.test("AoM window: E-B6 and the super express row say the model's SUPER_KMH", f
 	local tabs = require "hummer_age_of_mobility::/features/aom_window/tabs.lua"
 	local t = tabs.BACKGROUNDS.TEXTS["E-B6"]
 	local kmh = tostring(model.SUPER_KMH)
-	T.truthy(t.ja:find("停車込みの平均で " .. kmh .. " km/h", 1, true), t.ja)
+	T.truthy(t.ja:find("超特急の基準は " .. kmh .. " km/h", 1, true), t.ja)
 	T.truthy(t.en:find(kmh .. " km/h", 1, true), t.en)
 	-- no other speed in it
 	for _, s in ipairs({ t.ja, t.en }) do
@@ -1794,7 +2043,7 @@ T.test("AoM window: E-B6 and the super express row say the model's SUPER_KMH", f
 	T.eq(tabs.BACKGROUNDS.TAB["E-B6"], "speed")
 	local super
 	for _, r in ipairs(tabs.rowsOf("express_fare").rows) do
-		if r.res and r.res.ja:find("超特急", 1, true) then super = r end
+		if r.cond.ja:find("^超特急") then super = r end
 	end
 	T.truthy(super, "the super express row")
 	for _, s in ipairs({ super.cond.ja, super.cond.en, super.res.ja, super.res.en }) do
@@ -1806,46 +2055,11 @@ end)
 -- the tiers by era and the super express (D-20261121-01)
 ------------------------------------------------------------------------
 
-T.test("rates: the limited express's fare by the era's car before the factor, the edges of the table", function()
-	T.eq(model.limitedMult(64), 1.30); T.eq(model.limitedMult(65), 1.40)
-	T.eq(model.limitedMult(84), 1.40); T.eq(model.limitedMult(85), 1.50)
-	T.eq(model.limitedMult(99), 1.50); T.eq(model.limitedMult(100), 1.60); T.eq(model.limitedMult(105), 1.60)
-	T.eq(model.limitedMult(nil), 1.30, "not a number: the first row's")
-	T.eq(model.limitedMult(0 / 0), 1.30, "NaN")
-	T.eq(model.limitedMult("x"), 1.30)
-	-- the spec's table, by region and decade
-	local want = {
-		europe = { [1950] = 1.30, [1960] = 1.40, [1970] = 1.50, [1980] = 1.60 },
-		north_america = { [1940] = 1.30, [1950] = 1.40, [1960] = 1.50, [1970] = 1.60 },
-		japan = { [1960] = 1.30, [1970] = 1.40, [1980] = 1.50, [1990] = 1.60 },
-	}
-	for r, t in pairs(want) do
-		for d, m in pairs(t) do T.eq(model.thresholds(d, r, 0.8).limitedMult, m, r .. " " .. d) end
-	end
-	-- the factor does not move it: every factor reaches +60%
-	for _, c in ipairs({ 0.6, 0.8, 1.0 }) do
-		T.eq(model.thresholds(2050, "japan", c).limitedMult, 1.60, "factor " .. c)
-		T.eq(model.thresholds(1900, "europe", c).limitedMult, 1.30, "factor " .. c)
-	end
-	-- the rate the tier pays is the era's
-	local th = model.thresholds(1970, "europe", 0.8)
-	T.eq(select(2, model.tier(th.limited, th)), 1.50)
-	-- a th saved before the rates went by era: from its car speed
-	T.eq(model.limitedMultOf({ car = 90, limited = 72, express = 57.6 }), 1.50)
-	T.eq(select(2, model.tier(80, { car = 90, limited = 72, express = 57.6 })), 1.50)
-	T.eq(model.limitedMultOf(nil), 1.30)
-	-- the table is the one place: a changed row changes the rate
-	local old = model.LIMITED_RATES[4].mult
-	model.LIMITED_RATES[4].mult = 1.70
-	T.eq(model.thresholds(1980, "europe", 0.8).limitedMult, 1.70)
-	model.LIMITED_RATES[4].mult = old
-end)
-
 T.test("super express: 150 km/h from 1981, railways only, the edge 149.9 / 150, a th of its own per line", function()
 	-- D-20261123-17: 150 km/h (160 was a placeholder)
 	T.eq(model.SUPER_KMH, 150); T.eq(model.SUPER_MULT, 2.00); T.eq(model.SUPER_YEAR, 1981)
-	T.eq(model.thresholds(1980, "europe", 0.8).super, nil, "1980: not yet")
-	local th = model.thresholds(1981, "europe", 0.8)
+	T.eq(model.thresholds(1980).super, nil, "1980: not yet")
+	local th = model.thresholds(1981)
 	T.eq(th.super, 150)
 	-- fixed: region and factor do not move it
 	T.eq(model.thresholds(1981, "japan", 0.6).super, 150)
@@ -1862,7 +2076,7 @@ T.test("super express: 150 km/h from 1981, railways only, the edge 149.9 / 150, 
 	T.eq(th.super, 150, "the month's th is not changed")
 	T.eq((model.tier(500, other)), "limited")
 	-- before 1981 a railway past 150 stays a limited express
-	T.eq((model.tier(200, model.forLine(model.thresholds(1980, "europe", 0.8), true))), "limited")
+	T.eq((model.tier(200, model.forLine(model.thresholds(1980), true))), "limited")
 	-- odd input
 	T.eq(model.forLine(nil, true), nil)
 	T.eq(model.superOf(nil), nil); T.eq(model.superOf({ super = "x" }), nil); T.eq(model.superOf({ super = 0 }), nil)
@@ -1873,34 +2087,37 @@ T.test("super express: 150 km/h from 1981, railways only, the edge 149.9 / 150, 
 end)
 
 T.test("bar: the old scale without the super tier; with it the right end at 200 km/h and three marks (proposal A)", function()
-	local th80 = model.thresholds(1980, "europe", 0.8)
+	local th80 = model.thresholds(1980)
 	local top, marks = model.barScale(model.forLine(th80, true))
-	T.near(top, 112, 1e-9); T.eq(#marks, 2); T.near(marks[1], 0.6, 1e-9); T.near(marks[2], 0.75, 1e-9)
-	local th81 = model.thresholds(1981, "europe", 0.8)
+	T.near(top, 94 / 0.75, 1e-9); T.eq(#marks, 2); T.near(marks[1], 0.75 * 80 / 94, 1e-9); T.near(marks[2], 0.75, 1e-9)
+	local th81 = model.thresholds(1981)
 	top, marks = model.barScale(model.forLine(th81, true))
 	T.eq(top, 200); T.eq(#marks, 3)
-	T.near(marks[1], 67.2 / 200, 1e-9); T.near(marks[2], 84 / 200, 1e-9); T.near(marks[3], 150 / 200, 1e-9)
+	T.near(marks[1], 80 / 200, 1e-9); T.near(marks[2], 94 / 200, 1e-9); T.near(marks[3], 150 / 200, 1e-9)
 	-- not a railway: as before
 	top, marks = model.barScale(model.forLine(th81, false))
-	T.near(top, 112, 1e-9); T.eq(#marks, 2)
+	T.near(top, 94 / 0.75, 1e-9); T.eq(#marks, 2)
+	-- the express mark from the table's own column (1930s: 62 of 75)
+	local _, m30 = model.barScale(model.thresholds(1935))
+	T.near(m30[1], 0.75 * 62 / 75, 1e-12)
+	-- a th without its express: the first row's share, no error
+	local _, mNone = model.barScale({ limited = 100 })
+	T.near(mNone[1], 0.75 * 44 / 55, 1e-12)
+	-- every row: the mark sits where its own number is on the bar
+	for _, r in ipairs(model.decadeRows()) do
+		local t, mk = model.barScale(model.thresholds(r.decade))
+		T.near(mk[1] * t, r.express, 1e-9, tostring(r.decade)); T.near(mk[2] * t, r.limited, 1e-9)
+	end
 end)
 
-T.test("super express: its threshold is above the limited express one in every region, decade and factor of the setting", function()
-	local coefs = {}
-	for _, v in ipairs(f.params[1].values) do coefs[#coefs + 1] = v.value end
-	T.eq(#coefs, 5, "the setting's factors")
-	for _, r in ipairs({ "europe", "north_america", "japan" }) do
-		for _, c in ipairs(coefs) do
-			for y = model.SUPER_YEAR, 2100 do
-				local th = model.thresholds(y, r, c)
-				T.eq(th.super, model.SUPER_KMH, r .. " " .. c .. " " .. y)
-				T.truthy(th.super > th.limited and th.limited > th.express, r .. " " .. c .. " " .. y .. ": " .. th.limited)
-			end
-			-- before SUPER_YEAR: none, whatever the region and the factor
-			T.eq(model.thresholds(model.SUPER_YEAR - 1, r, c).super, nil, r .. " " .. c)
-			T.eq(model.thresholds(1900, r, c).super, nil, r .. " " .. c)
-		end
+T.test("super express: its threshold is above the limited express one in every year from 1981", function()
+	for y = model.SUPER_YEAR, 2100 do
+		local th = model.thresholds(y)
+		T.eq(th.super, model.SUPER_KMH, tostring(y))
+		T.truthy(th.super > th.limited and th.limited > th.express, y .. ": " .. th.limited)
 	end
+	T.eq(model.thresholds(model.SUPER_YEAR - 1).super, nil)
+	T.eq(model.thresholds(1900).super, nil)
 end)
 
 T.test("bar: the third mark and the card follow SUPER_KMH (one source)", function()
@@ -1908,7 +2125,7 @@ T.test("bar: the third mark and the card follow SUPER_KMH (one source)", functio
 	model.SUPER_KMH = 170
 	-- put back even when a check fails, so the later tests see the real one
 	local ok, err = pcall(function()
-		local th = model.forLine(model.thresholds(1981, "europe", 0.8), true)
+		local th = model.forLine(model.thresholds(1981), true)
 		local _, marks = model.barScale(th)
 		T.near(marks[3], 170 / 200, 1e-9)
 		local function tr(k) return f.strings[k].en end
@@ -1917,7 +2134,7 @@ T.test("bar: the third mark and the card follow SUPER_KMH (one source)", functio
 		T.eq(c.tier, "Limited express")
 		T.eq(c.notes[1], fillEn(tr("line_to_super"), 10))
 		T.truthy(c.bar.tooltip:find("super express 170 km/h", 1, true), c.bar.tooltip)
-		T.truthy(c.bar.tooltip:find("is 170 km/h whatever", 1, true), c.bar.tooltip)
+		T.truthy(c.bar.tooltip:find("is 170 km/h in every era", 1, true), c.bar.tooltip)
 	end)
 	model.SUPER_KMH = keep
 	if not ok then error(err, 0) end
@@ -1955,15 +2172,15 @@ end)
 
 T.test("light rail: a railway line with one light rail vehicle is left out by default, with its reason; metro stays", function()
 	local w = world()
-	trainLine(w, 7, 90)
+	trainLine(w, 7, 130)
 	-- light rail only
-	fastLine(w, 8, 90, nil, { modes = LIGHTRAIL_MODES })
+	fastLine(w, 8, 130, nil, { modes = LIGHTRAIL_MODES })
 	-- a train and a light rail vehicle on one line
 	addLine(w, 9, { { 0, 0 }, { 10000, 0 } })
-	addVehicle(w, 91, 9, 2, lapFor(20000, 90), { modes = TRAIN_MODES })
-	addVehicle(w, 92, 9, 2, lapFor(20000, 90), { modes = { [TM.TRAM] = true } })
-	-- a tram line: the setting's reason
-	fastLine(w, 6, 90, nil, { carrier = 2 })
+	addVehicle(w, 91, 9, 2, lapFor(20000, 130), { modes = TRAIN_MODES })
+	addVehicle(w, 92, 9, 2, lapFor(20000, 130), { modes = { [TM.TRAM] = true } })
+	-- a tram line: left out by the setting
+	fastLine(w, 6, 130, nil, { carrier = 2 })
 	update(T.worker("express_fare", w), w)
 	local st = slice(w)
 	T.eq(st.express["7"], 1.60, "a train (metro): rated")
@@ -1971,12 +2188,12 @@ T.test("light rail: a railway line with one light rail vehicle is left out by de
 	T.eq(st.other["6"], true)
 	T.eq(st.express["8"], nil); T.eq(st.express["9"], nil)
 	T.eq(st.month_summary.v.lightrail, 2)
-	-- the line window: grey notes, each its reason, no numbers
+	-- the line window: a grey note, no numbers; the tram line no card
 	local c8 = card(w, 8)
 	T.eq(c8.state, "not_eligible"); T.eq(#c8.notes, 1)
 	T.eq(c8.notes[1], f.strings.line_not_eligible_lightrail.en)
 	T.eq(c8.bar, nil); T.eq(c8.speed, nil); T.eq(c8.estimate, nil)
-	T.eq(card(w, 6).notes[1], f.strings.line_not_eligible.en)
+	T.eq(card(w, 6), nil)
 	-- the decided Japanese
 	T.eq(f.strings.line_not_eligible_lightrail.ja, "ライトレールが含まれる路線は特急料金の対象外です。")
 	-- the vehicle window: no card for either vehicle of the mixed line
@@ -1984,9 +2201,6 @@ T.test("light rail: a railway line with one light rail vehicle is left out by de
 	T.eq(vcard(w, 92).fare, false)
 	T.eq(vcard(w, 81).fare, false)
 	T.eq(vcard(w, 71).fare.state, "rated")
-	-- an old save's mark (true): the setting's note
-	st.other["8"] = true
-	T.eq(card(w, 8).notes[1], f.strings.line_not_eligible.en)
 end)
 
 T.test("light rail: rated where trams are (\"Rail, tram and bus\"), but never a super express", function()
@@ -2020,14 +2234,14 @@ T.test("light rail: modes that cannot be read count as a railway's, and the mont
 	-- modes readable but the enum missing: unreadable too
 	local w2 = world()
 	api.type.enum.TransportMode = nil
-	fastLine(w2, 7, 90, nil, { modes = LIGHTRAIL_MODES })
+	fastLine(w2, 7, 130, nil, { modes = LIGHTRAIL_MODES })
 	update(T.worker("express_fare", w2), w2)
 	T.eq(slice(w2).express["7"], 1.60)
 	T.eq(slice(w2).month_summary.v.modes_unread, 2)
 	-- a 1 for a mode counts as having it; 0 as not
 	local w3 = world()
-	fastLine(w3, 7, 90, nil, { modes = { [TM.ELECTRIC_TRAIN] = 1, [TM.TRAM] = 0 } })
-	fastLine(w3, 8, 90, nil, { modes = { [TM.ELECTRIC_TRAIN] = 1, [TM.TRAM_TRACK] = 1 } })
+	fastLine(w3, 7, 130, nil, { modes = { [TM.ELECTRIC_TRAIN] = 1, [TM.TRAM] = 0 } })
+	fastLine(w3, 8, 130, nil, { modes = { [TM.ELECTRIC_TRAIN] = 1, [TM.TRAM_TRACK] = 1 } })
 	update(T.worker("express_fare", w3), w3)
 	T.eq(slice(w3).express["7"], 1.60)
 	T.eq(slice(w3).other["8"], "lightrail")
@@ -2037,10 +2251,10 @@ T.test("log and summary: the tiers' rates, the super tier and the light rail cou
 	local w = world()
 	w.year = 1981
 	trainLine(w, 7, 170)
-	fastLine(w, 8, 90, nil, { modes = LIGHTRAIL_MODES })
+	fastLine(w, 8, 130, nil, { modes = LIGHTRAIL_MODES })
 	update(T.worker("express_fare", w), w)
 	-- the old part as it was
-	T.eq(w.logsWith("express_fare: month 10 (year 1981, europe): thresholds car 105 km/h x 0.8 = limited 84.0 / express 67.2 km/h | lines 2 (rated kind 1, measured 1: limited 0, express 0;"), 1, w.logs[#w.logs - 1])
+	T.eq(w.logsWith("express_fare: month 10 (year 1981, europe): thresholds of the 1980s limited 94.0 / express 80.0 km/h | lines 2 (rated kind 1, measured 1: limited 0, express 0;"), 1, w.logs[#w.logs - 1])
 	T.eq(w.logsWith("| tiers: super 1 (super 150 km/h +100% (railways only)), limited +60%, express +15% | light rail lines left out 1, vehicles with unreadable modes 0"), 1)
 	T.eq(w.logsWith("e7 #7 super: 170.0 km/h"), 1)
 	T.eq(w.logsWith("| fare +100%"), 1)
@@ -2062,7 +2276,7 @@ T.test("line window: the super tier once open for a railway: its tier, +100%, th
 	w.year = 1981
 	trainLine(w, 7, 170)
 	trainLine(w, 8, 140.2)
-	trainLine(w, 9, 70)
+	trainLine(w, 9, 90)
 	fastLine(w, 5, 160, nil, { carrier = ROAD })
 	w.modParams = { express_fare__modes = 2 }
 	update(T.worker("express_fare", w), w)
@@ -2072,8 +2286,8 @@ T.test("line window: the super tier once open for a railway: its tier, +100%, th
 	T.eq(#c7.bar.marks, 3); T.near(c7.bar.marks[3], 150 / 200, 1e-9)
 	T.near(c7.bar.value, 170 / 200, 1e-3)
 	T.eq(c7.notes[1], "20 km/h above the super express threshold")
-	T.eq(c7.bar.tooltip:find("Thresholds: super express 150 km/h, limited express 84 km/h, express 67 km/h", 1, true), 1, c7.bar.tooltip)
-	T.truthy(c7.bar.tooltip:find("The super express, from 1981, is 150 km/h whatever the era", 1, true), c7.bar.tooltip)
+	T.eq(c7.bar.tooltip:find("Thresholds: super express 150 km/h, limited express 94 km/h, express 80 km/h", 1, true), 1, c7.bar.tooltip)
+	T.truthy(c7.bar.tooltip:find("The super express, from 1981, is 150 km/h in every era", 1, true), c7.bar.tooltip)
 	-- a line without the super tier: the basis as before, no 150
 	T.eq(card(w, 5).bar.tooltip:find("150", 1, true), nil)
 	-- a limited express: how far to the super express, in place of "above"
@@ -2082,11 +2296,11 @@ T.test("line window: the super tier once open for a railway: its tier, +100%, th
 	T.eq(#c8.notes, 1); T.eq(c8.notes[1], "10 km/h more for a super express")
 	-- an express: as before, no super express figure
 	local c9 = card(w, 9)
-	T.eq(c9.notes[1], "14 km/h more for a limited express")
+	T.eq(c9.notes[1], "4 km/h more for a limited express")
 	-- not a railway: the old card
 	local c5 = card(w, 5)
 	T.eq(c5.tier, "Limited express"); T.eq(#c5.bar.marks, 2)
-	T.eq(c5.notes[1], "76 km/h above the limited express threshold")
+	T.eq(c5.notes[1], "66 km/h above the limited express threshold")
 	-- right at 150
 	local w2 = world()
 	w2.year = 1981
@@ -2105,7 +2319,7 @@ T.test("line window: before 1981 a railway past 150 km/h is a limited express wi
 	local c = card(w, 7)
 	T.eq(c.tier, "Limited express"); T.eq(c.fare.label, "+60%")
 	T.eq(#c.bar.marks, 2); T.eq(c.bar.value, 1)
-	T.eq(c.notes[1], "86 km/h above the limited express threshold")
+	T.eq(c.notes[1], "76 km/h above the limited express threshold")
 	T.eq(c.bar.tooltip:find("super", 1, true), nil)
 	-- the estimate's tier and mark on the same th as the bar
 	T.eq(c.estimate.tier, "(on course for a limited express)")
@@ -2203,10 +2417,10 @@ end)
 T.test("light rail: a line mixing a light rail vehicle and one with unreadable modes is left out; modes with neither train nor tram are unreadable", function()
 	local w = world()
 	addLine(w, 9, { { 0, 0 }, { 10000, 0 } })
-	addVehicle(w, 91, 9, 2, lapFor(20000, 90))
-	addVehicle(w, 92, 9, 2, lapFor(20000, 90), { modes = LIGHTRAIL_MODES })
+	addVehicle(w, 91, 9, 2, lapFor(20000, 130))
+	addVehicle(w, 92, 9, 2, lapFor(20000, 130), { modes = LIGHTRAIL_MODES })
 	-- a map read off by one (a list from 1) shows neither: not a railway told apart
-	fastLine(w, 8, 90, nil, { modes = { [TM.PERSON] = true } })
+	fastLine(w, 8, 130, nil, { modes = { [TM.PERSON] = true } })
 	update(T.worker("express_fare", w), w)
 	T.eq(slice(w).other["9"], "lightrail")
 	T.eq(slice(w).express["8"], 1.60, "unreadable: a railway's, as before")
@@ -2228,28 +2442,25 @@ end)
 
 T.test("era lines: the super tier's line in the 1980s in every region, and in a later save's first introduction only", function()
 	for _, r in ipairs({ "europe", "north_america", "japan" }) do
-		for _, c in ipairs({ 0.6, 0.8, 1.0 }) do
-			local l = model.eraLines(r, 1980, c)
-			local last = l.ja[#l.ja]
-			T.eq(last, "超特急 1981年から： 停車込みの平均速度が 150km/h以上の鉄道の路線は超特急、運賃 +100%。", r .. " " .. c)
-			T.eq(l.en[#l.en], "From 1981 there is a super express tier: railway lines at 150km/h or more in average speed with stops (fares +100%).")
-			T.eq(#l.ja, #l.en)
-			-- the 1970s and the 1990s: not by itself
-			for _, d in ipairs({ 1970, 1990, 2000 }) do
-				for _, x in ipairs(model.eraLines(r, d, c).ja) do T.eq(x:find("超特急", 1, true), nil, r .. " " .. d) end
-			end
-			-- a game started later: its first introduction has it; one started before 1980 not
-			T.truthy(table.concat(model.eraLines(r, 2000, c, true).ja, "\n"):find("超特急", 1, true), r .. " 2000 first")
-			T.eq(table.concat(model.eraLines(r, 1970, c, true).ja, "\n"):find("超特急", 1, true), nil, r .. " 1970 first")
+		local l = model.eraLines(r, 1980)
+		local last = l.ja[#l.ja]
+		T.eq(last, "超特急 1981年から： 走行時の平均速度が 150km/h以上の鉄道の路線は超特急、運賃 +100%。", r)
+		T.eq(l.en[#l.en], "From 1981 there is a super express tier: railway lines at 150km/h or more in average running speed (fares +100%).")
+		T.eq(#l.ja, #l.en)
+		-- the threshold's line first (92 → 94, +50% → +60%), then the super tier's
+		T.eq(#l.ja, 2); T.truthy(l.ja[1]:find("92 → 94km/h", 1, true), l.ja[1]); T.truthy(l.ja[1]:find("+50% → +60%", 1, true), l.ja[1])
+		-- the 1970s and the 1990s: not by itself
+		for _, d in ipairs({ 1970, 1990, 2000 }) do
+			for _, x in ipairs(model.eraLines(r, d).ja) do T.eq(x:find("超特急", 1, true), nil, r .. " " .. d) end
 		end
+		-- a game started later: its first introduction has it; one started before 1980 not
+		T.truthy(table.concat(model.eraLines(r, 2000, true).ja, "\n"):find("超特急", 1, true), r .. " 2000 first")
+		T.eq(table.concat(model.eraLines(r, 1970, true).ja, "\n"):find("超特急", 1, true), nil, r .. " 1970 first")
 	end
-	-- Japan 1980 at 0.8: the threshold and the fare change too (72, +50%): both lines, threshold first
-	local jp = model.eraLines("japan", 1980, 0.8).ja
-	T.eq(#jp, 2); T.truthy(jp[1]:find("58 → 72km/h", 1, true), jp[1]); T.truthy(jp[1]:find("+40% → +50%", 1, true), jp[1])
 	-- the numbers come from the constants
 	local keep = model.SUPER_KMH
 	model.SUPER_KMH = 170
-	T.truthy(model.eraLines("europe", 1980, 0.8).ja[2]:find("170km/h", 1, true))
+	T.truthy(model.eraLines("europe", 1980).ja[2]:find("170km/h", 1, true))
 	model.SUPER_KMH = keep
 end)
 
@@ -2258,10 +2469,10 @@ T.test("light rail: modes read off by one (a list from 1) never take a railway o
 	local w = world()
 	-- an electric train and electric light rail, shifted: none of the train
 	-- or tram modes reads as had
-	fastLine(w, 7, 90, nil, { modes = shifted(TRAIN_MODES) })
-	fastLine(w, 8, 90, nil, { modes = shifted(LIGHTRAIL_MODES) })
+	fastLine(w, 7, 130, nil, { modes = shifted(TRAIN_MODES) })
+	fastLine(w, 8, 130, nil, { modes = shifted(LIGHTRAIL_MODES) })
 	-- a diesel train shifted reads ELECTRIC_TRAIN: still a railway
-	fastLine(w, 9, 90, nil, { modes = shifted({ [TM.PERSON] = true, [TM.TRAIN] = true }) })
+	fastLine(w, 9, 130, nil, { modes = shifted({ [TM.PERSON] = true, [TM.TRAIN] = true }) })
 	update(T.worker("express_fare", w), w)
 	T.eq(slice(w).express["7"], 1.60); T.eq(slice(w).express["8"], 1.60); T.eq(slice(w).express["9"], 1.60)
 	T.eq(slice(w).other["7"], nil); T.eq(slice(w).other["9"], nil)
@@ -2271,14 +2482,14 @@ end)
 T.test("lineView alone with the super tier (1981, Europe): the notes, tier, fare, estimate, marks and tooltip; superOk false as before", function()
 	local function tr(k) return f.strings[k].en end
 	local function fillEn(s, ...) local a = { ... } return (s:gsub("{(%d)}", function(i) return tostring(a[tonumber(i)] or "") end)) end
-	local th = model.thresholds(1981, "europe", 0.8)
+	local th = model.thresholds(1981)
 	local function view(v, superOk, est)
 		return model.lineView({ th = th, eligible = true, superOk = superOk, rec = { v = v, raw = v }, est = est and { kmh = est, source = "laps", used = 2 } or nil }, tr, fillEn)
 	end
-	-- (1) a limited express at 120: how far to the super express
-	local c = view(120, true)
+	-- (1) a limited express at 130: how far to the super express
+	local c = view(130, true)
 	T.eq(c.tier, "Limited express")
-	T.eq(c.notes[1], fillEn(tr("line_to_super"), 30)); T.eq(#c.notes, 1)
+	T.eq(c.notes[1], fillEn(tr("line_to_super"), 20)); T.eq(#c.notes, 1)
 	-- (2) 165: super express, +100%
 	c = view(165, true)
 	T.eq(c.tier, tr("line_tier_super")); T.eq(c.fare.label, "+100%"); T.eq(c.fare.on, true)
@@ -2286,15 +2497,15 @@ T.test("lineView alone with the super tier (1981, Europe): the notes, tier, fare
 	-- (3) right at 150
 	T.eq(view(150, true).notes[1], tr("line_at_super"))
 	-- (4) the estimate at 170
-	c = view(120, true, 170)
+	c = view(130, true, 170)
 	T.eq(c.estimate.tier, tr("line_est_super"))
 	T.near(c.bar.est, 170 / 200, 1e-9)
 	-- (5) three marks, the tooltip starting with the super thresholds
 	T.eq(#c.bar.marks, 3)
-	local head = fillEn(tr("line_threshold_super"), 150, 84, 67)
+	local head = fillEn(tr("line_threshold_super"), 150, 94, 80)
 	T.eq(c.bar.tooltip:sub(1, #head), head)
 	-- (6) not a railway (a plane): the limited express's card as before
-	c = view(120, false, 170)
+	c = view(130, false, 170)
 	T.eq(c.tier, "Limited express"); T.eq(c.fare.label, "+60%")
 	T.eq(c.notes[1], fillEn(tr("line_above"), 36))
 	T.eq(#c.bar.marks, 2)
@@ -2314,9 +2525,9 @@ T.test("line window: a line re-equipped (its train sold, another bought) shows t
 	local w = world()
 	w.year = 1981
 	frequencies(w, { [35] = 1 / 558, [36] = 1 / 217 })
-	-- D1: one TGV at 165 km/h; C: one train at 120 km/h, never re-equipped
+	-- D1: one TGV at 165 km/h; C: one train at 130 km/h, never re-equipped
 	trainLine(w, 35, 165, { vehicles = 1 })
-	trainLine(w, 36, 120, { vehicles = 1 })
+	trainLine(w, 36, 130, { vehicles = 1 })
 	update(T.worker("express_fare", w), w)
 	T.eq(card(w, 35).tier, "Super express")
 	-- the TGV sold, another train bought: no section times yet (in game
@@ -2327,10 +2538,11 @@ T.test("line window: a line re-equipped (its train sold, another bought) shows t
 	-- C's train keeps running: a new lap every month
 	local function month(m)
 		w.gameTime = m * MONTH + 1
-		local lapC = lapFor(20000, 120)
+		local lapC = lapFor(20000, 130)
 		w.components[361].TRANSPORT_VEHICLE.lineStopDepartures = T.mock.userdata({ w.gameTime - 1000, w.gameTime - 1000 - lapC / 2 })
 	end
-	-- kept STALE_MONTHS, then gone: not measured, the estimate from the interval
+	-- kept STALE_MONTHS, then gone: not measured, no estimate (none from
+	-- the interval since D-20261221-10)
 	for m = 11, 10 + model.STALE_MONTHS do
 		month(m)
 		update(T.worker("express_fare", w), w)
@@ -2341,7 +2553,7 @@ T.test("line window: a line re-equipped (its train sold, another bought) shows t
 	T.eq(slice(w).lines["35"], nil)
 	local gone = card(w, 35)
 	T.eq(gone.state, "not_measured")
-	T.eq(gone.estimate.note, "No vehicle has run a full lap yet, so this estimate comes from the line's interval. The first rating comes at the start of next month.")
+	T.eq(gone.estimate, nil)
 	T.eq(card(w, 36).state, "rated", "the line never re-equipped keeps its rating meanwhile")
 	-- the new train has run a lap: the next month rates the line again
 	local tv = w.components[352].TRANSPORT_VEHICLE
@@ -2366,7 +2578,7 @@ T.test("line window: a line re-equipped (its train sold, another bought) shows t
 	local c36 = card(w, 36)
 	T.eq(c36.state, "rated")
 	T.eq(c36.tier, "Limited express")
-	T.eq(c36.speed, "120 km/h")
+	T.eq(c36.speed, "130 km/h")
 end)
 
 -- In game 2026-11-23 (aom_e2e_20261123/super150, S150c): a line window
@@ -2493,4 +2705,272 @@ T.test("GUI update: a TICK every 2 s by base's clock (api.util), every 120 frame
 	T.eq(#fired, 2)
 	T.eq(g, 50, "api.gui.util not read")
 	api.gui = nil
+end)
+
+------------------------------------------------------------------------
+-- the line window: no card for a kind of line not rated (D-20261224-03)
+------------------------------------------------------------------------
+
+local TRAM, AIR, WATER = 2, 3, 4
+
+-- stationGroupSystem.getCarriers of the lines' stops (addLine's groups):
+-- map = { [line] = { the carriers of stop 1, of stop 2, ... } }; a line
+-- not in it raises. Returns the calls made, by station group.
+local function stopCarriers(map)
+	local calls = { n = 0 }
+	api.engine.system.stationGroupSystem = {
+		getCarriers = function(sg, station, terminal)
+			calls.n = calls.n + 1
+			calls[sg] = (calls[sg] or 0) + 1
+			T.eq(station, 0); T.eq(terminal, 0)
+			local stops = map[math.floor(sg / 100)]
+			if not stops then error("no such station group") end
+			return T.mock.userdata({ T.mock.userdata(stops[sg % 100]), T.mock.userdata({}) })
+		end,
+	}
+	return calls
+end
+
+-- a worker kept open, with base's clock at at.t
+local function reader(w, at)
+	api.util.getApplicationTime = function() return at.t end
+	local s = T.worker("express_fare", w)
+	return function(line) return s.guiHandleEvent(nil, w.state, w.guiState, "", "", model.EV_READ, { line = line }) end, s
+end
+
+-- the line's vehicles all sold
+local function sell(w, line)
+	for _, v in ipairs(w.lineVehicles[line]) do w.components[v] = nil end
+	w.lineVehicles[line] = {}
+end
+
+local KINDS = { [21] = ROAD, [22] = TRAM, [23] = WATER, [24] = AIR }
+
+T.test("not rated kinds: no card for a bus, tram, ship or plane line, before and after the month, read twice and after the cache time (C1)", function()
+	local w = world()
+	for id, c in pairs(KINDS) do fastLine(w, id, 130, 1, { carrier = c }) end
+	local at = { t = 100 }
+	local read = reader(w, at)
+	for id in pairs(KINDS) do
+		T.eq(read(id), nil, "before the month " .. id)
+		T.eq(read(id), nil, "kept " .. id)
+	end
+	at.t = 106
+	for id in pairs(KINDS) do T.eq(read(id), nil, "after the cache time " .. id) end
+	update(T.worker("express_fare", w), w)
+	for id in pairs(KINDS) do
+		T.eq(slice(w).other[tostring(id)], true)
+		T.eq(read(id), nil, "after the month " .. id)
+	end
+	at.t = 112
+	for id in pairs(KINDS) do
+		T.eq(read(id), nil); T.eq(read(id), nil)
+	end
+	T.eq(w.logsWith("error"), 0)
+end)
+
+T.test("not rated kinds: the setting decides which lines have a card (C2)", function()
+	for modes, shown in pairs({ [2] = { [ROAD] = true, [TRAM] = true }, [3] = { [ROAD] = true, [TRAM] = true, [WATER] = true, [AIR] = true } }) do
+		local w = world()
+		w.modParams = { express_fare__modes = modes }
+		for id, c in pairs(KINDS) do fastLine(w, id, 130, 1, { carrier = c }) end
+		for id, c in pairs(KINDS) do
+			local v = card(w, id)
+			T.eq(v and v.state, shown[c] and "not_measured" or nil, modes .. "/" .. id)
+		end
+		update(T.worker("express_fare", w), w)
+		for id, c in pairs(KINDS) do
+			local v = card(w, id)
+			T.eq(v and v.state, shown[c] and "rated" or nil, modes .. "/" .. id)
+		end
+	end
+end)
+
+T.test("not rated kinds: a railway line with light rail keeps its one note, in both languages (C3)", function()
+	local w = world()
+	trainLine(w, 9, 130, { vehicles = 1 })
+	addVehicle(w, 92, 9, 2, lapFor(20000, 130), { modes = LIGHTRAIL_MODES })
+	update(T.worker("express_fare", w), w)
+	T.eq(slice(w).other["9"], "lightrail")
+	local c = card(w, 9)
+	T.eq(c.title, "Express fare"); T.eq(c.state, "not_eligible"); T.eq(#c.notes, 1)
+	T.eq(c.notes[1], "Lines with light rail vehicles are not rated for express fares.")
+	for _, k in ipairs({ "speed", "tier", "fare", "bar", "estimate", "notesTip" }) do T.eq(c[k], nil, k) end
+	local lang = api.util.getLanguage
+	api.util.getLanguage = function() return { code = "ja" } end
+	local v = card(w, 9)
+	api.util.getLanguage = lang
+	T.eq(v.title, "特急料金"); T.eq(v.state, "not_eligible"); T.eq(#v.notes, 1)
+	T.eq(v.notes[1], "ライトレールが含まれる路線は特急料金の対象外です。")
+end)
+
+T.test("not rated kinds: the railway's cards as before: rated, not measured, freight only, no vehicle, no stop (C4)", function()
+	local w = world()
+	api.res.cargoTypeRep = { getPassengerCargoTypeId = function() return 0 end }
+	local calls = stopCarriers({ [4] = { { RAIL }, { RAIL } } })
+	fastLine(w, 7, 130)
+	fastLine(w, 6, 130, 1, { capacities = { 0, 40 } })
+	update(T.worker("express_fare", w), w)
+	-- made after the month: not measured yet
+	fastLine(w, 8, 90, 1)
+	addLine(w, 4, { { 0, 0 }, { 10000, 0 } })
+	w.add(3, "LINE", { stops = T.mock.userdata({}) })
+	local c7 = card(w, 7)
+	T.eq(c7.state, "rated"); T.eq(c7.speed, "130 km/h"); T.eq(c7.tier, "Limited express"); T.eq(c7.fare.label, "+60%")
+	T.eq(c7.notes[1], "36 km/h above the limited express threshold"); T.eq(c7.estimate.value, "130 km/h")
+	local c8 = card(w, 8)
+	T.eq(c8.state, "not_measured"); T.eq(c8.notes[1], f.strings.line_not_measured.en); T.eq(c8.estimate.value, "90 km/h")
+	local c6 = card(w, 6)
+	T.eq(c6.state, "freight"); T.eq(#c6.notes, 1); T.eq(c6.notes[1], f.strings.line_freight.en); T.eq(c6.estimate, nil)
+	T.eq(calls.n, 0, "with vehicles the stops are not asked")
+	-- no vehicle (its stations railway ones); no stop: the kind cannot be told
+	for _, id in ipairs({ 4, 3 }) do
+		local c = card(w, id)
+		T.eq(c.state, "not_measured", tostring(id)); T.eq(#c.notes, 1); T.eq(c.notes[1], f.strings.line_not_measured.en); T.eq(c.estimate, nil)
+	end
+	api.res.cargoTypeRep = nil
+end)
+
+T.test("not rated kinds: a line without vehicles goes by its stops, asked once per cache time (C5)", function()
+	local w = world()
+	local calls = stopCarriers({ [21] = { { ROAD }, { ROAD } }, [23] = { { WATER }, { WATER } }, [22] = { { ROAD, TRAM }, { ROAD } },
+		[31] = { { ROAD, RAIL }, { RAIL, ROAD } }, [32] = { { ROAD }, { RAIL } }, [33] = { {}, { ROAD } } })
+	for _, id in ipairs({ 21, 22, 23, 31, 32, 33, 34 }) do addLine(w, id, { { 0, 0 }, { 10000, 0 } }) end
+	local at = { t = 100 }
+	local read = reader(w, at)
+	T.eq(read(21), nil, "bus stops only"); T.eq(read(21), nil)
+	T.eq(calls[2101], 1, "kept")
+	at.t = 106
+	T.eq(read(21), nil)
+	T.eq(calls[2101], 2, "asked again after the cache time")
+	T.eq(read(23), nil, "harbours only")
+	T.eq(read(22), nil, "buses and trams, none rated")
+	-- railways among the kinds every stop takes: shown
+	T.eq(read(31).state, "not_measured")
+	-- no kind common to every stop, a stop taking none, getCarriers raising
+	for _, id in ipairs({ 32, 33, 34 }) do T.eq(read(id).state, "not_measured", tostring(id)) end
+	-- no such system at all
+	api.engine.system.stationGroupSystem = nil
+	at.t = 112
+	T.eq(read(21).state, "not_measured")
+	T.eq(w.logsWith("error"), 0)
+end)
+
+T.test("not rated kinds: a stop with a negative station group is never asked for its carriers (C5)", function()
+	local w = world()
+	local calls = stopCarriers({ [21] = { { ROAD }, { ROAD } } })
+	addLine(w, 21, { { 0, 0 }, { 10000, 0 } })
+	w.add(21, "LINE", { stops = T.mock.userdata({ { stationGroup = 2101, station = 0, terminal = 0 }, { stationGroup = -1, station = -1, terminal = -1 } }) })
+	T.eq(card(w, 21).state, "not_measured")
+	-- the month's mark still says it
+	w.lineVehicles[21] = {}
+	addVehicle(w, 211, 21, 2, lapFor(20000, 90), { carrier = ROAD })
+	update(T.worker("express_fare", w), w)
+	T.eq(slice(w).other["21"], true)
+	sell(w, 21)
+	T.eq(card(w, 21), nil)
+	T.eq(calls[-1], nil)
+end)
+
+T.test("not rated kinds: a bus line sold out stays without a card past the month; the month keeps what it kept (C5)", function()
+	local w = world()
+	local calls = stopCarriers({ [21] = { { ROAD }, { ROAD } } })
+	fastLine(w, 21, 90, 2, { carrier = ROAD })
+	fastLine(w, 7, 130)
+	update(T.worker("express_fare", w), w)
+	T.eq(card(w, 21), nil)
+	sell(w, 21)
+	T.eq(card(w, 21), nil, "sold, the month's mark still there")
+	w.gameTime = 11 * MONTH + 1
+	calls.n = 0
+	update(T.worker("express_fare", w), w)
+	T.eq(calls.n, 0, "the month does not ask the stops")
+	-- the state of a line without vehicles as it was: no mark, no record,
+	-- counted as a kind rated
+	local st = slice(w)
+	T.eq(st.other["21"], nil); T.eq(st.lines["21"], nil); T.eq(st.express["21"], nil)
+	T.eq(st.month_summary.v.lines, 2); T.eq(st.month_summary.v.eligible, 2)
+	local sets = w.state.sets
+	T.eq(card(w, 21), nil, "past the month")
+	T.eq(w.state.sets, sets, "reading the card saves nothing")
+end)
+
+T.test("not rated kinds: vehicles replaced by another kind: the kind of now, not the month's mark (C6)", function()
+	local w = world()
+	api.res.cargoTypeRep = { getPassengerCargoTypeId = function() return 0 end }
+	fastLine(w, 21, 90, 1, { carrier = ROAD, capacities = { 50, 0 } })
+	trainLine(w, 7, 130, { vehicles = 1, capacities = { 120, 0 } })
+	fastLine(w, 9, 130, 1, { modes = LIGHTRAIL_MODES, capacities = { 120, 0 } })
+	fastLine(w, 6, 90, 1, { capacities = { 0, 40 } })
+	local at = { t = 100 }
+	local read = reader(w, at)
+	update(T.worker("express_fare", w), w)
+	T.eq(read(21), nil); T.eq(read(7).state, "rated"); T.eq(read(9).state, "not_eligible"); T.eq(read(6).state, "freight")
+	for _, id in ipairs({ 21, 7, 9, 6 }) do sell(w, id) end
+	addVehicle(w, 215, 21, 2, lapFor(20000, 90), { modes = TRAIN_MODES, capacities = { 120, 0 } })
+	for _, id in ipairs({ 7, 9 }) do addVehicle(w, id * 10 + 5, id, 2, lapFor(20000, 90), { carrier = ROAD, capacities = { 50, 0 } }) end
+	addVehicle(w, 65, 6, 2, lapFor(20000, 90), { carrier = ROAD, capacities = { 0, 20 } })
+	-- within the cache time the answer holds, then the kind of now
+	T.eq(read(21), nil)
+	at.t = 106
+	T.eq(slice(w).other["21"], true)
+	local c = read(21)
+	T.eq(c.state, "not_measured", "bus -> train"); T.eq(c.estimate.value, "90 km/h")
+	T.eq(read(7), nil, "a rated train -> bus")
+	T.eq(read(9), nil, "light rail -> bus")
+	T.eq(read(6), nil, "a freight train -> truck")
+	api.res.cargoTypeRep = nil
+end)
+
+T.test("not rated kinds: a mark gone within the cache time: the estimate is read though the kind is kept", function()
+	local w = world()
+	fastLine(w, 9, 130, 1, { modes = LIGHTRAIL_MODES })
+	local read = reader(w, { t = 100 })
+	update(T.worker("express_fare", w), w)
+	T.eq(read(9).state, "not_eligible")
+	sell(w, 9)
+	w.gameTime = 11 * MONTH + 1
+	addVehicle(w, 95, 9, 2, lapFor(20000, 130), { modes = TRAIN_MODES })
+	update(T.worker("express_fare", w), w)
+	T.eq(read(9).state, "rated")
+	T.eq(read(9).estimate.value, "130 km/h")
+end)
+
+T.test("not rated kinds: an open line window's card goes when its line becomes a bus line (C7)", function()
+	local w = world()
+	trainLine(w, 7, 130, { vehicles = 1 })
+	update(T.worker("express_fare", w), w)
+	local at = { t = 100 }
+	local _, s = reader(w, at)
+	local texts = openLineCard(w, s, 7)
+	T.truthy(has(texts(), "Limited express"), texts())
+	s.guiUpdate(nil, w.state, w.guiState)
+	sell(w, 7)
+	addVehicle(w, 75, 7, 2, lapFor(20000, 130), { carrier = ROAD })
+	at.t = 106
+	s.guiUpdate(nil, w.state, w.guiState)
+	T.eq(texts(), "", "no title, no note")
+	api.gui = nil
+end)
+
+T.test("not rated kinds: the vehicle window goes by the vehicle and the month's mark, as before (C8)", function()
+	local w = world()
+	local calls = stopCarriers({ [21] = { { ROAD }, { ROAD } } })
+	fastLine(w, 21, 90, 1, { carrier = ROAD })
+	trainLine(w, 7, 130, { vehicles = 1 })
+	update(T.worker("express_fare", w), w)
+	T.eq(vcard(w, 211).fare, false)
+	T.eq(vcard(w, 71).fare.state, "rated")
+	-- a railway vehicle on a line the month marked: no card, though the
+	-- line window already says not measured
+	sell(w, 21)
+	addVehicle(w, 215, 21, 2, lapFor(20000, 90), { modes = TRAIN_MODES })
+	T.eq(slice(w).other["21"], true)
+	T.eq(vcard(w, 215).fare, false)
+	-- a bus first on a rated railway line: the train's card stays
+	table.insert(w.lineVehicles[7], 1, 75)
+	addVehicle(w, 75, 7, 2, lapFor(20000, 90), { carrier = ROAD })
+	T.eq(vcard(w, 71).fare.state, "rated")
+	T.eq(vcard(w, 75).fare, false)
+	T.eq(calls.n, 0, "the stops are not asked")
 end)

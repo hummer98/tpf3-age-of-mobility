@@ -1,5 +1,5 @@
 -- Removes the company reward "industry greenify" (one ECO_INDUSTRY permit
--- cuts an industry's pollution by 80 % for good). Pollution is to be fought
+-- cuts an industry's pollution by 90 % for good). Pollution is to be fought
 -- through a steady supply of goods instead, a mechanism of this mod; a
 -- permanent one-off fix would bypass it.
 -- Scope: the tool disappears from the rewards list and the menu. Industries
@@ -13,8 +13,8 @@ local F = {}
 F.id = "greenify_off"
 F.name = { ja = "産業の緑化を無効化", en = "No industry greenify" }
 F.description = {
-	ja = "会社報酬の「産業の緑化」（許可1つで産業の公害を80%永続削減）を報酬の一覧とメニューから外します。「公害の係数」がオンなら、この設定がオフでもツールは隠れます（両方オフならバニラどおり）。",
-	en = "Removes the company reward \"industry greenify\" (one permit cuts an industry's pollution by 80% for good) from the rewards list and the menu. While \"Pollution factors\" is on, the tool is hidden even with this off (both off: vanilla).",
+	ja = "会社報酬の「産業の緑化」（許可1つで産業の公害を90%永続削減）を報酬の一覧とメニューから外します。「公害の係数」がオンなら、この設定がオフでもツールは隠れます（両方オフならバニラどおり）。",
+	en = "Removes the company reward \"industry greenify\" (one permit cuts an industry's pollution by 90% for good) from the rewards list and the menu. While \"Pollution factors\" is on, the tool is hidden even with this off (both off: vanilla).",
 }
 F.defaultEnabled = true
 

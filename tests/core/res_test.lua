@@ -43,6 +43,21 @@ T.test("find: scan by needle when find misses, list is userdata", function()
 	T.eq(R.find(look, NAME, NEEDLE), nil)
 end)
 
+-- Regression: the engine's calls are callable values whose type() may be
+-- "table" (api.engine's in the GUI); a type() == "function" check skipped
+-- the scan
+T.test("find: getAllOfType and getName as callable tables still scan; nil ones do not", function()
+	local rep = T.mock.genericRep({ { "::/a.res", {} }, { "m::/" .. NEEDLE, {} } }, { noFind = true })
+	local function callable(f) return setmetatable({}, { __call = function(_, ...) return f(...) end }) end
+	local wrapped = { find = rep.find, getAllOfType = callable(rep.getAllOfType), getName = callable(rep.getName) }
+	T.eq(type(wrapped.getAllOfType), "table")
+	T.eq(R.find(wrapped, NAME, NEEDLE), 2)
+	T.eq(R.find({ find = rep.find, getAllOfType = nil, getName = wrapped.getName }, NAME, NEEDLE), nil)
+	T.eq(R.find({ find = rep.find, getAllOfType = wrapped.getAllOfType }, NAME, NEEDLE), nil)
+	-- not callable at all: the pcall around the call answers "not found"
+	T.eq(R.find({ find = rep.find, getAllOfType = {}, getName = {} }, NAME, NEEDLE), nil)
+end)
+
 T.test("find: returns the id, not the position in the list", function()
 	local rep = T.mock.genericRep({ { "::/a.res", {} }, { "m::/" .. NEEDLE, {} } }, { noFind = true, idBase = 10 })
 	T.eq(R.find(rep, NAME, NEEDLE), 12)

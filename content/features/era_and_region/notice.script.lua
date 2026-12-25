@@ -8,6 +8,7 @@ local texts = require "hummer_age_of_mobility::/features/era_and_region/texts.lu
 local region = require "hummer_age_of_mobility::/features/era_and_region/region.lua"
 local text = require "hummer_age_of_mobility::/core/text.lua"
 local l10n = require "hummer_age_of_mobility::/core/l10n.lua"
+local noticeSound = require "hummer_age_of_mobility::/core/notice_sound.lua"
 
 local ID = "era_and_region"
 
@@ -48,8 +49,8 @@ function M.build(params, lang)
 		-- speeds / emissions = false: passenger_speed_xp / vehicle_emissions
 		-- was off when it was sent (a notice from before the field says
 		-- nothing: shown). express = true only when express_fare was on when
-		-- this was sent (a notice from before the field: none), with the
-		-- factor sent along (no game API read here). sensitivity / controls
+		-- this was sent (a notice from before the field: none; the factor
+		-- older notices carry is no longer read, D-20261201-12). sensitivity / controls
 		-- likewise only when true: exposure_pollution_rating, and
 		-- industry_upgrades with emission_factors, were on when it was sent.
 		local show = {
@@ -62,7 +63,7 @@ function M.build(params, lang)
 			boosts = params.boosts == true,
 			cleanMaintenance = params.cleanMaintenance == true,
 			cleanDepot = params.cleanDepot == true,
-			express = params.express == true and (tonumber(params.expressCoef) or true) or false,
+			express = params.express == true,
 			expressFirst = params.expressFirst == true,
 			-- the inflation level as the game script read it (sent with the
 			-- save's first introduction only; none in older notices)
@@ -73,11 +74,12 @@ function M.build(params, lang)
 		show.subsidy = tonumber(params.subsidy) or false
 		local extra = t.expectedSpeeds and texts.runtimeLines(r, params.decade, show, lang)[lang] or {}
 		if #extra > 0 then desc = desc .. "\n\n" .. table.concat(extra, "\n") end
-		return { title = texts.fill(tr("title_era", texts.titles.era, lang), d, regionName(r, lang)), description = desc, icon = M.ICON_ERA }
+		return { title = texts.fill(tr("title_era", texts.titles.era, lang), d, regionName(r, lang)), description = desc, icon = M.ICON_ERA,
+			soundOnMount = noticeSound.initialize() }
 	elseif params.kind == "region" then
 		local t = texts.regionIntro[r]
 		return { title = texts.fill(tr("title_region", texts.titles.region, lang), regionName(r, lang)),
-			description = tr(texts.introKey(r), t, lang), icon = M.ICON_REGION }
+			description = tr(texts.introKey(r), t, lang), icon = M.ICON_REGION, soundOnMount = noticeSound.initialize() }
 	elseif params.kind == "change" then
 		local pair = regionName(params.from, lang) .. " → " .. regionName(params.to, lang)
 		return {
@@ -85,6 +87,7 @@ function M.build(params, lang)
 			description = texts.fill(tr("change_body", texts.change.body, lang), pair, tostring(params.year or "?"),
 				tostring(params.years or region.TRANSITION_YEARS)),
 			icon = M.ICON_REGION,
+			soundOnMount = noticeSound.initialize(),
 		}
 	end
 	return nil

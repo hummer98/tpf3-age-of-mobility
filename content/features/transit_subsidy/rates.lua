@@ -13,6 +13,7 @@
 local region = require "hummer_age_of_mobility::/features/era_and_region/region.lua"
 local text = require "hummer_age_of_mobility::/core/text.lua"
 local l10n = require "hummer_age_of_mobility::/core/l10n.lua"
+local number = require "hummer_age_of_mobility::/core/number.lua"
 
 local M = {}
 
@@ -83,10 +84,8 @@ M.REASONS = {
 
 -- whole percent, one decimal when the share has a fraction (x0.5 of
 -- Japan's 5% is 2.5%, not "3%")
-local function pct(v)
-	local p = math.floor(v * 1000 + 0.5) / 10
-	if p == math.floor(p) then return string.format("%d%%", p) end
-	return string.format("%.1f%%", p)
+local function pct(v, lang)
+	return number.percent(number.short(math.floor(v * 1000 + 0.5) / 10, 1, lang), lang)
 end
 M.pct = pct
 
@@ -122,7 +121,7 @@ function M.lines(r, decade, mult, lang)
 	local own = M.REASONS[rr] or {}
 	local reason = own[c.decade]
 	for _, l in ipairs(langs) do
-		local line = text.runtime(M.ID, "label", M.LABEL, l) .. " " .. pct(c.from) .. " → " .. pct(c.to)
+		local line = text.runtime(M.ID, "label", M.LABEL, l) .. " " .. pct(c.from, l) .. " → " .. pct(c.to, l)
 		if reason then line = line .. text.punct(l, "colon") .. text.runtime(M.ID, "why_" .. rr .. "_" .. c.decade, reason, l) end
 		out[l][1] = line
 	end

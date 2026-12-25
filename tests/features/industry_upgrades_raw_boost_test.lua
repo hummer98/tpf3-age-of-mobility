@@ -22,8 +22,10 @@ local function names(list)
 	return table.concat(out, ",")
 end
 -- the params of a U6 rebuild as the game script sends them on a map that
--- shows all four foods (temperate, tropical: raw_boost.FOODS_KEY)
+-- shows four foods (tropical: no beverages, raw_boost.FOODS_KEY)
 local W = { [rawBoost.MODE_KEY] = rawBoost.WORKERS, [rawBoost.FOODS_KEY] = "fish,meat,vegetables,tinned_food" }
+-- and on a temperate one, which shows all five (D-20261202-08)
+local W5 = { [rawBoost.MODE_KEY] = rawBoost.WORKERS, [rawBoost.FOODS_KEY] = "fish,meat,vegetables,tinned_food,beverages" }
 
 -- the base's raw industries as industryutil builds them (stocks, rules,
 -- personCapacity 20), reduced to what the upgrades touch
@@ -68,17 +70,17 @@ T.test("raw boost: the capacity by level (Lv1 30, Lv7 150) and the arrivals vani
 	T.eq(rawBoost.workersNeeded(nil), nil); T.eq(rawBoost.workersNeeded(0), nil); T.eq(rawBoost.workersNeeded(0 / 0), nil)
 end)
 
-T.test("raw boost: the foods - every one it does not make (a fishing ground no fish, a farm no vegetables); nil and empty stocks: all four", function()
-	T.eq(names(rawBoost.foods(nil)), "fish,meat,vegetables,tinned_food")
-	T.eq(names(rawBoost.foods({})), "fish,meat,vegetables,tinned_food")
-	T.eq(names(rawBoost.foods({ { cargoType = C("tools") }, { cargoType = C("fish") } })), "meat,vegetables,tinned_food")
-	T.eq(names(rawBoost.foods({ { cargoType = C("fertilizer") }, { cargoType = C("vegetables") }, { cargoType = C("grain") } })), "fish,meat,tinned_food")
+T.test("raw boost: the foods - every one it does not make (a fishing ground no fish, a farm no vegetables); nil and empty stocks: all five", function()
+	T.eq(names(rawBoost.foods(nil)), "fish,meat,vegetables,tinned_food,beverages")
+	T.eq(names(rawBoost.foods({})), "fish,meat,vegetables,tinned_food,beverages")
+	T.eq(names(rawBoost.foods({ { cargoType = C("tools") }, { cargoType = C("fish") } })), "meat,vegetables,tinned_food,beverages")
+	T.eq(names(rawBoost.foods({ { cargoType = C("fertilizer") }, { cargoType = C("vegetables") }, { cargoType = C("grain") } })), "fish,meat,tinned_food,beverages")
 	-- odd entries are passed over
-	T.eq(names(rawBoost.foods({ "x", {}, { cargoType = 5 } })), "fish,meat,vegetables,tinned_food")
+	T.eq(names(rawBoost.foods({ "x", {}, { cargoType = 5 } })), "fish,meat,vegetables,tinned_food,beverages")
 	-- only the allowed (the game script's typed cargo)
-	T.eq(names(rawBoost.foods(nil, function(k) return k ~= "meat" end)), "fish,vegetables,tinned_food")
+	T.eq(names(rawBoost.foods(nil, function(k) return k ~= "meat" end)), "fish,vegetables,tinned_food,beverages")
 	T.eq(names(rawBoost.foods(nil, { fish = true })), "fish")
-	T.truthy(rawBoost.isFood(C("tinned_food"))); T.truthy(rawBoost.isFood("fish")); T.eq(rawBoost.isFood(C("planks")), false); T.eq(rawBoost.isFood(nil), false)
+	T.truthy(rawBoost.isFood(C("tinned_food"))); T.truthy(rawBoost.isFood("fish")); T.truthy(rawBoost.isFood(C("beverages"))); T.eq(rawBoost.isFood(C("planks")), false); T.eq(rawBoost.isFood(nil), false)
 end)
 
 T.test("raw boost: builds only for a raw industry whose params say so; the mode a rebuild carries (an older save's bridge kept while its level stays)", function()
@@ -189,10 +191,10 @@ T.test("raw boost: the food a year by level and food (D-20261126-26) - the worke
 end)
 
 -- the AoM window's industry table (tabs.lua): the raw industries' rows
--- after the draft of 2026-11-26 (aom-text), the food row's meat a year the
+-- in the order of D-20261225-12, the food row's meat a year the
 -- very numbers the section is handed and shows (recipe.plan's needs, as
 -- view.lua counts them), not ones written by hand
-T.test("raw boost: the AoM window's food row shows the section's meat a year by level; the raw rows in the draft's order", function()
+T.test("raw boost: the AoM window's food row shows the section's meat a year by level; the raw rows in the tab's order", function()
 	local tabs = require "hummer_age_of_mobility::/features/aom_window/tabs.lua"
 	local boostRows
 	local function walk(t, seen)
@@ -206,10 +208,10 @@ T.test("raw boost: the AoM window's food row shows the section's meat a year by 
 	local conds, at = {}, {}
 	for i, r in ipairs(boostRows) do conds[i] = r.cond.ja; at[r.cond.ja] = i end
 	local all = table.concat(conds, "\n")
-	local a, b, c, cap = at["原料産業"], at["原料産業で、増産が効く条件"], at["原料産業の食料"], at["原料産業の定員"]
-	T.truthy(a and b and c and cap, all)
-	T.eq(b, a + 1, all); T.eq(c, a + 2, all); T.eq(cap, a + 3, all)
-	for _, i in ipairs({ a, b, c }) do
+	local a, c, cap = at["原料産業の増産"], at["原料産業の食料"], at["原料産業の労働者の定員"]
+	T.truthy(a and c and cap, all)
+	T.eq(c, a + 1, all); T.eq(cap, a + 2, all)
+	for _, i in ipairs({ a, c, cap }) do
 		T.eq(table.concat(boostRows[i].needs, ","), "industry_upgrades")
 		T.truthy(boostRows[i].res.en and boostRows[i].res.ja)
 	end
@@ -227,8 +229,8 @@ T.test("raw boost: the AoM window's food row shows the section's meat a year by 
 	T.eq(#shown, 7)
 	T.eq(table.concat(shown, ","), "15,30,45,60,90,120,195", "D-20261126-26's table")
 	local res = boostRows[c].res
-	T.truthy(res.ja:find("レベル1〜7で年 " .. table.concat(shown, "・") .. "。", 1, true), res.ja)
-	T.truthy(res.en:find("Meat: " .. table.concat(shown, ", ") .. " a year at levels 1 to 7;", 1, true), res.en)
+	T.truthy(res.ja:find("レベル1〜7で年 " .. table.concat(shown, "・") .. " です。", 1, true), res.ja)
+	T.truthy(res.en:find("Meat: " .. table.concat(shown, ", ") .. " a year at levels 1 to 7.", 1, true), res.en)
 	T.eq(res.ja:find("{", 1, true), nil); T.eq(res.en:find("{", 1, true), nil)
 	T.eq(#rawBoost.CAPACITY, 7, "the rows say levels 1 to 7")
 	-- the shares the row names (twice for fish and vegetables, half for tinned food)
@@ -237,9 +239,6 @@ T.test("raw boost: the AoM window's food row shows the section's meat a year by 
 		T.eq(rawBoost.foodPerYear(lv, "fish"), 2 * m); T.eq(rawBoost.foodPerYear(lv, "vegetables"), 2 * m)
 		T.eq(rawBoost.foodPerYear(lv, "tinned_food"), math.floor(m / 2 + 0.5))
 	end
-	-- the 2a row says the vanilla boosters work as before (not that their stock stays)
-	T.truthy(boostRows[a].res.ja:find("もともと持つバニラのブースター（炭鉱の道具など）も、そのまま効きます", 1, true), boostRows[a].res.ja)
-	T.truthy(boostRows[a].res.en:find("work as before", 1, true), boostRows[a].res.en)
 end)
 
 T.test("raw boost: the constants move the table - 4 a worker, 20 free (an edge: a level wanting no more than the free ones still asks 1 a year)", function()
@@ -280,7 +279,8 @@ T.test("raw boost: a works' boost and pollution control keep their lots by the p
 			local plan = smallPlan(P, { [boost.ID] = lv, [pollution.ID] = lv }, false)
 			local want = ({ [1] = "chemicals=1", [2] = "chemicals=1", [3] = "chemicals=1,logs=1" })[lv]
 			T.eq(lots(plan[pollution.ID].needs), want, "pollution control P " .. P .. " Lv" .. lv)
-			local wantB = ({ [1] = P == 150 and "planks=2" or "planks=1", [2] = "planks=3", [3] = "planks=1,coal=2" })[lv]
+			-- (level 3's planks: level 2's, never less, D-20261128-04)
+			local wantB = ({ [1] = P == 150 and "planks=2" or "planks=1", [2] = "planks=3", [3] = "planks=3,coal=2" })[lv]
 			T.eq(lots(plan[boost.ID].needs), wantB, "boost P " .. P .. " Lv" .. lv)
 		end
 	end
@@ -345,6 +345,84 @@ T.test("raw boost: another mod's raw industry (no inputs a rule uses) - the same
 	local _, needs = recipe.apply(r, 4, boost, W, ctx)
 	T.eq(names(needs), "fish,meat,vegetables,tinned_food")
 	T.eq(recipe.industrySub(r).personCapacity.capacity, 60)
+end)
+
+-- D-20261202-08: beverages one more food, so a subarctic fishing ground
+-- is not left with meat and tinned food alone; of the base's economies
+-- they are not the tropical one's (beverages.cargo.lua: temperate, dry,
+-- subarctic), and a stock of a cargo the map hides ends the game
+-- (raw_boost.lua, M.FOODS), so they come only with the map's key
+T.test("raw boost beverages: a subarctic fishing ground's foods are meat, tinned food and beverages (its own fish out, no vegetables there)", function()
+	local key = rawBoost.foodsValue(function(k) return k ~= "vegetables" end)
+	T.eq(key, "fish,meat,tinned_food,beverages")
+	local _, sub, needs = apply("fishing_grounds", { "tools" }, { "fish" }, 1, { [rawBoost.MODE_KEY] = rawBoost.WORKERS, [rawBoost.FOODS_KEY] = key })
+	T.eq(names(needs), "meat,tinned_food,beverages")
+	local st = {}
+	for i, s in ipairs(sub.stocks) do st[i] = pollution.short(s.cargoType) end
+	T.eq(table.concat(st, ","), "tools,meat,tinned_food,beverages,fish")
+	local ours = 0
+	for _, rule in ipairs(sub.rules) do if boost.isOurs(rule) then ours = ours + 1 end end
+	T.eq(ours, 3, "one rule a food")
+end)
+
+T.test("raw boost beverages: never on a tropical map - not in the key, not built, not of every climate's foods", function()
+	local key = rawBoost.foodsValue(function(k) return k ~= "beverages" end)
+	T.eq(key, "fish,meat,vegetables,tinned_food")
+	local _, sub, needs = apply("coal_mine", { "tools" }, { "coal" }, 7, { [rawBoost.MODE_KEY] = rawBoost.WORKERS, [rawBoost.FOODS_KEY] = key })
+	T.eq(names(needs), "fish,meat,vegetables,tinned_food")
+	for _, s in ipairs(sub.stocks) do T.truthy(pollution.short(s.cargoType) ~= "beverages", "no beverages stock") end
+	T.eq(rawBoost.EVERY_CLIMATE_FOODS.beverages, nil)
+end)
+
+T.test("raw boost beverages: a year's amount the same as tinned food's at every level (both tier 2, no weight of their own)", function()
+	T.eq(groups.tier("beverages"), groups.tier("tinned_food"))
+	for lv = 1, 7 do
+		T.eq(rawBoost.foodPerYear(lv, "beverages"), TABLE.tinned_food[lv], "Lv" .. lv)
+		T.eq(rawBoost.foodPerYear(lv, C("beverages")), rawBoost.foodPerYear(lv, C("tinned_food")), "by resource name, Lv" .. lv)
+	end
+	T.eq(rawBoost.foodPerYear(1, "beverages"), 8)
+	-- as the rebuild builds it: the rule's cycles a year
+	local _, _, needs = apply("coal_mine", { "tools" }, { "coal" }, 2, W5)
+	local per = {}
+	for _, n in ipairs(needs) do per[pollution.short(n.cargo)] = n.perYear end
+	T.eq(per.beverages, 15); T.eq(per.beverages, per.tinned_food)
+end)
+
+T.test("raw boost beverages: a rebuild without the foods' key (not of ours) still asks meat and tinned food only", function()
+	local _, _, needs = apply("fishing_grounds", { "tools" }, { "fish" }, 1, { [rawBoost.MODE_KEY] = rawBoost.WORKERS })
+	T.eq(names(needs), "meat,tinned_food")
+	local _, _, n2 = apply("coal_mine", { "tools" }, { "coal" }, 7, { [rawBoost.MODE_KEY] = rawBoost.WORKERS })
+	T.eq(names(n2), "meat,tinned_food")
+end)
+
+T.test("raw boost beverages: on a temperate map (all five foods) both sevenths stay within recipe.MAX_STOCKS for every raw industry", function()
+	-- the base's raw industries' own stocks as industryutil builds them
+	-- [guess: inputs as boosters, the crop farm the most: fertilizer in,
+	-- vegetables and grain out], and one with three inputs to spare
+	for _, ind in ipairs({
+		{ "coal_mine", { "tools" }, { "coal" } },
+		{ "fishing_grounds", { "tools" }, { "fish" } },
+		{ "farm", { "fertilizer" }, { "vegetables", "grain" } },
+		{ "oil_well", { "tools" }, { "crude_oil" } },
+		{ "my_mine", { "tools", "machines", "fuel" }, { "stone" } },
+	}) do
+		local r = rawResult(ind[1], ind[2], ind[3])
+		local sub = recipe.industrySub(r)
+		local plan = recipe.plan(sub.stocks, sub.rules, { [boost.ID] = 7, [pollution.ID] = 7 }, W5, "::/industries/" .. ind[1] .. "/" .. ind[1] .. ".script@updateFn")
+		T.eq(plan[boost.ID].why, nil, ind[1] .. " boost"); T.eq(plan[pollution.ID].why, nil, ind[1] .. " pollution control")
+		local own = #ind[2] + #ind[3]
+		local total = own + #plan[boost.ID].needs + #plan[pollution.ID].needs
+		T.truthy(total <= recipe.MAX_STOCKS, ind[1] .. ": " .. total .. " stocks")
+		local seen = {}
+		for _, k in ipairs({ boost.ID, pollution.ID }) do
+			for _, n in ipairs(plan[k].needs) do
+				local c = pollution.short(n.cargo)
+				T.eq(seen[c], nil, ind[1] .. ": no cargo stocked twice: " .. c)
+				seen[c] = true
+			end
+		end
+		T.truthy(seen.beverages, ind[1] .. ": beverages asked")
+	end
 end)
 
 T.test("raw boost: without the key (an older save, a menu placement) the bridge of before - group B's cargo, the capacity left vanilla's", function()
@@ -420,7 +498,7 @@ end)
 
 T.test("raw boost: two foods in stock and running - the boost once (the workers script's productivity is not doubled), each food at its own rate", function()
 	-- the workers script asks only whether any food rule runs (rawBoostOf: food = true)
-	T.near(rawBoost.productivity(true, 2, true, boost.STEPS[3].boost), 2 * 1.75, 1e-12)
+	T.near(rawBoost.productivity(rawBoost.fullWorkers(3), 3, 2, true, boost.STEPS[3].boost), 2 * 2.00, 1e-12)
 	local _, sub = apply("coal_mine", { "tools" }, { "coal" }, 3, W)
 	local ours = {}
 	for i, rule in ipairs(sub.rules) do if boost.isOurs(rule) then ours[#ours + 1] = i end end
@@ -471,7 +549,7 @@ T.test("raw boost card: no workers line of its own, a level's workers needed and
 	-- the arrivals are vanilla's workers row: no line of ours for them
 	T.eq(all:find("arrived in the last two years", 1, true), nil, all)
 	T.eq(view.STRINGS.workers_now, nil); T.eq(view.STRINGS.workers_short_food, nil); T.eq(view.STRINGS.any_food, nil)
-	T.truthy(all:find("Not enough workers (20 needed at this level).", 1, true), all)
+	T.truthy(all:find("The boost grows with each worker over 10 and is full at 20.", 1, true), all)
 	T.truthy(all:find("Not working: no food delivered (any one of Fish, Meat).", 1, true), all)
 	T.eq(all:find("Required trade volume", 1, true), nil, "no gate bar")
 	-- the how: workers and food
@@ -509,7 +587,7 @@ T.test("raw boost card: an older save's bridge note; workers unreadable or missi
 		sections = { { kind = "boost", status = "ok", step = 1, upkeep = 10, live = { running = true, stocks = { { name = "Coal", count = 5, capacity = 10 } } },
 			options = { { step = 2, cost = 5, upkeep = 1, needs = { { name = "Coal", perYear = 3 }, { name = "Iron", perYear = 2 } } } } } } }, tr))
 	T.eq(works:find(view.STRINGS.food_rule.en, 1, true), nil, works)
-	T.eq(works:find("This level needs", 1, true), nil, works); T.eq(works:find("Not enough workers", 1, true), nil, works)
+	T.eq(works:find("The boost grows with each worker", 1, true), nil, works)
 end)
 
 -- the buy section of a raw industry's boost: one level offered (40 places,
@@ -526,31 +604,24 @@ local function buyItem(m)
 	for _, part in ipairs(m.cards[1].parts) do for _, b in ipairs(part) do if b.t == "buy" then return b.items[1] end end end
 end
 
-T.test("raw boost card: a level to buy says its workers - white while the arrivals reach it (or are unreadable), yellow when short; the button stays", function()
+-- D-20261214-05: fewer workers only take a share, so a level to buy is
+-- never "short": one white line, whatever arrives now
+T.test("raw boost card: a level to buy says from how many workers it works and at how many it is full - white for any arrivals; the button stays", function()
 	local need = rawBoost.workersNeeded(40)
 	T.eq(need, 20)
-	local white = "This level needs 20 workers."
-	local yellow = "Not enough workers (20 needed at this level)."
-	for _, v in ipairs({ 25, 20, false }) do
+	local white = "The boost grows with each worker over 10 and is full at 20."
+	for _, v in ipairs({ 25, 20, 19, 9, 0, false, "x" }) do
 		local it = buyItem(buyModel(v or nil))
 		T.eq(it.workers.text, white, tostring(v)); T.eq(it.workers.warn, nil, tostring(v))
 		T.eq(it.button.enabled, true)
+		T.eq(tostring(it.button.tip or ""):find("workers", 1, true), nil, "not a reason in the tooltip")
 	end
-	for _, v in ipairs({ 19, 0 }) do
-		local it = buyItem(buyModel(v))
-		T.eq(it.workers.text, yellow, tostring(v)); T.eq(it.workers.warn, true)
-		-- not a reason in the tooltip: buying ahead of the workers is allowed
-		T.eq(it.button.enabled, true); T.eq(tostring(it.button.tip or ""):find("workers", 1, true), nil)
-	end
-	-- odd arrivals read as unreadable: white
-	T.eq(buyItem(buyModel("x")).workers.warn, nil)
 	-- ja
 	local function trJa(k) return view.STRINGS[k] and view.STRINGS[k].ja or k end
 	local m = view.model({ status = "ok", construction = 1, group = groups.RAW, raw = true, balance = 1e9, sections = {
 		{ kind = "boost", status = "ok", step = 0, workers = { capacity = 20, visitors = 3 },
 			options = { { step = 1, cost = 5, upkeep = 1, needs = {}, capacity = 40 } } } } }, trJa)
-	T.eq(buyItem(m).workers.text, "労働者が足りません（このレベルには 20人が要ります）。")
-	T.eq(view.STRINGS.workers_level.ja, "このレベルには労働者が {1}人要ります。")
+	T.eq(buyItem(m).workers.text, "労働者が10人を超えた分だけ効き、20人で最大になります。")
 end)
 
 T.test("raw boost card: the food's rule under a level to buy only with an 'or' of more than one food", function()
@@ -559,11 +630,11 @@ T.test("raw boost card: the food's rule under a level to buy only with an 'or' o
 	T.eq(buyItem(buyModel(30, nil, false)).food, nil, "no 'or'")
 	-- in reading order: the workers line, then the rule
 	local all = view.texts(buyModel(5))
-	local a, b = all:find("Not enough workers", 1, true), all:find(view.STRINGS.food_rule.en, 1, true)
+	local a, b = all:find("The boost grows with each worker", 1, true), all:find(view.STRINGS.food_rule.en, 1, true)
 	T.truthy(a and b and a < b, all)
 end)
 
-T.test("raw boost card widgets: a level's short workers drawn as the trade volume's short (text alone, annotation and warning, no icon), enough as a white annotation, then the food's rule", function()
+T.test("raw boost card widgets: a level's workers drawn as a white annotation (text alone, no icon), whatever arrives, then the food's rule", function()
 	local function drawn(m)
 		local B = T.mock.builtin()
 		local found, icons = {}, 0
@@ -580,7 +651,7 @@ T.test("raw boost card widgets: a level's short workers drawn as the trade volum
 		return by, icons
 	end
 	local by, icons = drawn(buyModel(5))
-	local w = by["Not enough workers (20 needed at this level)."]
+	local w = by["The boost grows with each worker over 10 and is full at 20."]
 	T.truthy(w and not w.warn, "not in a warning box")
 	T.eq(icons, 0, "no warning icon")
 	-- (the walk sees the icon where the card has one: the fitted boost short of workers)
@@ -588,13 +659,14 @@ T.test("raw boost card widgets: a level's short workers drawn as the trade volum
 		{ kind = "boost", status = "ok", step = 1, any = true, upkeep = 10, live = { running = true, stocks = {} },
 			workers = { capacity = 30, visitors = 3, need = 15 }, options = {} } } }, tr))
 	T.eq(fittedIcons, 1, "the fitted warning's icon")
-	T.truthy(w.class:find("font-scale-annotation", 1, true), w.class); T.truthy(w.class:find("warning", 1, true), w.class)
+	-- white, not a warning (D-20261214-05: a level to buy is never short)
+	T.truthy(w.class:find("font-scale-annotation", 1, true), w.class); T.eq(w.class:find("warning", 1, true), nil, w.class)
 	local f = by[view.STRINGS.food_rule.en]
 	T.truthy(f and not f.warn, "the rule drawn, not a warning")
 	T.truthy(f.class:find("font-scale-annotation", 1, true)); T.eq(f.class:find("aom-note", 1, true), nil, "white, not grey")
 	T.eq(f.class:find("warning", 1, true), nil)
 	by = drawn(buyModel(30))
-	w = by["This level needs 20 workers."]
+	w = by["The boost grows with each worker over 10 and is full at 20."]
 	T.truthy(w and not w.warn, "not a warning")
 	T.truthy(w.class:find("font-scale-annotation", 1, true)); T.eq(w.class:find("warning", 1, true), nil); T.eq(w.class:find("aom-note", 1, true), nil)
 end)
@@ -734,16 +806,18 @@ T.test("raw boost game script: GATED on (the switch) - a raw industry's level up
 	assert(ok, err)
 end)
 
+-- (the workers as D-20261214-05 counts them: the level's full number for
+-- "workers", 9 for "no workers"; the share between is A1-A6's)
 T.test("raw boost: the table of 2026-11-21 - workers and food: bonus x boost; workers only: bonus; no workers: neither (food or not)", function()
-	T.near(rawBoost.productivity(true, 2, true, 0.25), 2.5, 1e-12)
-	T.near(rawBoost.productivity(true, 1.7, true, 3.0), 6.8, 1e-12, "level 7")
-	T.eq(rawBoost.productivity(true, 2, false, 0.25), 2)
-	T.eq(rawBoost.productivity(false, 2, true, 0.25), 1.0)
-	T.eq(rawBoost.productivity(false, 2, false, 0.25), 1.0)
+	T.near(rawBoost.productivity(20, 2, 2, true, 0.25), 2.5, 1e-12)
+	T.near(rawBoost.productivity(75, 7, 1.7, true, 3.0), 6.8, 1e-12, "level 7")
+	T.eq(rawBoost.productivity(20, 2, 2, false, 0.25), 2)
+	T.eq(rawBoost.productivity(9, 2, 2, true, 0.25), 1.0)
+	T.eq(rawBoost.productivity(9, 2, 2, false, 0.25), 1.0)
 	-- odd inputs
-	T.eq(rawBoost.productivity(true, nil, true, 0.5), 1.5)
-	T.eq(rawBoost.productivity(true, 2, true, nil), 2)
-	T.eq(rawBoost.productivity(true, 2, true, 0), 2)
+	T.eq(rawBoost.productivity(20, 2, nil, true, 0.5), 1.5)
+	T.eq(rawBoost.productivity(20, 2, 2, true, nil), 2)
+	T.eq(rawBoost.productivity(20, 2, 2, true, 0), 2)
 end)
 
 T.test("raw boost: the running food read as the boost's (before pollution control's range), its pollution only with the workers", function()
@@ -789,26 +863,26 @@ T.test("raw boost card: the workers short - the boost 'not working' with a yello
 		end
 		return rows, rule, up
 	end
-	-- workers short, food eaten: not working, the line (the need alone), the rule
-	local m = model(12, true, { 50, 0 })
+	-- workers short (under the 10 of D-20261214-05), food eaten: not working, the line, the rule
+	local m = model(9, true, { 50, 0 })
 	local all = view.texts(m)
 	T.eq(on(m), false)
-	T.truthy(all:find("Not working: not enough workers (15 needed).", 1, true), all)
+	T.truthy(all:find("Not working: fewer than 10 workers.", 1, true), all)
 	T.eq(all:find("arrived in the last two years", 1, true), nil)
 	T.eq(all:find("no food delivered", 1, true), nil)
 	local rows, rule, up = rulePlace(m)
 	T.truthy(rows and rule == rows + 1 and up == rule + 1, tostring(rows) .. " " .. tostring(rule) .. " " .. tostring(up))
-	T.eq(view.STRINGS.workers_short.ja, "労働者が足りないため、効いていません（{1}人が要ります）。")
+	T.eq(view.STRINGS.workers_short.ja, "労働者が{1}人に足りないため、効いていません。")
 	-- both short: both lines, the rule still
 	all = view.texts(model(3, false, { 0, 0 }))
-	T.truthy(all:find("not enough workers", 1, true)); T.truthy(all:find("no food delivered (any one of Fish, Meat)", 1, true))
+	T.truthy(all:find("fewer than 10 workers", 1, true)); T.truthy(all:find("no food delivered (any one of Fish, Meat)", 1, true))
 	T.truthy(all:find(view.STRINGS.food_rule.en, 1, true))
 	-- workers enough, no food: the food line alone
 	all = view.texts(model(20, false, { 0, 0 }))
-	T.eq(all:find("not enough workers", 1, true), nil); T.truthy(all:find("no food delivered", 1, true))
+	T.eq(all:find("fewer than 10 workers", 1, true), nil); T.truthy(all:find("no food delivered", 1, true))
 	-- both there: working, no warning
 	m = model(20, true, { 50, 0 })
-	T.eq(on(m), true); T.eq(view.texts(m):find("Not working", 1, true), nil); T.eq(view.texts(m):find("not enough workers", 1, true), nil)
+	T.eq(on(m), true); T.eq(view.texts(m):find("Not working", 1, true), nil); T.eq(view.texts(m):find("fewer than 10 workers", 1, true), nil)
 	T.truthy(select(2, rulePlace(m)), "the rule while working too")
 	-- no rows of food drawn: no rule (the booster gone, or one food alone)
 	m = view.model({ status = "ok", construction = 1, group = groups.RAW, raw = true, balance = 1e9, sections = {
@@ -927,6 +1001,242 @@ T.test("workers script: old arrivals cut by the two years; a returning worker co
 	workers.handleEvent(nil, z.state, "", "Other", "x", {}, z.deps)
 end)
 
+-- the test arrivals (D-20261127-08): a world as workersWorld's, with the
+-- base's entity_util comparison (entity and revision.num[1]), the switch
+-- and the log lines
+local function testWorld(caps, on)
+	local x = workersWorld(caps)
+	x.deps.entityUtil = {
+		entityEquals = function(a, b) return a.entity == b.entity and a.revision.num[1] == b.revision.num[1] end,
+		makeEntityAndRevision = function(e) return { entity = e, revision = { num = { 1, 0, 0 } } } end,
+	}
+	x.said, x.refused, x.devLines = {}, {}, {}
+	-- the switch by runFn's options alone (the other ways: none)
+	x.deps.loadOptions = function() return { dev_tests = { enabled = on ~= false } } end
+	x.deps.refuse = function(what) x.refused[#x.refused + 1] = what end
+	-- the switch's line apart from the event's own
+	x.deps.say = function(m)
+		if m:find(workers.TEST_EV .. ": development test tools", 1, true) then x.devLines[#x.devLines + 1] = m
+		else x.said[#x.said + 1] = m end
+	end
+	workers.resetDev()
+	-- productivity follows what is sent (the engine's)
+	x.deps.api.cmd.sendCommand = function(c) x.sent[#x.sent + 1] = c; x.comps[c.e].STOCK_LIST.modifiers.productivity = c.p end
+	x.send = function(param) workers.handleEvent(nil, x.state, "", workers.TEST_ID, workers.TEST_EV, param, x.deps) end
+	x.ind = function(e) return x.data().industriesState[e] end
+	return x
+end
+local function realVisitors(from, n, t)
+	local out = {}
+	for i = 1, n do out[i] = { time = t, entity = { entity = from + i, revision = { num = { 1, 0, 0 } } } } end
+	return out
+end
+local function countTest(list)
+	local n = 0
+	for _, v in ipairs(list or {}) do if workers.isTestVisitor(v) then n = n + 1 end end
+	return n
+end
+
+T.test("workers test arrivals: off (or no switch) - nothing changed, refused by name; another id or name is not ours", function()
+	local x = testWorld({ [10] = 30 }, false)
+	x.send({ industry = 10, count = 15 })
+	T.eq(next(x.data().industriesState), nil, "no state written")
+	T.eq(#x.refused, 1); T.eq(x.refused[1], workers.TEST_EV)
+	T.eq(#x.sent, 0)
+	-- no way to read the switch at all: off
+	x.deps.loadOptions = nil
+	x.send({ industry = 10, count = 15 })
+	T.eq(next(x.data().industriesState), nil); T.eq(#x.refused, 2)
+	-- on, but another id / another name: not taken
+	x.deps.loadOptions = function() return { dev_tests = { enabled = true } } end
+	workers.handleEvent(nil, x.state, "", "other_mod", workers.TEST_EV, { industry = 10, count = 15 }, x.deps)
+	workers.handleEvent(nil, x.state, "", workers.TEST_ID, "industry_upgrades.other", { industry = 10, count = 15 }, x.deps)
+	T.eq(next(x.data().industriesState), nil)
+	T.eq(workers.TEST_ID, "hummer_age_of_mobility"); T.eq(workers.TEST_EV, "industry_upgrades.workers_test")
+end)
+
+T.test("workers test arrivals: on - N to pendingVisitors at now, update counts them as lastVisitors and the bonus at half the capacity", function()
+	local x = testWorld({ [10] = 30 })
+	x.send({ industry = 10, count = 14 })
+	local p = x.ind(10).pendingVisitors
+	T.eq(#p, 14); T.eq(countTest(p), 14); T.eq(p[1].time, 100000, "the game time now")
+	T.eq(#x.ind(10).lastVisitors, 0)
+	T.truthy(x.said[1]:find("industry 10: 14 test arrivals", 1, true), x.said[1])
+	workers.reset()
+	workers.update(nil, x.state, 1, x.deps)
+	T.eq(#x.ind(10).lastVisitors, 14); T.eq(#x.ind(10).pendingVisitors, 0)
+	T.eq(#x.sent, 0, "14 < 15: no bonus")
+	-- 15: the bonus (vanilla's isIndustryWorkersBoosted at 15 of 30)
+	x.send({ industry = 10, count = 15 })
+	workers.update(nil, x.state, 1, x.deps)
+	T.eq(#x.ind(10).lastVisitors, 15)
+	T.eq(x.comps[10].STOCK_LIST.modifiers.productivity, 2)
+	-- an industry without a state of its own yet: made, as a real arrival makes it
+	T.truthy(x.ind(10))
+end)
+
+T.test("workers test arrivals: cut at the arrivals kept (max(20, capacity)); sent again they replace, not add; count 0 takes them out at once", function()
+	local x = testWorld({ [10] = 30, [11] = 10 })
+	x.send({ industry = 10, count = 1000 })
+	T.eq(#x.ind(10).pendingVisitors, 30, "capacity 30 keeps 30")
+	x.send({ industry = 11, count = math.huge })
+	T.eq(#x.ind(11).pendingVisitors, 20, "vanilla's 20 at least")
+	workers.reset()
+	workers.update(nil, x.state, 1, x.deps)
+	T.eq(#x.ind(10).lastVisitors, 30); T.eq(x.comps[10].STOCK_LIST.modifiers.productivity, 2)
+	-- again: 5 in place of the 30 (pending before the update, then kept)
+	x.send({ industry = 10, count = 5 })
+	T.eq(#x.ind(10).lastVisitors, 0, "the earlier ones taken out"); T.eq(#x.ind(10).pendingVisitors, 5)
+	x.send({ industry = 10, count = 5 })
+	T.eq(#x.ind(10).pendingVisitors, 5, "twice before an update: still 5")
+	workers.update(nil, x.state, 1, x.deps)
+	T.eq(#x.ind(10).lastVisitors, 5)
+	T.eq(x.comps[10].STOCK_LIST.modifiers.productivity, 1.0, "5 < 15: the bonus off")
+	-- 20, then 0: nothing left, the productivity back to 1.0 without an update
+	x.send({ industry = 10, count = 20 })
+	workers.update(nil, x.state, 1, x.deps)
+	T.eq(x.comps[10].STOCK_LIST.modifiers.productivity, 2)
+	x.send({ industry = 10, count = 0 })
+	T.eq(#x.ind(10).lastVisitors, 0); T.eq(#x.ind(10).pendingVisitors, 0)
+	T.eq(x.comps[10].STOCK_LIST.modifiers.productivity, 1.0, "set again at once")
+	-- 0 with none there: nothing sent
+	local n = #x.sent
+	x.send({ industry = 10, count = 0 })
+	T.eq(#x.sent, n)
+end)
+
+T.test("workers test arrivals: real arrivals kept beside them, and kept when they are taken out; they expire as real ones do", function()
+	local x = testWorld({ [10] = 100 })
+	x.data().industriesState[10] = { lastVisitors = realVisitors(0, 10, 95000), pendingVisitors = {} }
+	x.send({ industry = 10, count = 20 })
+	workers.reset()
+	workers.update(nil, x.state, 1, x.deps)
+	T.eq(#x.ind(10).lastVisitors, 30); T.eq(countTest(x.ind(10).lastVisitors), 20)
+	-- a real one arrives (by the real event)
+	x.comps[501] = { SIM_PERSON = { targetOrAtEntity = 10, lastMoveMode = 3 } }
+	workers.handleEvent(nil, x.state, "", "SimPersonSystem", "OnToArriveAtDestination", { entities = { 501 } }, x.deps)
+	workers.update(nil, x.state, 1, x.deps)
+	T.eq(#x.ind(10).lastVisitors, 31); T.eq(countTest(x.ind(10).lastVisitors), 20)
+	-- sent again with real ones pending: those stay pending
+	x.comps[502] = { SIM_PERSON = { targetOrAtEntity = 10, lastMoveMode = 3 } }
+	workers.handleEvent(nil, x.state, "", "SimPersonSystem", "OnToArriveAtDestination", { entities = { 502 } }, x.deps)
+	x.send({ industry = 10, count = 3 })
+	T.eq(#x.ind(10).pendingVisitors, 4); T.eq(countTest(x.ind(10).pendingVisitors), 3)
+	workers.update(nil, x.state, 1, x.deps)
+	T.eq(#x.ind(10).lastVisitors, 15, "12 real + 3")
+	-- taken out: the 12 real ones stay
+	x.send({ industry = 10, count = 0 })
+	T.eq(#x.ind(10).lastVisitors, 12); T.eq(countTest(x.ind(10).lastVisitors), 0)
+	-- expiry: two years on (workersTimeIntervalMax 50000), the made-up ones go as the real ones
+	x.send({ industry = 10, count = 5 })
+	workers.update(nil, x.state, 1, x.deps)
+	T.eq(countTest(x.ind(10).lastVisitors), 5)
+	x.comps[0].GAME_TIME.gameTime = 100000 + 50001
+	workers.update(nil, x.state, 1, x.deps)
+	T.eq(#x.ind(10).lastVisitors, 0, "all older than the window")
+end)
+
+T.test("workers test arrivals: broken params - nothing raises, the state stays, one line each", function()
+	local x = testWorld({ [10] = 30, [12] = 30 })
+	x.comps[12].TOWN_BUILDING = {}
+	x.comps[13] = { STOCK_LIST = { modifiers = { productivity = 1.0 } } } -- no person capacity
+	x.data().industriesState[10] = { lastVisitors = realVisitors(0, 3, 95000), pendingVisitors = realVisitors(100, 1, 99000) }
+	local bad = {
+		"nil", {}, { count = 5 }, { industry = 10 },
+		{ industry = "10", count = 5 }, { industry = 10.5, count = 5 }, { industry = -1, count = 5 }, { industry = 2 ^ 40, count = 5 },
+		{ industry = 0 / 0, count = 5 }, { industry = math.huge, count = 5 },
+		{ industry = 999, count = 5 }, { industry = 12, count = 5 }, { industry = 13, count = 5 },
+		{ industry = 10, count = -1 }, { industry = 10, count = 1.5 }, { industry = 10, count = "10" }, { industry = 10, count = 0 / 0 },
+		{ industry = 10, count = -math.huge }, { industry = 10, count = true }, 42, "x",
+	}
+	for i, p in ipairs(bad) do
+		if p == "nil" then p = nil end
+		x.send(p)
+		T.eq(#x.said, i, "a line for " .. i)
+		T.truthy(x.said[i]:find("ignored", 1, true), x.said[i])
+	end
+	T.eq(#x.ind(10).lastVisitors, 3); T.eq(#x.ind(10).pendingVisitors, 1)
+	T.eq(x.ind(12), nil); T.eq(x.ind(13), nil); T.eq(x.ind(999), nil)
+	T.eq(#x.sent, 0)
+	-- an engine call that raises: caught, the state as it was
+	x.deps.api.engine.getComponent = function() error("boom") end
+	x.send({ industry = 10, count = 5 })
+	T.eq(#x.ind(10).pendingVisitors, 1)
+	T.truthy(x.said[#x.said]:find("could not be read: ", 1, true) and x.said[#x.said]:find("boom", 1, true), x.said[#x.said])
+	-- no state yet
+	local y = testWorld({ [10] = 30 })
+	y.state.get = function() return nil end
+	y.send({ industry = 10, count = 5 })
+	T.truthy(y.said[1]:find("no state", 1, true), y.said[1])
+end)
+
+T.test("workers test arrivals: the event subscribed beside the arrivals' - a new state, and one that already has vanilla's subscription", function()
+	local x = testWorld({ [10] = 30 })
+	workers.reset()
+	workers.update(nil, x.state, 0, x.deps)
+	T.eq(x.state.subs[1], "OnToArriveAtDestination"); T.eq(x.state.subs[2], workers.TEST_EV)
+	workers.update(nil, x.state, 1, x.deps)
+	T.eq(#x.state.subs, 2, "once per Lua state")
+	-- a save whose subscription was made before (vanilla's check passes)
+	local y = testWorld({ [10] = 30 })
+	y.state.subs = { "OnToArriveAtDestination" }
+	workers.reset()
+	workers.update(nil, y.state, 1, y.deps)
+	T.eq(#y.state.subs, 2); T.eq(y.state.subs[2], workers.TEST_EV)
+	-- the subscriptions gone (a load dropped them) in the same Lua state: both again
+	y.state.subs = {}
+	workers.update(nil, y.state, 1, y.deps)
+	T.eq(y.state.subs[1], "OnToArriveAtDestination"); T.eq(y.state.subs[2], workers.TEST_EV)
+	-- a subscription that raises: the update goes on
+	local z = testWorld({ [10] = 30 })
+	z.state.subs = { "OnToArriveAtDestination" }
+	function z.state:subscribeToEvent() error("no") end
+	workers.reset()
+	z.data().industriesState[10] = { lastVisitors = {}, pendingVisitors = realVisitors(0, 15, 99000) }
+	workers.update(nil, z.state, 1, z.deps)
+	T.eq(#z.ind(10).lastVisitors, 15)
+end)
+
+T.test("workers test arrivals: a failed subscription logged once per Lua state, also when the subscriptions are made again", function()
+	local x = testWorld({ [10] = 30 })
+	function x.state:subscribeToEvent(n)
+		if n == workers.TEST_EV then error("no such event") end
+		self.subs[#self.subs + 1] = n
+	end
+	workers.reset()
+	workers.update(nil, x.state, 1, x.deps)
+	T.eq(#x.said, 1); T.truthy(x.said[1]:find("subscribe " .. workers.TEST_EV .. " failed: ", 1, true) and x.said[1]:find("no such event", 1, true), x.said[1])
+	workers.update(nil, x.state, 1, x.deps)
+	-- the subscriptions gone: tried again, not logged again
+	x.state.subs = {}
+	workers.update(nil, x.state, 1, x.deps)
+	T.eq(x.state.subs[1], "OnToArriveAtDestination")
+	T.eq(#x.said, 1)
+	-- a new Lua state (reset): logged again
+	workers.reset()
+	x.state.subs = {}
+	workers.update(nil, x.state, 1, x.deps)
+	T.eq(#x.said, 2)
+	-- a subscription that works: no line
+	local y = testWorld({ [10] = 30 })
+	workers.reset()
+	workers.update(nil, y.state, 1, y.deps)
+	T.eq(#y.said, 0)
+end)
+
+T.test("workers test arrivals: up to the cap they push the real ones out of lastVisitors, and count 0 does not bring them back (as N real arrivals would)", function()
+	local x = testWorld({ [10] = 30 })
+	x.data().industriesState[10] = { lastVisitors = realVisitors(0, 10, 95000), pendingVisitors = {} }
+	x.send({ industry = 10, count = 30 })
+	workers.reset()
+	workers.update(nil, x.state, 1, x.deps)
+	T.eq(#x.ind(10).lastVisitors, 30); T.eq(countTest(x.ind(10).lastVisitors), 30, "the 10 real ones pushed out")
+	x.send({ industry = 10, count = 0 })
+	T.eq(#x.ind(10).lastVisitors, 0, "not back")
+	workers.update(nil, x.state, 1, x.deps)
+	T.eq(#x.ind(10).lastVisitors, 0)
+end)
+
 T.test("workers script modifier: the base's industry_workers.gs pointed at AoM's copy; ours again; another mod's left alone; other scripts untouched", function()
 	local function gs() return { updateScript = { fileName = "industry_workers.script@update" }, handleEventScript = { fileName = "industry_workers.script@handleEvent" } } end
 	local out, what = workers.patch("::/industries/industry_workers.gs", gs())
@@ -994,7 +1304,7 @@ T.test("workers script: a raw industry of U6 - bonus x boost with food, the bonu
 	d.industriesState[10] = { lastVisitors = {}, pendingVisitors = visitors(0, 15, 99000) }
 	workers.reset()
 	workers.update(nil, x.state, 1, x.deps)
-	T.near(x.comps[10].STOCK_LIST.modifiers.productivity, 2 * 1.25, 1e-9, "workers and food")
+	T.near(x.comps[10].STOCK_LIST.modifiers.productivity, 2 * 1.33, 1e-9, "workers and food")
 	-- the food stops: within RAW_CHECK_S, the bonus alone (no arrival needed)
 	hist[1] = { time = 90000, interval = 500 }
 	local realTime = os.time
@@ -1004,9 +1314,9 @@ T.test("workers script: a raw industry of U6 - bonus x boost with food, the bonu
 		workers.reset()
 		workers.update(nil, x.state, 1, x.deps)
 		T.near(x.comps[10].STOCK_LIST.modifiers.productivity, 2, 1e-9, "workers only")
-		-- food again, but too few workers: neither
+		-- food again, but too few workers (under the 10 of D-20261214-05): neither
 		hist[1] = { time = 99900, interval = 500 }
-		x.data().industriesState[10].lastVisitors = visitors(0, 10, 99000)
+		x.data().industriesState[10].lastVisitors = visitors(0, 9, 99000)
 		t = t + rawBoost.RAW_CHECK_S
 		workers.update(nil, x.state, 1, x.deps)
 		T.eq(x.comps[10].STOCK_LIST.modifiers.productivity, 1.0, "no workers")
@@ -1014,7 +1324,7 @@ T.test("workers script: a raw industry of U6 - bonus x boost with food, the bonu
 		x.data().industriesState[10].lastVisitors = visitors(0, 15, 99000)
 		t = t + rawBoost.RAW_CHECK_S
 		workers.update(nil, x.state, 1, x.deps)
-		T.near(x.comps[10].STOCK_LIST.modifiers.productivity, 2.5, 1e-9)
+		T.near(x.comps[10].STOCK_LIST.modifiers.productivity, 2 * 1.33, 1e-9)
 		params[boost.PARAM_KEY] = boost.paramValue(0)
 		x.data().industriesState[10].pendingVisitors = visitors(500, 1, 99500)
 		workers.update(nil, x.state, 1, x.deps)
@@ -1148,6 +1458,9 @@ T.test("raw boost card through the game script: food and workers, the bonus not 
 	w.industry(600, 500, 0, { fileName = FARM, boost = 1, choices = { [rawBoost.MODE_KEY] = rawBoost.WORKERS } })
 	w.boost(600, false, false, true)
 	withUtil(w, function()
+		-- 15 arrived (Lv1's full number): the bonus x the whole boost is AoM's
+		-- (D-20261214-05: under 10 the card says the workers are short instead)
+		w.visitors[600] = visitors(0, 15, w.gameTime)
 		w.components[600].STOCK_LIST.modifiers = { productivity = 2 }
 		local all = view.texts({ cards = { sectionOf(w, 600, "boost") } })
 		T.truthy(all:find(view.STRINGS.boost_not_applied.en, 1, true), all)
@@ -1486,8 +1799,632 @@ T.test("workers script: two food rules running at once (FOOD_OR rules) give the 
 	local both, rbBoth = run({ now, { { time = 99950, interval = 500 } } })
 	local one, rbOne = run({ {}, now })
 	local none = run({ {}, {} })
-	T.near(both, 2 * 1.25, 1e-9, "two foods: bonus x (1 + Lv1's boost) once")
+	T.near(both, 2 * 1.33, 1e-9, "two foods: bonus x (1 + Lv1's boost) once")
 	T.near(one, both, 1e-12, "the second food alone: the same")
 	T.near(none, 2, 1e-9, "no food: the bonus alone")
 	T.eq(rbBoth.food, true); T.eq(rbOne.food, true)
+end)
+
+-- The food's grace (D-20261127-07: 「1.もいれておきましょう」): a food's
+-- booster counts as running for raw_boost.FOOD_GRACE_CYCLES of its own
+-- interval after its last apply. Fish alone at Lv7 (interval 3746 ms) had
+-- 30 ms to spare with one cycle (E-20261127-01); tinned food at Lv1 runs
+-- 182625 ms a cycle.
+local FISH_IV, TINNED_IV = 3746, 182625
+
+T.test("raw boost: foodRunning - just over one cycle still runs (the 30 ms margin), over two cycles stops; empty, nil, a broken entry not running", function()
+	T.eq(rawBoost.FOOD_GRACE_CYCLES, 2)
+	local h = { { time = 100000, interval = FISH_IV } }
+	T.eq(rawBoost.foodRunning(h, 100000 + FISH_IV - 30), true, "within the cycle")
+	T.eq(rawBoost.foodRunning(h, 100000 + FISH_IV + 30), true, "30 ms past one cycle (a slow frame): still running")
+	T.eq(rawBoost.foodRunning(h, 100000 + FISH_IV + 2000), true, "the workers script's next look (RAW_CHECK_S) past one cycle")
+	T.eq(rawBoost.foodRunning(h, 100000 + 2 * FISH_IV), true, "two cycles to the ms")
+	T.eq(rawBoost.foodRunning(h, 100000 + 2 * FISH_IV + 1), false, "past two cycles: stopped")
+	-- the last entry decides
+	T.eq(rawBoost.foodRunning({ { time = 0, interval = FISH_IV }, { time = 100000, interval = FISH_IV } }, 100000 + FISH_IV + 30), true)
+	T.eq(rawBoost.foodRunning({ { time = 100000, interval = FISH_IV }, { time = 0, interval = FISH_IV } }, 100000 + FISH_IV + 30), false)
+	T.eq(rawBoost.foodRunning({}, 100000), false, "empty history")
+	T.eq(rawBoost.foodRunning(nil, 100000), false, "no history")
+	T.eq(rawBoost.foodRunning(h, nil), false, "no game time")
+	T.eq(rawBoost.foodRunning({ { time = 100000 } }, 100000), false, "no interval")
+	T.eq(rawBoost.foodRunning({ { interval = FISH_IV } }, 100000), false, "no time")
+	T.eq(rawBoost.foodRunning({ "x" }, 100000), false, "not an entry")
+	-- an entry the engine hands (userdata): its fields read alike
+	T.eq(rawBoost.foodRunning({ T.mock.userdata({ time = 100000, interval = FISH_IV }) }, 100000 + FISH_IV + 30), true, "userdata entry")
+	-- tinned food at Lv1: its own interval, about three minutes of grace
+	local tin = { { time = 0, interval = TINNED_IV } }
+	T.eq(rawBoost.foodRunning(tin, TINNED_IV + 60000), true)
+	T.eq(rawBoost.foodRunning(tin, 2 * TINNED_IV + 1), false)
+end)
+
+-- a raw industry of U6 at Lv1 with workers, a food rule each (fish, tinned
+-- food); rawBoostOf and recipe.live read the same histories at now
+local function graceWorld(histories)
+	local x = workersWorld({ [10] = 30 })
+	local api = x.deps.api
+	api.type.ComponentType.CONSTRUCTION = "CONSTRUCTION"
+	x.comps[90] = { CONSTRUCTION = { params = { [boost.PARAM_KEY] = boost.paramValue(1), [rawBoost.MODE_KEY] = rawBoost.WORKERS } } }
+	api.engine.system = { streetConnectorSystem = { getConstructionEntityForSubconstruction = function(e) return e == 10 and 90 or -1 end } }
+	local rules = { { booster = false }, { booster = true, boostFactor = rawBoost.FOOD_FACTOR, capacity = 390 },
+		{ booster = true, boostFactor = rawBoost.FOOD_FACTOR, capacity = 8 } }
+	x.comps[10].STOCK_LIST.rules = rules
+	x.comps[10].STOCK_LIST.ruleDatas = { { applyHistory = {} }, { applyHistory = histories[1] or {} }, { applyHistory = histories[2] or {} } }
+	return function(now)
+		local rb = workers.rawBoostOf(x.deps, 10, now)
+		local live = recipe.live(rules, { [2] = histories[1], [3] = histories[2] }, now)
+		return rb.food, live.boostRunning
+	end
+end
+
+T.test("raw boost: food grace - each food at its own interval, two foods any one running; the workers script and world.live's boostRunning agree", function()
+	local fish = { { time = 100000, interval = FISH_IV } }
+	local tin = { { time = 0, interval = TINNED_IV } }
+	-- fish alone: just past one cycle on, past two off
+	local at = graceWorld({ fish, nil })
+	local f, l = at(100000 + FISH_IV + 30)
+	T.eq(f, true, "fish, 30 ms past a cycle: the boost stays"); T.eq(l, f, "the card says the same")
+	f, l = at(100000 + 2 * FISH_IV + 1)
+	T.eq(f, false, "fish gone two cycles: the boost stops"); T.eq(l, f)
+	-- tinned food alone: its own longer interval, not fish's
+	at = graceWorld({ nil, tin })
+	f, l = at(TINNED_IV + 2 * FISH_IV + 1)
+	T.eq(f, true, "tinned food: well past fish's grace, within its own"); T.eq(l, f)
+	f, l = at(2 * TINNED_IV + 1)
+	T.eq(f, false); T.eq(l, f)
+	-- both foods, only tinned food still running: the boost on
+	at = graceWorld({ fish, tin })
+	f, l = at(100000 + 2 * FISH_IV + 1)
+	T.eq(f, true, "fish stopped, tinned food runs: any one is enough"); T.eq(l, f)
+	-- both stopped
+	f, l = at(2 * TINNED_IV + 1)
+	T.eq(f, false); T.eq(l, f)
+	-- no history at all (empty)
+	at = graceWorld({ {}, {} })
+	f, l = at(100000)
+	T.eq(f, false); T.eq(l, false)
+end)
+
+T.test("raw boost: food grace only for the food - another booster of AoM (a works' output boost) still stops one cycle on", function()
+	local rules = { { input = { { 0, 0 } }, output = { x = 1 } }, { booster = true, boostFactor = boost.boostFactor(1), input = { { 0, 5 } } } }
+	local hist = { [2] = { { time = 500, interval = 300 } } }
+	T.eq(recipe.live(rules, hist, 800).boostRunning, true)
+	T.eq(recipe.live(rules, hist, 801).boostRunning, false, "vanilla's one cycle")
+	T.eq(recipe.running(hist[2], 801), false)
+end)
+
+T.test("workers test arrivals: the switch read three ways (userParams, runFn options, mod params as a table or an engine map) - on when one reads on, off when none can; one line per change", function()
+	local x = testWorld({ [10] = 30 }, false)
+	local function arrived() return x.ind(10) and #x.ind(10).pendingVisitors or 0 end
+	local function sendWith(userParams, param)
+		workers.handleEvent(userParams, x.state, "", workers.TEST_ID, workers.TEST_EV, param or { industry = 10, count = 3 }, x.deps)
+	end
+	-- runFn options off, getModParams missing, no userParams: off, the line says why each
+	x.deps.modParams = nil
+	sendWith(nil)
+	T.eq(arrived(), 0); T.eq(#x.devLines, 1)
+	local l = x.devLines[1]
+	T.truthy(l:find("tools off", 1, true) and l:find("userParams: no hummer_aom_dev_tests (nil)", 1, true) and
+		l:find("runFn options: off", 1, true) and l:find("mod params: no getModParams", 1, true), l)
+	-- the same again: no new line
+	sendWith(nil)
+	T.eq(#x.devLines, 1)
+	-- getModParams raises, AoM missing in them: still off, each its line
+	x.deps.modParams = function() error("not here") end
+	sendWith(nil)
+	T.eq(arrived(), 0); T.truthy(x.devLines[2]:find("getModParams failed: ", 1, true) and x.devLines[2]:find("not here", 1, true), x.devLines[2])
+	x.deps.modParams = function() return { other = {} } end
+	sendWith(nil)
+	T.eq(arrived(), 0); T.truthy(x.devLines[3]:find("no hummer_age_of_mobility in them (table)", 1, true), x.devLines[3])
+	-- 1. userParams from the modifier: on although the others cannot tell or say off
+	x.deps.loadOptions = function() return nil end
+	x.deps.modParams = function() error("not here") end
+	sendWith({ hummer_aom_dev_tests = true })
+	T.eq(arrived(), 3)
+	T.truthy(x.devLines[#x.devLines]:find("tools on - userParams: on; runFn options: none in this Lua state", 1, true), x.devLines[#x.devLines])
+	-- a userParams that is not true is no "on"
+	sendWith({ hummer_aom_dev_tests = "yes" }, { industry = 10, count = 0 })
+	T.eq(arrived(), 3, "refused: the 3 stay pending")
+	-- 2. runFn options on (getModParams raising)
+	x.deps.loadOptions = function() return { dev_tests = { enabled = true } } end
+	sendWith(nil, { industry = 10, count = 4 })
+	T.eq(arrived(), 4)
+	-- 3. getModParams as an engine map (userdata: indexed, no pairs), the others off / none
+	x.deps.loadOptions = function() return { dev_tests = { enabled = false } } end
+	local raw = T.mock.userdata({ dev_tests = 2 })
+	local all = T.mock.userdata({ hummer_age_of_mobility = raw })
+	x.deps.modParams = function() return all end
+	sendWith(nil, { industry = 10, count = 5 })
+	T.eq(arrived(), 5)
+	T.truthy(x.devLines[#x.devLines]:find("mod params: on (dev_tests 2, userdata, userdata)", 1, true), x.devLines[#x.devLines])
+	-- a plain table reads the same; 1 is off
+	x.deps.modParams = function() return { hummer_age_of_mobility = { dev_tests = "2" } } end
+	sendWith(nil, { industry = 10, count = 6 })
+	T.eq(arrived(), 6)
+	x.deps.modParams = function() return { hummer_age_of_mobility = { dev_tests = 1 } } end
+	sendWith(nil, { industry = 10, count = 7 })
+	T.eq(arrived(), 6, "off")
+	T.truthy(x.devLines[#x.devLines]:find("mod params: off (dev_tests 1, table, table)", 1, true), x.devLines[#x.devLines])
+	-- an engine map that raises on index: not on
+	x.deps.modParams = function() return setmetatable({}, { __index = function() error("bad index") end }) end
+	sendWith(nil, { industry = 10, count = 8 })
+	T.eq(arrived(), 6)
+	-- runFn options broken: not on
+	x.deps.modParams = nil
+	x.deps.loadOptions = function() return { dev_tests = "x" } end
+	sendWith(nil, { industry = 10, count = 8 })
+	T.eq(arrived(), 6)
+	T.truthy(x.devLines[#x.devLines]:find("runFn options: no dev_tests in them", 1, true), x.devLines[#x.devLines])
+end)
+
+T.test("workers test arrivals: the switch on the script references - params only while the tools are on, by the modifier with its ctx", function()
+	local function gs() return { updateScript = { fileName = "industry_workers.script@update" }, handleEventScript = { fileName = "industry_workers.script@handleEvent" } } end
+	local out = workers.patch("::/industries/industry_workers.gs", gs(), true)
+	T.eq(out.updateScript.params[workers.DEV_PARAM], true); T.eq(out.handleEventScript.params[workers.DEV_PARAM], true)
+	-- ours already (patched twice): still marked
+	local again, what = workers.patch("::/industries/industry_workers.gs", workers.patch("::/industries/industry_workers.gs", gs()), true)
+	T.eq(what, "again"); T.eq(again.updateScript.params[workers.DEV_PARAM], true)
+	-- off: no params at all
+	local off = workers.patch("::/industries/industry_workers.gs", gs(), false)
+	T.eq(off.updateScript.params, nil); T.eq(off.handleEventScript.params, nil)
+	T.eq(workers.patch("::/industries/industry_workers.gs", gs()).updateScript.params, nil)
+	-- another mod's: untouched
+	local iu = gs()
+	iu.updateScript.fileName = "industry_upgrades::/workers.script@update"
+	T.eq(workers.patch("::/industries/industry_workers.gs", iu, true).updateScript.params, nil)
+	-- through the feature's modifier: on and off by the dev_tests switch
+	for _, v in ipairs({ { 2, true }, { 1, nil } }) do
+		local f = T.feature("industry_upgrades")
+		local w = T.mock.world()
+		T.dispatch.installModifiers({ f }, T.options({ f, T.feature("dev_tests") }, { dev_tests = v[1] }), addModifier)
+		local o = w.applyModifiers("loadGameScript", "::/industries/industry_workers.gs", gs())
+		T.eq(o.updateScript.fileName, workers.OWN.update)
+		T.eq(o.updateScript.params and o.updateScript.params[workers.DEV_PARAM], v[2], "dev_tests " .. v[1])
+	end
+	-- installModifiers keeps the options for this Lua state (the second way)
+	T.eq(T.registry.loadOptions.dev_tests.enabled, false)
+end)
+
+-- D-20261207-09 gave pollution control the boost's KEEPS_LOWER: a raw
+-- industry's food still asks its own year (raw_boost.foodPerYear), never
+-- a lower level's amount
+T.test("raw boost (D-20261207-09): the foods ask their own year at every level", function()
+	for step = 1, #boost.STEPS do
+		local _, _, needs = apply("coal_mine", { "tools" }, { "coal" }, step, W)
+		T.truthy(needs and #needs > 0, "level " .. step)
+		for _, x in ipairs(needs) do
+			local want = math.max(1, math.floor((tonumber(rawBoost.foodPerYear(step, x.cargo)) or 1) + 0.5))
+			T.eq(x.perYear, want, "level " .. step .. " " .. pollution.short(x.cargo))
+		end
+	end
+end)
+
+-- D-20261210-12 (「資源産業も増やす？」「OK一緒に増やしてください」): the raw
+-- industries' boost reads the same table as the processing ones
+-- (workers_script.rawBoostOf takes boost.STEPS[step].boost); vanilla's
+-- bonus x (1 + boost), up to 2.5 x 5 = 12.5 at level 7
+T.test("D-20261210-12: the raw boost takes the same boosts (+33% .. +400%), the bonus x (1 + boost)", function()
+	local boosts = { 0.33, 0.66, 1.00, 1.50, 2.00, 2.50, 4.00 }
+	for i = 1, 7 do
+		T.near(rawBoost.productivity(rawBoost.fullWorkers(i), i, 2, true, boost.STEPS[i].boost), 2 * (1 + boosts[i]), 1e-12, "level " .. i)
+	end
+	T.near(rawBoost.productivity(75, 7, 2.5, true, boost.STEPS[7].boost), 12.5, 1e-12)
+	T.near(rawBoost.productivity(50, 6, 2.5, true, boost.STEPS[6].boost), 8.75, 1e-12)
+	-- (the food asks by the workers, raw_boost.foodPerYear, no boost in it);
+	-- an older save's bridge (B's lists) asks B's level 5 amounts
+	T.eq(boost.sharesFor(5, groups.RAW) ~= nil, true, "the bridge (B's lists) asks B's amounts")
+end)
+
+------------------------------------------------------------------------
+-- D-20261214-05: the raw boost's workers counted by the head - vanilla's
+-- bonus from 10 arrivals at any level, the boost growing with every one
+-- over 10 up to the level's full number (half its capacity), the food as
+-- it was (goal aom_goals/20261214-raw-boost-workers-linear.md, A1-A14)
+------------------------------------------------------------------------
+
+-- Lv2: N 20 (capacity 40), v 2.0, b its boost
+local LV2_B = boost.STEPS[2].boost
+
+T.test("A1 raw workers linear: 9 arrived, food in - 1.0 (no vanilla bonus, no boost)", function()
+	T.eq(rawBoost.productivity(9, 2, 2.0, true, LV2_B), 1.0)
+	T.eq(rawBoost.workersShare(9, 2), 0)
+end)
+
+T.test("A2 raw workers linear: 10 arrived, food in - vanilla's bonus alone (the boost's share 0)", function()
+	T.near(rawBoost.productivity(10, 2, 2.0, true, LV2_B), 2.0, 1e-12)
+	T.eq(rawBoost.workersShare(10, 2), 0)
+end)
+
+T.test("A3 raw workers linear: 15 arrived at Lv2 (N 20), food in - v x (1 + b x 0.5)", function()
+	T.near(rawBoost.workersShare(15, 2), 0.5, 1e-12)
+	T.near(rawBoost.productivity(15, 2, 2.0, true, LV2_B), 2.0 * (1 + LV2_B * 0.5), 1e-12)
+end)
+
+T.test("A4 raw workers linear: 20 and 25 arrived at Lv2, food in - v x (1 + b), the full boost of before", function()
+	for _, n in ipairs({ 20, 25 }) do
+		T.near(rawBoost.productivity(n, 2, 2.0, true, LV2_B), 2.0 * (1 + LV2_B), 1e-12, tostring(n))
+		T.eq(rawBoost.workersShare(n, 2), 1, tostring(n))
+	end
+end)
+
+T.test("A5 raw workers linear: no food - 15 arrived gives v, 9 arrived 1.0", function()
+	T.near(rawBoost.productivity(15, 2, 2.0, false, LV2_B), 2.0, 1e-12)
+	T.eq(rawBoost.productivity(9, 2, 2.0, false, LV2_B), 1.0)
+end)
+
+T.test("A6 raw workers linear: every level - full at N (15 .. 75), v at 10, never falling as more arrive", function()
+	local want = { 15, 20, 25, 30, 40, 50, 75 }
+	for step = 1, 7 do
+		local n, b = rawBoost.fullWorkers(step), boost.STEPS[step].boost
+		T.eq(n, want[step], "N of level " .. step)
+		T.eq(n, rawBoost.workersNeeded(rawBoost.capacity(step)), "half the level's capacity")
+		T.near(rawBoost.productivity(n, step, 2.0, true, b), 2.0 * (1 + b), 1e-12, "full at N, level " .. step)
+		T.near(rawBoost.productivity(10, step, 2.0, true, b), 2.0, 1e-12, "v at 10, level " .. step)
+		local last = 0
+		for a = 0, n + 5 do
+			local p = rawBoost.productivity(a, step, 2.0, true, b)
+			T.truthy(p >= last - 1e-12, "level " .. step .. " at " .. a)
+			last = p
+		end
+	end
+	-- odd inputs: no level or arrivals unread - no share; nil bonus 1.0
+	T.eq(rawBoost.fullWorkers(0), nil); T.eq(rawBoost.fullWorkers(nil), nil)
+	T.eq(rawBoost.workersShare(15, nil), 0); T.eq(rawBoost.workersShare(nil, 2), 0)
+	T.eq(rawBoost.productivity(nil, 2, 2.0, true, LV2_B), 1.0)
+	T.near(rawBoost.productivity(20, 2, nil, true, 0.5), 1.5, 1e-12)
+	T.eq(rawBoost.productivity(20, 2, 2.0, true, nil), 2.0)
+	T.eq(rawBoost.productivity(20, 2, 2.0, true, 0), 2.0)
+end)
+
+T.test("A7 raw workers linear: an industry without the boost (20 places) as before - 9 arrived 1.0, 10 vanilla's bonus", function()
+	local x = workersWorld({ [10] = 20 })
+	local d = x.data()
+	d.industriesState[10] = { lastVisitors = {}, pendingVisitors = visitors(0, 9, 99000) }
+	workers.reset()
+	workers.update(nil, x.state, 1, x.deps)
+	T.eq(x.comps[10].STOCK_LIST.modifiers.productivity, 1.0)
+	T.eq(#x.sent, 0)
+	d = x.data()
+	d.industriesState[10].pendingVisitors = visitors(100, 1, 99500)
+	workers.update(nil, x.state, 1, x.deps)
+	T.eq(#x.sent, 1); T.eq(x.sent[1].p, 2)
+	-- 40 places without the boost: vanilla's half (20), not the 10 of the
+	-- raw boost - 15 arrived stay at 1.0
+	local y = workersWorld({ [11] = 40 })
+	y.data().industriesState[11] = { lastVisitors = {}, pendingVisitors = visitors(0, 15, 99000) }
+	workers.reset()
+	workers.update(nil, y.state, 1, y.deps)
+	T.eq(y.comps[11].STOCK_LIST.modifiers.productivity, 1.0)
+	T.eq(#y.sent, 0)
+end)
+
+T.test("A8 raw workers linear: the workers script sends when the arrivals change the value, nothing for the same value", function()
+	local x = workersWorld({ [10] = 40 })
+	local api = x.deps.api
+	api.type.ComponentType.CONSTRUCTION = "CONSTRUCTION"
+	local params = { [boost.PARAM_KEY] = boost.paramValue(2), [rawBoost.MODE_KEY] = rawBoost.WORKERS }
+	x.comps[90] = { CONSTRUCTION = { params = params } }
+	api.engine.system = { streetConnectorSystem = { getConstructionEntityForSubconstruction = function(e) return e == 10 and 90 or -1 end } }
+	x.comps[10].STOCK_LIST.rules = { { booster = false }, { booster = true, boostFactor = rawBoost.FOOD_FACTOR } }
+	x.comps[10].STOCK_LIST.ruleDatas = { { applyHistory = {} }, { applyHistory = { { time = 99900, interval = 500 } } } }
+	api.cmd.sendCommand = function(c) x.sent[#x.sent + 1] = c; x.comps[c.e].STOCK_LIST.modifiers.productivity = c.p end
+	local realTime = os.time
+	local t = 5000
+	os.time = function() return t end
+	local ok, err = pcall(function()
+		workers.reset()
+		local d = x.data()
+		d.industriesState[10] = { lastVisitors = {}, pendingVisitors = visitors(0, 15, 99000) }
+		workers.update(nil, x.state, 1, x.deps)
+		T.eq(#x.sent, 1)
+		T.near(x.sent[1].p, 2 * (1 + LV2_B * 0.5), 1e-9, "15 of N 20")
+		-- looked at again (RAW_CHECK_S), the same 15: nothing sent
+		t = t + rawBoost.RAW_CHECK_S
+		workers.update(nil, x.state, 1, x.deps)
+		T.eq(#x.sent, 1, "same value, not sent again")
+		-- one more arrives: sent once
+		x.data().industriesState[10].pendingVisitors = visitors(100, 1, 99500)
+		workers.update(nil, x.state, 1, x.deps)
+		T.eq(#x.sent, 2)
+		T.near(x.sent[2].p, 2 * (1 + LV2_B * 0.6), 1e-9, "16 of N 20")
+		-- over N: the full value once, then nothing more for the 22nd
+		x.data().industriesState[10].pendingVisitors = visitors(200, 5, 99600)
+		workers.update(nil, x.state, 1, x.deps)
+		T.eq(#x.sent, 3); T.near(x.sent[3].p, 2 * (1 + LV2_B), 1e-9)
+		x.data().industriesState[10].pendingVisitors = visitors(300, 1, 99700)
+		workers.update(nil, x.state, 1, x.deps)
+		T.eq(#x.sent, 3, "22 arrived: the full value it has already")
+		-- down to 9 (the record cut): 1.0 at once
+		x.data().industriesState[10].lastVisitors = visitors(0, 9, 99000)
+		t = t + rawBoost.RAW_CHECK_S
+		workers.update(nil, x.state, 1, x.deps)
+		T.eq(#x.sent, 4); T.eq(x.sent[4].p, 1.0)
+	end)
+	os.time = realTime
+	assert(ok, err)
+end)
+
+T.test("A9 raw workers linear: the changed texts in ja and en with the same placeholders; the short level's key gone", function()
+	local function holes(s)
+		local out = {}
+		for h in s:gmatch("{%d+}") do out[#out + 1] = h end
+		table.sort(out)
+		return table.concat(out, ",")
+	end
+	for _, k in ipairs({ "workers_short", "workers_level", "gated_how_workers", "gated_how_boost_raw", "boost_how_raw" }) do
+		local s = view.STRINGS[k]
+		T.truthy(s and type(s.ja) == "string" and s.ja ~= "" and type(s.en) == "string" and s.en ~= "", k)
+		T.eq(holes(s.ja), holes(s.en), k)
+	end
+	T.eq(view.STRINGS.workers_short_level, nil, "one white line for a level to buy")
+	-- the provisional words of the plan (step 6)
+	local function trJa(k) return view.STRINGS[k] and view.STRINGS[k].ja or k end
+	T.eq(view.fill(trJa("workers_short"), 10), "労働者が10人に足りないため、効いていません。")
+	T.eq(view.fill(trJa("workers_level"), 10, 20), "労働者が10人を超えた分だけ効き、20人で最大になります。")
+	T.truthy(view.STRINGS.gated_how_workers.ja:find("10人いればバニラのボーナスが付き、10人を超えた人数に応じて増産が効きます。", 1, true), view.STRINGS.gated_how_workers.ja)
+	T.truthy(view.STRINGS.gated_how_boost_raw.ja:find("労働者の人数に応じて効き", 1, true), view.STRINGS.gated_how_boost_raw.ja)
+	T.eq(view.STRINGS.gated_how_boost_raw.ja:find("労働者が足りている間だけ効き", 1, true), nil)
+end)
+
+-- a raw industry's boost section at Lv2 with these arrivals and food in
+local function lv2Section(visitors, applied)
+	local stocks = { { name = "Fish", count = 50, capacity = 100, lot = 2 }, { name = "Meat", count = 50, capacity = 100, lot = 2 } }
+	return view.model({ status = "ok", construction = 1, group = groups.RAW, raw = true, balance = 1e9, sections = {
+		{ kind = "boost", status = "ok", step = 2, any = true, upkeep = 10, live = { running = true, applied = applied, stocks = stocks },
+			workers = { capacity = 40, visitors = visitors, need = 20 }, options = {} } } }, tr)
+end
+
+T.test("A10 raw workers linear: the Lv2 section - 10, 15, 19 arrived with food: no yellow short, no grey 'another mod'; 9: the yellow short", function()
+	local short = view.fill(tr("workers_short"), 10)
+	for _, n in ipairs({ 10, 15, 19 }) do
+		local all = view.texts(lv2Section(n, true))
+		T.eq(all:find(short, 1, true), nil, n .. ": " .. all)
+		T.eq(all:find(view.STRINGS.boost_not_applied.en, 1, true), nil, n .. ": " .. all)
+		T.eq(all:find("Not working", 1, true), nil, n .. ": " .. all)
+	end
+	local m = lv2Section(9, false)
+	local warn
+	for _, part in ipairs(m.cards[1].parts) do for _, b in ipairs(part) do if b.text == short then warn = b end end end
+	T.truthy(warn, view.texts(m)); T.eq(warn.t, "warn")
+	T.eq(view.texts(m):find(view.STRINGS.boost_not_applied.en, 1, true), nil, "short, not 'another mod'")
+	-- through the game script and world.live: the applied verdict read
+	-- from the arrivals (10: the bonus alone is ours too)
+	local w = H.world2()
+	w.makerOut[C("fish")] = 1
+	w.industry(600, 500, 0, { fileName = FARM, boost = 2, choices = { [rawBoost.MODE_KEY] = rawBoost.WORKERS } })
+	w.boost(600, false, false, true)
+	withUtil(w, function()
+		for _, n in ipairs({ 9, 10, 15, 19 }) do
+			w.visitors[600] = visitors(0, n, w.gameTime)
+			w.components[600].STOCK_LIST.modifiers = { productivity = rawBoost.productivity(n, 2, 2, true, LV2_B) }
+			local all = view.texts({ cards = { sectionOf(w, 600, "boost") } })
+			T.eq(all:find(view.STRINGS.boost_not_applied.en, 1, true), nil, n .. ": " .. all)
+			if n < 10 then
+				T.truthy(all:find(short, 1, true), n .. ": " .. all)
+			else
+				T.eq(all:find(short, 1, true), nil, n .. ": " .. all)
+				T.eq(all:find("Not working", 1, true), nil, n .. ": " .. all)
+			end
+		end
+		-- 10 arrived at a fixed productivity of vanilla's bonus (2.0): the
+		-- applied verdict reaches the card, no grey note
+		w.visitors[600] = visitors(0, 10, w.gameTime)
+		w.components[600].STOCK_LIST.modifiers = { productivity = 2.0 }
+		local all = view.texts({ cards = { sectionOf(w, 600, "boost") } })
+		T.eq(all:find(view.STRINGS.boost_not_applied.en, 1, true), nil, all)
+		T.eq(all:find("Not working", 1, true), nil, all)
+	end)
+end)
+
+-- world.live of a coal mine at Lv2 with food running, its productivity p,
+-- vanilla's bonus 2 and these arrivals (the base's getVisitors)
+local function liveLv2(p, n, food)
+	local world = require "hummer_age_of_mobility::/features/industry_upgrades/world.lua"
+	local _, sub = apply("coal_mine", { "tools" }, { "coal" }, 2, W)
+	local datas = {}
+	for i, rule in ipairs(sub.rules) do
+		datas[i] = { applyHistory = (food and boost.isOurs(rule)) and { { time = 900, interval = 200 } } or {} }
+	end
+	local savedApi, savedReq = api, rawget(_G, "ug_require")
+	local ok, res = pcall(function()
+		api = {
+			type = { ComponentType = { STOCK_LIST = "STOCK_LIST", PERSON_CAPACITY = "PERSON_CAPACITY" }, enum = { StockListType = { InputStock = "INPUT_STOCK", OutputStock = "OUTPUT_STOCK" } } },
+			engine = {
+				getComponent = function(e, k)
+					if e ~= 7 then return nil end
+					if k == "STOCK_LIST" then return { rules = sub.rules, ruleDatas = datas, stocks = sub.stocks, modifiers = { productivity = p } } end
+					if k == "PERSON_CAPACITY" then return { capacity = 40 } end
+				end,
+				util = { industry = { getIndustryProductivityInfo = function() return { producing = true, boostFromPersonCapacity = n ~= nil and n >= 20 } end } },
+				system = { simEntityAtStockSystem = { getStockCount = function() return 10 end } },
+			},
+		}
+		_G.ug_require = function(path)
+			if path:find("industry_productivity_util", 1, true) then
+				return { getPersonCapacityPotentialBoost = function() return 2 end, getVisitors = function() return n and visitors(0, n, 900) or nil end }
+			end
+			error("no " .. path)
+		end
+		return { world.live(7, 1000), world.workers(7) }
+	end)
+	api, _G.ug_require = savedApi, savedReq
+	assert(ok, res)
+	-- (the second: world.workers of the same industry, the workers
+	-- script's arrivals)
+	return res[1], res[2]
+end
+
+-- (D-20261215-05 replaced the provisional "the full level's from 10":
+-- the boost's pollution now grows with the workers' share, U1-U7 below)
+T.test("A11 raw workers linear: the boost's pollution at Lv2 with food - none at 9 arrived, by the workers' share from 10, the full level's at 20", function()
+	local lv = { 10, 250, 500, 750 }
+	for _, n in ipairs({ 9, 10, 15, 20 }) do
+		local live = liveLv2(rawBoost.productivity(n, 2, 2, true, LV2_B), n, true)
+		T.eq(live.boostFood, true); T.eq(live.boostRunning, true)
+		local f, own = recipe.factor(0, lv, live, 2)
+		if n == 9 then
+			T.eq(live.boostApplied, false, "9")
+			T.near(f, 0.5, 1e-9, "the food's step out, no level's pollution")
+			T.eq(own, 1, "no boost pollution at 9")
+		else
+			T.eq(live.boostApplied, true, tostring(n))
+			T.near(own, 1 + (boost.pollution(2) - 1) * rawBoost.workersShare(n, 2), 1e-9, tostring(n))
+		end
+	end
+	local _, full = recipe.factor(0, lv, liveLv2(rawBoost.productivity(20, 2, 2, true, LV2_B), 20, true), 2)
+	T.near(full, boost.pollution(2), 1e-9, "the level's whole pollution at its full number")
+end)
+
+T.test("A14 raw workers linear: the multiplied bonus not seen - 15 arrived with p at v is not applied (grey note, no boost pollution); exactly 10 at v is", function()
+	local lv = { 10, 250, 500, 750 }
+	local live = liveLv2(2.0, 15, true)
+	T.eq(live.boostApplied, false, "15 at v: another mod's workers script")
+	T.near(recipe.factor(0, lv, live, 2), 0.5, 1e-9, "no boost pollution")
+	local all = view.texts(lv2Section(15, live.boostApplied))
+	T.truthy(all:find(view.STRINGS.boost_not_applied.en, 1, true), all)
+	live = liveLv2(2.0, 10, true)
+	T.eq(live.boostApplied, true, "10 at v: ours (f 0)")
+	-- 10 at v without food running: not seen as ours (as before; no boost runs anyway)
+	T.eq(liveLv2(2.0, 10, false).boostApplied, false)
+	-- the arrivals unreadable: only above the bonus counts, as before
+	T.eq(liveLv2(2.0, nil, true).boostApplied, false)
+	T.eq(liveLv2(2.5, nil, true).boostApplied, true)
+	-- the pure verdict
+	T.eq(rawBoost.applied(2.0, 2.0, 10, true), true)
+	T.eq(rawBoost.applied(2.0, 2.0, 10, false), false)
+	T.eq(rawBoost.applied(2.0, 2.0, 11, true), false)
+	T.eq(rawBoost.applied(2.2, 2.0, 11, true), true)
+	T.eq(rawBoost.applied(1.0, 2.0, 9, true), false)
+	T.eq(rawBoost.applied(nil, 2.0, 10, true), nil)
+	T.eq(rawBoost.applied(2.0, nil, 10, true), nil)
+end)
+
+T.test("A12 raw workers linear: the changed texts no longer speak of half the capacity (ja and en)", function()
+	for _, k in ipairs({ "workers_short", "workers_level", "gated_how_workers", "gated_how_boost_raw", "boost_how_raw" }) do
+		local s = view.STRINGS[k]
+		for _, old in ipairs({ "定員の半分", "半分に届", "このレベルには労働者が" }) do T.eq(s.ja:find(old, 1, true), nil, k .. ": " .. old) end
+		for _, old in ipairs({ "half the capacity", "half its capacity", "This level needs" }) do T.eq(s.en:find(old, 1, true), nil, k .. ": " .. old) end
+	end
+	-- the feature's description too (strings.json industry_upgrades_tip)
+	local d = T.feature("industry_upgrades").description
+	for _, old in ipairs({ "定員の半分", "半分に届" }) do T.eq(d.ja:find(old, 1, true), nil, "description: " .. old) end
+	T.eq(d.en:find("half the capacity", 1, true), nil, "description: half the capacity")
+	T.truthy(d.ja:find("直近2年に路線で着いた労働者が10人いればバニラの労働者のボーナスが付き", 1, true), d.ja)
+	T.truthy(d.en:find("with 10 workers arriving by line in the last two years", 1, true), d.en)
+	-- the AoM window's row "Boost at a raw industry" too (tabs.lua,
+	-- D-20261225-12's texts)
+	local tabs = require "hummer_age_of_mobility::/features/aom_window/tabs.lua"
+	local need
+	for _, tab in ipairs(tabs.TABS) do
+		for _, g in ipairs(tab.groups or {}) do
+			for _, r in ipairs(g.rows or {}) do
+				if r.cond and r.cond.en == "Boost at a raw industry" then need = r.res end
+			end
+		end
+	end
+	T.truthy(need, "tabs: the raw boost's row")
+	for _, old in ipairs({ "定員の半分に届", "半分に届", "労働者が足りないと" }) do T.eq(need.ja:find(old, 1, true), nil, "tabs: " .. old) end
+	for _, old in ipairs({ "reach half the capacity", "when workers are short" }) do T.eq(need.en:find(old, 1, true), nil, "tabs: " .. old) end
+	T.truthy(need.ja:find("10人を超えると効き始め、定員の半分で最大になります", 1, true), need.ja)
+	T.truthy(need.en:find("starts to work with more than 10 workers arrived by line in the last two years and is full at half the capacity", 1, true), need.en)
+	-- the row's words are the model's: nothing at 10, something at 11, full
+	-- at half the capacity
+	T.eq(rawBoost.workersShare(10, 1), 0); T.truthy(rawBoost.workersShare(11, 1) > 0)
+	for step, cap in ipairs(rawBoost.CAPACITY) do
+		T.eq(rawBoost.workersShare(cap / 2, step), 1, "level " .. step); T.truthy(rawBoost.workersShare(cap / 2 - 1, step) < 1, "level " .. step)
+	end
+end)
+
+T.test("A13 raw workers linear: the food a year as before (FOOD_FREE_WORKERS shared with the bonus's 10)", function()
+	T.eq(rawBoost.FOOD_FREE_WORKERS, 10)
+	local meat = { 15, 30, 45, 60, 90, 120, 195 }
+	for step = 1, 7 do T.eq(rawBoost.foodPerYear(step, "meat"), meat[step], "level " .. step) end
+	T.eq(rawBoost.foodPerYear(1, "tinned_food"), 8); T.eq(rawBoost.foodPerYear(7, "fish"), 390)
+end)
+
+------------------------------------------------------------------------
+-- D-20261215-05: a raw industry's boost pollution by the workers' share -
+-- B' = 1 + (B - 1) x s, s the share the production gets
+-- (raw_boost.workersShare) (goal
+-- aom_goals/20261215-raw-boost-emission-by-workers.md, U1-U7)
+------------------------------------------------------------------------
+
+local LV_EM = { 10, 250, 500, 750 }
+
+-- a raw industry's live info, food and workers running, n arrived
+local function rawInfo(n, extra)
+	local info = { boostRunning = true, boostFood = true, boostApplied = true, workersOn = true, producing = true, boostArrived = n }
+	for k, v in pairs(extra or {}) do info[k] = v end
+	return info
+end
+
+T.test("U1 raw boost emission: Lv2 (B 2.75), no pollution control - share 0 / 0.5 / 1 gives 1 / 1.875 / 2.75", function()
+	T.eq(boost.pollution(2), 2.75)
+	local want = { [10] = 1, [15] = 1.875, [20] = 2.75 }
+	for n, f in pairs(want) do
+		local _, own = recipe.factor(0, LV_EM, rawInfo(n), 2)
+		T.near(own, f, 1e-12, tostring(n))
+	end
+end)
+
+T.test("U2 raw boost emission: with pollution control Lv1 (0.7) - 0.7 / 1.3125 / 1.925", function()
+	T.eq(pollution.factor(1), 0.7)
+	local want = { [10] = 0.7, [15] = 1.3125, [20] = 1.925 }
+	for n, f in pairs(want) do
+		local _, own = recipe.factor(1, LV_EM, rawInfo(n, { running = true }), 2)
+		T.near(own, f, 1e-12, tostring(n))
+	end
+end)
+
+T.test("U3 raw boost emission: a works' boost (not food) - the level's whole B whatever arrived", function()
+	for _, n in ipairs({ 10, 15, 20 }) do
+		local _, own = recipe.factor(0, LV_EM, { boostRunning = true, producing = true, boostArrived = n }, 2)
+		T.near(own, 2.75, 1e-12, tostring(n))
+	end
+end)
+
+T.test("U4 raw boost emission: not working - not applied or the food stopped - no boost pollution", function()
+	local f, own = recipe.factor(0, LV_EM, rawInfo(20, { boostApplied = false }), 2)
+	T.near(f, 0.5, 1e-9, "the food's step out alone"); T.eq(own, 1)
+	T.eq(recipe.factor(0, LV_EM, rawInfo(20, { boostRunning = false }), 2), nil, "the food stopped: vanilla")
+end)
+
+T.test("U5 raw boost emission: the arrivals not in the info - the level's whole B, as before", function()
+	local _, own = recipe.factor(0, LV_EM, rawInfo(nil), 2)
+	T.near(own, 2.75, 1e-12)
+	-- unreadable arrivals likewise
+	_, own = recipe.factor(0, LV_EM, rawInfo("x"), 2)
+	T.near(own, 2.75, 1e-12)
+	-- through world.live: the arrivals unreadable (getVisitors nil), the
+	-- multiplied bonus seen - none in the info, B
+	local live = liveLv2(2.5, nil, true)
+	T.eq(live.boostApplied, true); T.eq(live.boostArrived, nil)
+	_, own = recipe.factor(0, LV_EM, live, 2)
+	T.near(own, 2.75, 1e-12, "world.live")
+end)
+
+T.test("U6 raw boost emission: world.live's arrivals are world.workers' (the workers script's), the factor 1 + 1.75 x share at 9 .. 40 (Lv2)", function()
+	for _, n in ipairs({ 9, 10, 15, 20, 40 }) do
+		local live, w = liveLv2(rawBoost.productivity(n, 2, 2, true, LV2_B), n, true)
+		T.eq(live.boostArrived, n, tostring(n))
+		T.eq(live.boostArrived, w.visitors, "world.workers " .. n)
+		local _, own = recipe.factor(0, LV_EM, live, 2)
+		if n == 9 then
+			T.eq(own, 1, "9: not applied, no boost pollution")
+		else
+			T.near(own, 1 + 1.75 * rawBoost.workersShare(n, 2), 1e-12, tostring(n))
+		end
+	end
+end)
+
+T.test("U7 raw boost emission: B' in both - the fallback factor (1st) and the swap's (2nd)", function()
+	for _, n in ipairs({ 10, 15, 20 }) do
+		local info = rawInfo(n)
+		local f, own, only = recipe.factor(0, LV_EM, info, 2)
+		local want = 1 + 1.75 * rawBoost.workersShare(n, 2)
+		T.near(own, want, 1e-12, "swap " .. n)
+		-- the fallback: B' x the food's booster step taken back out (the same ratio as at B)
+		local fB, ownB = recipe.factor(0, LV_EM, rawInfo(nil), 2)
+		T.near(f, want * (fB / ownB), 1e-12, "fallback " .. n)
+		T.eq(only, true)
+	end
 end)

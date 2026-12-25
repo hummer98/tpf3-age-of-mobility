@@ -5,15 +5,24 @@
 -- Main thread only (gui.update), never from a react render or step.
 -- transit_subsidy reads its snapshot with this module too (readTable,
 -- date), and bill.lua's key / delta / rowCarrier: keep them for both.
+--
+-- The table is read as the company's whole time in one column. Its usual
+-- columns are a default year of game time each, whatever the calendar
+-- speed, and the header names the dates they fall on at that speed: "1953"
+-- at speed 1, "1/53 - 6/53" or "1954 - 1955" once the speed was changed (in
+-- game 2026-12-24). A column cannot be told by its year there, and does not
+-- need to be: what a bill wants is the change since the table read before.
 local engine = require "hummer_age_of_mobility::/core/engine.lua"
 local bill = require "hummer_age_of_mobility::/features/price_index/bill.lua"
 
 local M = {}
 
--- columns asked of the finance table: this year and the one before are
--- enough (a snapshot a month), two more cost nothing and help when the
--- order of the columns is not the expected one
+-- columns asked of the finance table: one holds everything (WIDE_YEARS);
+-- were there more, all of them are summed
 M.COLUMNS = 4
+-- default years a column is wide: longer than any game, and in ms (1,000 x
+-- 1,461,000) still inside 32 bits
+M.WIDE_YEARS = 1000
 
 -- The month key (year * 12 + month - 1), year and day of the month (1..,
 -- nil when the date has none) of the game's date, nil when it cannot be
@@ -52,20 +61,6 @@ function M.kindOf(J, unfolded)
 	return nil
 end
 
--- the column of each year in the table's header ({ [year] = column }); a
--- header cell counts for a year when its text holds that year's digits
-function M.columns(header, years)
-	local out = {}
-	local cells = engine.vec(header)
-	for i = 1, engine.maxn(cells) do
-		local s = cells[i] ~= nil and tostring(cells[i]) or ""
-		for _, y in ipairs(years) do
-			if out[y] == nil and s:find(tostring(y), 1, true) then out[y] = i end
-		end
-	end
-	return out
-end
-
 -- A carrier's rows as one string (every column of every row, in order),
 -- to tell two carriers the table hands out the same rows for; nil when
 -- there is nothing in them that is not 0 (two empty carriers are not
@@ -88,8 +83,8 @@ local function signature(rows)
 	return table.concat(parts, ";")
 end
 
--- The finance rows: { [bill.key] = { [yearKey] = value } }, the year
--- columns found ({ [yearKey] = true }) and the carriers whose rows are
+-- The finance rows, each summed since the company began: { [bill.key] =
+-- value } (negative for costs), nil and the carriers whose rows are
 -- another's ({ [carrier] = carrier }), or nil + why.
 -- The alias: in game (aom-long-12m, 2026-11-16) the TRAM rows came back
 -- equal to the ROAD rows, revenue included, to the unit three months
@@ -99,36 +94,25 @@ end
 -- (index - 1) a month. A carrier whose journal value is an earlier one's,
 -- or whose rows are an earlier carrier's to the unit, is read once, under
 -- the earlier carrier.
-function M.readTable(year, month)
+function M.readTable()
 	local J = api.type.JournalEntry
+	local okY, yearMs = pcall(api.util.getDefaultYearDuration)
+	yearMs = okY and tonumber(yearMs) or nil
+	if not yearMs or yearMs <= 0 then return nil, "the year's length cannot be read" end
 	local okC, config = pcall(function()
 		local c = api.type.ChartConfig.new()
+		c.interval = math.floor(yearMs) * M.WIDE_YEARS
 		c.count = M.COLUMNS
 		return c
 	end)
 	if not okC then return nil, "ChartConfig: " .. tostring(config) end
 	local okF, fd = pcall(api.engine.util.finance.computeFinanceTable, api.engine.util.getPlayer(), config)
 	if not okF or fd == nil then return nil, "computeFinanceTable: " .. tostring(fd) end
-	local years = { year, year - 1 }
-	local cols = M.columns(field(fd, "header"), years)
-	-- At the first look of a January the table has no column for the new
-	-- year yet ("2043 | 2044 | 2045 | 2046" in 2047, in game 2026-11-16;
-	-- the column comes with the year's first booking, the mod's own
-	-- included): read it all the same. The old year's column holds
-	-- December's rest, which bill.delta takes from it, and the new year's
-	-- spending starts from nothing when its column comes. In January only:
-	-- later in the year a snapshot without the year would count the year
-	-- to date again next month, so there the table stays unread and the
-	-- old base is kept.
-	local january = month ~= nil and math.floor(month) % 12 == 0
-	if cols[year] == nil and not (january and cols[year - 1] ~= nil) then
-		local cells = {}
-		for _, c in ipairs(engine.vec(field(fd, "header"))) do cells[#cells + 1] = tostring(c) end
-		return nil, "no column for " .. tostring(year) .. " in the header (" .. table.concat(cells, " | ") .. ")"
-	end
-	local found = {}
-	for _, y in ipairs(years) do if cols[y] then found[bill.yearKey(y)] = true end end
-	local ytd = {}
+	-- nothing in it at all: not read, for taken as "nothing spent so far" the
+	-- next table would hold the company's whole history as new
+	local columns = engine.maxn(engine.vec(field(fd, "header")))
+	if columns == 0 then return nil, "the finance table has no column" end
+	local total = {}
 	local alias = {}
 	local byValue, bySig = {}, {}
 	for _, carrier in ipairs(bill.CARRIERS) do
@@ -155,17 +139,15 @@ function M.readTable(year, month)
 				local kind = okU and M.kindOf(J, unfolded) or nil
 				if kind then
 					local k = bill.key(carrier, kind)
-					ytd[k] = ytd[k] or {}
-					for _, y in ipairs(years) do
-						local v = cols[y] and tonumber(r.values[cols[y]]) or nil
-						-- a kind may come in more than one row: summed
-						if v then ytd[k][bill.yearKey(y)] = (ytd[k][bill.yearKey(y)] or 0) + v end
-					end
+					-- a kind may come in more than one row: summed
+					local sum = total[k] or 0
+					for i = 1, columns do sum = sum + (tonumber(r.values[i]) or 0) end
+					total[k] = sum
 				end
 			end
 		end
 	end
-	return ytd, found, alias
+	return total, nil, alias
 end
 
 -- the carrier's name (bill.CARRIERS) of an api.type.enum.Carrier value
@@ -194,16 +176,13 @@ function M.vehicles()
 end
 
 -- The snapshot of month (with its year; day: the day of the month it was
--- read on, for the log), plus why the table was not read (nil when it was).
-function M.snapshot(month, year, day)
-	local ytd, found, alias = M.readTable(year, month)
-	local why = ytd == nil and found or nil
-	-- signals: whether the signal rows are in ytd (bill.compute does not
-	-- take a missing row for nothing spent). at: the GUI's game time, for
-	-- the log only (the game script never compares it with its own clock)
-	return { month = month, year = year, day = day, at = engine.gameTime(), read = ytd ~= nil, ytd = ytd or {},
-		years = ytd ~= nil and found or {}, alias = ytd ~= nil and alias or nil, vehicles = M.vehicles(),
-		signals = bill.BILL_SIGNALS }, why
+-- read on), number n, plus why the table was not read (nil when it was).
+-- at: the GUI's game time, compared with the times of other snapshots only
+-- (never with the game script's clock).
+function M.snapshot(n, month, year, day)
+	local total, why, alias = M.readTable()
+	return { n = n, month = month, year = year, day = day, at = engine.gameTime(), read = total ~= nil, total = total or {},
+		alias = alias, vehicles = M.vehicles() }, why
 end
 
 return M

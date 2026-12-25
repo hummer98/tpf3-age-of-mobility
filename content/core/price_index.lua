@@ -35,6 +35,7 @@
 -- (the tests replace it); M.value never hands out a value that breaks a
 -- price.
 local text = require "hummer_age_of_mobility::/core/text.lua"
+local number = require "hummer_age_of_mobility::/core/number.lua"
 
 local M = {}
 
@@ -115,11 +116,9 @@ function M.rates(level)
 end
 
 -- A rate as the player reads it: percent, at most two decimals, no
--- trailing zeros ("1.5%", "0.75%", "0%").
-function M.percent(rate)
-	local s = string.format("%.2f", 100 * (tonumber(rate) or 0))
-	s = s:gsub("0+$", ""):gsub("%.$", "")
-	return s .. "%"
+-- trailing zeros ("1.5%", "0.75%", "0%"), in lang (nil: the logs').
+function M.percent(rate, lang)
+	return number.percent(number.short(100 * (tonumber(rate) or 0), 2, lang), lang)
 end
 
 -- The player-facing words (D-20261117-05): what AoM does with vanilla's
@@ -184,7 +183,7 @@ end
 -- lang: one of core/l10n.lua's languages (en for anything else).
 function M.levelText(level, lang)
 	local r = M.rates(level)
-	local s = text.fill(tr("level", M.TEXT.level, lang), levelName(r.level or M.NORMAL_LEVEL, lang), M.percent(r.price), M.percent(r.wage))
+	local s = text.fill(tr("level", M.TEXT.level, lang), levelName(r.level or M.NORMAL_LEVEL, lang), M.percent(r.price, lang), M.percent(r.wage, lang))
 	if not r.level then s = s .. tr("unread", M.TEXT.unread, lang) end
 	return s
 end
@@ -195,7 +194,7 @@ function M.levelsText(lang)
 	local parts = {}
 	for i in ipairs(M.LEVELS) do
 		local r = M.rates(i)
-		parts[#parts + 1] = text.fill(tr("levels_item", M.TEXT.levels_item, lang), levelName(i, lang), M.percent(r.price), M.percent(r.wage))
+		parts[#parts + 1] = text.fill(tr("levels_item", M.TEXT.levels_item, lang), levelName(i, lang), M.percent(r.price, lang), M.percent(r.wage, lang))
 	end
 	return text.fill(tr("levels_all", M.TEXT.levels_all, lang), table.concat(parts, tr("levels_sep", M.TEXT.levels_sep, lang)))
 end
@@ -291,6 +290,39 @@ function M.wage(ctx)
 	local y = M.year()
 	if not y then return 1 end
 	return M.wageAt(y, M.currentRates())
+end
+
+-- The crew's factor by carrier (D-20261216-09, the player's "A": buses and
+-- trucks pay less; D-20261216-17 set three steps: buses and trucks x0.4,
+-- trams x0.7, the rest x1; D-20261116-08's "per vehicle, whatever its
+-- size" kept). A bus or a truck carries a driver, a train or a ship a crew
+-- of several, so one amount for every vehicle weighed hardest on the small
+-- road vehicles; a tram sits between (the player: heavier than a bus,
+-- lighter than a train). The carriers are price_index/bill.lua's CARRIERS
+-- (TRAM is its own, though the finance table books it under ROAD; anything
+-- on ROAD, a trolleybus too, is x0.4). One table here, in the core,
+-- because the bill, the statistics tab and transit_subsidy all read this
+-- file already and none of them owns the others. The values are to be
+-- tuned in test play, not fixed; no setting for them. The texts that name
+-- them (price_index's tooltip and description, the economy tab, mod.io,
+-- the summary) are checked against this table by a unit test.
+M.CREW_FACTOR = { ROAD = 0.4, TRAM = 0.7 }
+
+-- A carrier's crew factor: 1 for a carrier not in the table, nil, or
+-- anything that is not a carrier's name.
+function M.crewFactor(carrier)
+	local f = type(carrier) == "string" and tonumber(M.CREW_FACTOR[carrier]) or nil
+	return f or 1
+end
+
+-- One vehicle's crew a year in today's money: the setting's amount
+-- (base-year money) x the wage index x the carrier's factor. Every place
+-- that shows or bills the crew works it out here, so the amounts agree.
+-- nil when the amount or the index is not a number.
+function M.crewYear(fixedYear, wage, carrier)
+	fixedYear, wage = tonumber(fixedYear), tonumber(wage)
+	if not fixedYear or not wage then return nil end
+	return fixedYear * wage * M.crewFactor(carrier)
 end
 
 -- The index, never anything that would break a price: a source that fails

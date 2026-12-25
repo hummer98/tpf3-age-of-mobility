@@ -256,3 +256,36 @@ T.test("source / wage: the year's index while price_index is on, 1 otherwise", f
 	T.eq(P.value(on), 1); T.eq(P.wage(on), 1)
 	P._resetForTests()
 end)
+
+-- U1 (D-20261216-17, replacing D-20261216-09's half): the crew's factor by
+-- carrier, one table for the bill, the statistics tab and transit_subsidy
+T.test("crew factor U1: ROAD x0.4, TRAM x0.7, every other carrier and anything odd x1", function()
+	T.eq(P.crewFactor("ROAD"), 0.4)
+	T.eq(P.crewFactor("TRAM"), 0.7)
+	for _, c in ipairs({ "RAIL", "WATER", "AIR", "OTHER" }) do T.eq(P.crewFactor(c), 1, c) end
+	for _, c in ipairs({ nil, 3, "", "road", "tram", "BUS", {} }) do T.eq(P.crewFactor(c), 1, tostring(c)) end
+	T.eq(P.crewFactor(), 1)
+	local W = P.wageAt(1955)
+	T.near(P.crewYear(60000, W, "ROAD"), 24000 * W, 1e-6)
+	T.near(P.crewYear(60000, W, "TRAM"), 42000 * W, 1e-6)
+	T.eq(P.crewYear(60000, W, "RAIL"), 60000 * W)
+	T.eq(P.crewYear(60000, W, "WATER"), 60000 * W)
+	T.eq(P.crewYear(60000, W, "AIR"), 60000 * W)
+	T.eq(P.crewYear(60000, W, nil), 60000 * W)
+	-- an unreadable setting or index: none rather than a broken amount
+	T.eq(P.crewYear(nil, W, "ROAD"), nil)
+	T.eq(P.crewYear(60000, nil, "TRAM"), nil)
+	T.eq(P.crewYear("x", W, "RAIL"), nil)
+	-- every key of the table is a carrier the bill counts (a typo would
+	-- leave that carrier at x1 without a word)
+	local bill = require "hummer_age_of_mobility::/features/price_index/bill.lua"
+	local known = {}
+	for _, c in ipairs(bill.CARRIERS) do known[c] = true end
+	local n = 0
+	for k, f in pairs(P.CREW_FACTOR) do
+		n = n + 1
+		T.truthy(known[k], "CREW_FACTOR key " .. tostring(k) .. " is in bill.CARRIERS")
+		T.eq(type(f), "number", k)
+	end
+	T.eq(n, 2, "ROAD and TRAM only (the decision: buses and trucks, trams; the rest whole)")
+end)

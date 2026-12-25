@@ -1,18 +1,19 @@
 -- The raw industries' output boost (U6, D-20261120-26 item 8, opt「4. b」):
 -- a mine, farm or well does not take a works' cargo for its boost. The
 -- level raises the number of workers it takes (its person capacity) and
--- adds a booster that consumes food, any one of fish, meat, vegetables and
--- tinned food it does not make itself; the extra output comes only while
--- it eats and its workers suffice (M.productivity: on top of vanilla's
--- worker bonus). Vanilla's worker bonus
--- is counted as vanilla counts it (arrivals by line in the last two
--- years against half the capacity), now against the larger capacity: the
--- workers have to come by passenger lines, so a bus every half hour no
--- longer keeps it (the plan's aim, boost_material_proposal2_by_climate
--- .html). Vanilla's record keeps 20 arrivals at most, which would leave a
--- capacity over 40 without its bonus for good: AoM's copy of the workers
--- script (workers_script.lua, put in by the loadGameScript modifier)
--- keeps as many as the capacity (M.historyCap).
+-- adds a booster that consumes food, any one of fish, meat, vegetables,
+-- tinned food and beverages it does not make itself; the extra output
+-- comes only while it eats, on top of vanilla's worker bonus, by its
+-- workers (M.productivity): the arrivals by line in the last two years,
+-- vanilla's bonus from 10 of them at any level and the boost growing with
+-- every one over 10, full at half the larger capacity (D-20261214-05; it
+-- wanted half the capacity for both before). The workers have to come by
+-- passenger lines, so a bus every half hour no longer gives the whole
+-- boost (the plan's aim, boost_material_proposal2_by_climate .html).
+-- Vanilla's record keeps 20 arrivals at most, which would leave a
+-- capacity over 40 short of its full boost for good: AoM's copy of the
+-- workers script (workers_script.lua, put in by the loadGameScript
+-- modifier) keeps as many as the capacity (M.historyCap).
 --
 -- What the game has not shown yet (the e2e, aom-probe's test rebuild), as
 -- switches here so a result changes one line (M.PREMISES lists them):
@@ -100,18 +101,86 @@ M.RAW_CHECK_S = 2
 -- pollution control's range).
 M.FOOD_FACTOR = 0.01137
 
--- The productivity AoM's workers script gives an industry: vanilla's
--- worker bonus (vanillaBoost, 1.5..2.5 by seed or the construction's
--- workersBoostFactor) while the workers suffice (boosted), times
--- (1 + the level's boost) while the food's booster runs as well; 1.0
--- without the workers. boost: the level's boost (boost.STEPS[i].boost),
--- nil or 0 for none.
-function M.productivity(boosted, vanillaBoost, foodRunning, boost)
-	if not boosted then return 1.0 end
+-- How many of its own cycles a food's booster counts as running after its
+-- last apply (D-20261127-07: 「1.もいれておきましょう」). Vanilla's test
+-- (one cycle: time + interval >= now) left fish alone at Lv7 a margin of
+-- 30 ms before the next apply in the e2e of 2026-11-27 (interval
+-- 3746 ms): a slow frame or a faster game speed could find the
+-- food stopped while it is in stock, and the boost would flicker. Two
+-- cycles keep it on then; food really gone stops the boost about one
+-- cycle later (fish at Lv7 ~4 s, tinned food at Lv1 ~3 min of game time).
+M.FOOD_GRACE_CYCLES = 2
+
+-- Whether a food's booster runs: its applyHistory's last apply (a list of
+-- { time, interval }, plain tables or the engine's entries) is less than
+-- M.FOOD_GRACE_CYCLES of its own interval ago. now: game time (ms). The
+-- workers script's multiplied bonus and world.live's boostRunning (the
+-- card, pollution, the shipments) both ask this, so they agree.
+function M.foodRunning(history, now)
+	local last = type(history) == "table" and history[#history] or nil
+	if last == nil or tonumber(now) == nil then return false end
+	local ok, t, iv = pcall(function() return tonumber(last.time), tonumber(last.interval) end)
+	if not ok or t == nil or iv == nil then return false end
+	return t + iv * M.FOOD_GRACE_CYCLES >= tonumber(now)
+end
+
+-- The workers counted by the head (D-20261214-05: 「バニラのブースト基準を
+-- 満たせてなければ0はわかりやすいのでは？それ以上は食料ボーナスがつく」,
+-- 「50%を満額でいいのでは（バニラと同じ）」): vanilla's bonus wants
+-- M.FOOD_FREE_WORKERS arrivals at every level (the number vanilla's own
+-- 20 places want; shared with the food's amount, so the two never part),
+-- and the boost grows with every one over them, in full at the level's
+-- M.fullWorkers (half its capacity). One worker fewer then takes away one
+-- worker's share, not the bonus and the boost both, as half the larger
+-- capacity did before.
+
+-- the arrivals at which a level's boost is full: half its capacity
+-- (15, 20, 25, 30, 40, 50, 75); nil for no level
+function M.fullWorkers(step)
+	return M.workersNeeded(M.capacity(step))
+end
+
+-- The share of a level's boost the arrivals give: 0 up to
+-- M.FOOD_FREE_WORKERS, 1 from M.fullWorkers(step), in between by the head
+-- (not rounded: the productivity is sent as it is). 0 when the level or
+-- the arrivals cannot be read.
+function M.workersShare(arrived, step)
+	local n, full = tonumber(arrived), M.fullWorkers(step)
+	if not n or not full then return 0 end
+	local free = M.FOOD_FREE_WORKERS
+	-- (a level full at no more than the free ones: all or nothing)
+	if full <= free then return n >= free and 1 or 0 end
+	return math.max(0, math.min(1, (n - free) / (full - free)))
+end
+
+-- The productivity AoM's workers script gives an industry: 1.0 with fewer
+-- than M.FOOD_FREE_WORKERS arrived; from them on vanilla's worker bonus
+-- (vanillaBoost, 1.5..2.5 by seed or the construction's
+-- workersBoostFactor), times (1 + the level's boost x M.workersShare)
+-- while the food's booster runs as well. arrived: the arrivals counted
+-- (the workers script's lastVisitors); step: the boost's level; boost:
+-- the level's boost (boost.STEPS[i].boost), nil or 0 for none.
+function M.productivity(arrived, step, vanillaBoost, foodRunning, boost)
+	local n = tonumber(arrived)
+	if not n or n < M.FOOD_FREE_WORKERS then return 1.0 end
 	local v = tonumber(vanillaBoost) or 1.0
 	local b = tonumber(boost) or 0
-	if foodRunning and b > 0 then return v * (1 + b) end
+	if foodRunning and b > 0 then return v * (1 + b * M.workersShare(n, step)) end
 	return v
+end
+
+-- Whether AoM's productivity is seen on a raw industry of U6 (world.live's
+-- boostApplied, which the card and the pollution read): above vanilla's
+-- bonus (potential), as before; or exactly at it with M.FOOD_FREE_WORKERS
+-- arrived and the food running, where the boost's share is 0 and the
+-- bonus alone is what AoM sends. Any other productivity at the bonus is
+-- not ours (another mod's workers script), so that case stays told apart.
+-- nil when the productivity or the bonus cannot be read.
+function M.applied(p, potential, arrived, foodRunning)
+	p, potential = tonumber(p), tonumber(potential)
+	if not p or not potential then return nil end
+	if p > potential + 1e-6 then return true end
+	return foodRunning == true and tonumber(arrived) == M.FOOD_FREE_WORKERS and math.abs(p - potential) <= 1e-6
 end
 
 -- the switches of what the game has not shown yet (see the head)
@@ -132,23 +201,28 @@ M.VANILLA_CAPACITY = 20
 M.WORKERS_FRACTION = 0.5
 
 -- the foods, any one of which feeds the boost (D-20261120-26 item 8: fish,
--- meat, cabbage (vegetables), tinned food). Not every climate has all of
+-- meat, cabbage (vegetables), tinned food; beverages D-20261202-08, so a
+-- subarctic fishing ground has a second processed food beside tinned food,
+-- not meat alone as a raw one's partner). Not every climate has all of
 -- them: a cargo's categoryList names its economies, and the base's postRun
 -- hides the others (base/mod.script.tl: cargoTypeRep.setVisible) [source]:
--- fish is not of the dry economy, vegetables not of the subarctic. A stock
+-- fish is not of the dry economy, vegetables not of the subarctic,
+-- beverages not of the tropical (beverages.cargo.lua: temperate, dry,
+-- subarctic) [source]. A stock
 -- of a hidden cargo in a rebuild ends the game (create_proposal_data.cpp:
 -- 1047, "stk.m_cargoTypeRep->IsVisible(stock.cargoType)", a subarctic crop
 -- farm's Workers' huts on 2026-11-26) [measured], so the game script sends
 -- the foods this map shows (M.FOODS_KEY) and the construction script takes
 -- only those.
-M.FOODS = { cargo("fish"), cargo("meat"), cargo("vegetables"), cargo("tinned_food") }
+M.FOODS = { cargo("fish"), cargo("meat"), cargo("vegetables"), cargo("tinned_food"), cargo("beverages") }
 -- The construction param holding the foods the map shows (short names,
 -- "," between; "" for none), undeclared as M.MODE_KEY: the game script
 -- writes it with every rebuild of a raw industry (choice.params), as only
 -- it can read the cargo's visibility for sure
 M.FOODS_KEY = "hummer_aom_upg_boost_foods"
 -- the foods of every base economy (each cargo's categoryList), taken when
--- the params hold no M.FOODS_KEY (a rebuild not of ours)
+-- the params hold no M.FOODS_KEY (a rebuild not of ours); beverages are
+-- not of the tropical one
 M.EVERY_CLIMATE_FOODS = { meat = true, tinned_food = true }
 -- The food's amount (D-20261126-26, replacing the share of the production
 -- and the lots' floor of before): the workers the level wants (half its
@@ -157,13 +231,15 @@ M.EVERY_CLIMATE_FOODS = { meat = true, tinned_food = true }
 -- 60, 90, 120, 195). The workers eat whatever the industry makes, so the
 -- amount follows them, not the output. A food of another weight by its
 -- tier against meat's (groups.WEIGHTS, D-20261120-26 item 5): fish and
--- vegetables twice, tinned food half.
+-- vegetables twice, tinned food and beverages half (both tier 2: no
+-- weight of their own, D-20261202-08).
 -- FOOD_PER_WORKER is provisional (「年3でバランスを見ます」): the test play
 -- sets it again (and the decided table in the raw boost test with it)
 M.FOOD_PER_WORKER = 3
 -- the arrivals vanilla's bonus wants at its own capacity
 -- (M.workersNeeded(M.VANILLA_CAPACITY)): food is asked only for the workers
--- beyond them
+-- beyond them, and a raw industry of U6 has vanilla's bonus from them on,
+-- the boost by the workers beyond them (M.productivity, D-20261214-05)
 M.FOOD_FREE_WORKERS = 10
 M.REFERENCE_WEIGHT = groups.WEIGHTS[1]
 
@@ -172,8 +248,8 @@ M.PREMISES = {
 	"capacity: a rebuild with personCapacity 30..150 gives the industry that many workplaces (PERSON_CAPACITY.capacity), and a level down to fewer leaves no harm",
 	"any food: one booster rule per food, one unit a cycle at its own rate (FOOD_OR rules, up to 390 cycles a year): the rebuild goes through, each runs on its food alone, two foods in stock both run down and the boost is not doubled; else FOOD_OR sets",
 	"food rate: a year's drop of a food stock near its rule's cycles (Lv7 fish 390, meat 195; Lv1 tinned food 8), not held to the production's cycles",
-	"food running: with fish alone at Lv7 and tinned food alone at Lv1 the workers script's look every RAW_CHECK_S never finds the food stopped between two cycles (productivity steady); else a grace in recipe.running or fewer, larger lots",
-	"productivity: stockList.modifiers.productivity above vanilla's 2.5 (bonus x (1 + boost), up to x10 at level 7) multiplies the output as vanilla's bonus does; the window and the production card read it",
+	"food running: with fish alone at Lv7 and tinned food alone at Lv1 the workers script's look every RAW_CHECK_S never finds the food stopped between two cycles (productivity steady); M.FOOD_GRACE_CYCLES gives it a second cycle (fish alone at Lv7 had 30 ms to spare)",
+	"productivity: stockList.modifiers.productivity above vanilla's 2.5 (bonus x (1 + boost), up to x12.5 at level 7) multiplies the output as vanilla's bonus does; the window and the production card read it",
 	"food read: the workers script reads the food's booster running from STOCK_LIST ruleDatas' applyHistory (as world.live does) and the boost's level from the construction's params; the change shows within RAW_CHECK_S",
 	"food without workers: the engine still runs the food's booster and consumes the food (no way to stop it short of a rebuild); production only +1.1% (FOOD_FACTOR) then, and the food only runs down (the card says so: food_rule, view.lua)",
 	"factor: vanilla's worker bonus (workersBoostFactor, 1.5..2.5 by seed) stays the same through the rebuild; a number in WORKERS_BOOST_FACTOR reaches persistentMetadata",

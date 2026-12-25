@@ -10,17 +10,19 @@
 -- getCargoTypeShippedPerYear per output cargo type
 -- (getInputsOutputsFromRules), the figure vanilla's own window shows as
 -- the shipment (gui/main/industry_util.tl calcAnnualShipment, the stock
--- tendency in gui/main/cargo_util.tl). A month credits min(shipped,
--- capacity) / capacity / 12 years:
+-- tendency in gui/main/cargo_util.tl). A month credits shipped / capacity
+-- / 12 years, what is shipped as it is (D-20261218-07: no cap at the
+-- capacity, nothing taken out for a boost):
 --   - the boost's cargo is delivered into input stocks, never shipped, so
 --     it does not count;
+--   - what a boost (ours, vanilla's booster) or the workers' bonus adds to
+--     the output is shipped like the rest and counts in full; the levels'
+--     larger needs below are what make up for it;
 --   - capacity is the industry's built production rules (world.capacity:
 --     boosters left out, fields it could not place shrink them; else the
---     construction resource's), and shipping above it is not counted;
---   - while our boost runs, the shipment is divided by its factor first
---     (the game script), so the output it adds earns nothing below the
---     capacity either (vanilla's boost is a factor on the production:
---     industry_util getIndustryBoost).
+--     construction resource's). That fallback may read smaller than the
+--     industry really makes, and with no cap any more such an industry
+--     saves faster; rare, left as it is.
 -- Whether "per year" is a moving year is not known (docs: in-game check);
 -- if so, the bank follows a new line with a lag of up to a year.
 --
@@ -32,16 +34,17 @@
 -- given to another industry) moves to the construction with its seed,
 -- added to what that one has saved. Spending is at the confirmed rebuild; a step down
 -- or removing gives nothing back.
--- Provisional amounts (tuned in a test game): 0.5, 1, 1.5, 2, 2.5, 3 and 6
--- years for the 1st to 7th level (0 -> 6 at full shipping: 10.5 years, the
--- 7th another 6).
+-- Amounts (D-20261218-07): 0.5, 1.5, 2.5, 4, 6, 9 and 21 years for the 1st
+-- to 7th level (23.5 for 0 -> 6, the 7th another 21): the earlier 0.5, 1,
+-- 1.5, 2, 2.5, 3 and 6 times the factor of the level before (1 + the
+-- boost, boost.lua), rounded, so an industry shipping all it makes at the
+-- boost's factor takes about as long as before (without the workers'
+-- bonus, which multiplies it: up to 2.5 times sooner).
 -- Pure: tables in, tables out.
 local M = {}
 
--- (the boost's seven levels, D-20261117-51: on by half a year a level up
--- to the sixth, the endgame's seventh twice the sixth; storage takes the
--- first three)
-M.STEPS = { 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 6.0 }
+-- (the boost's seven levels, D-20261117-51; the years, D-20261218-07)
+M.STEPS = { 0.5, 1.5, 2.5, 4.0, 6.0, 9.0, 21.0 }
 -- months credited at most for a gap between two monthly passes
 M.MAX_GAP = 12
 
@@ -60,12 +63,13 @@ local function num(v)
 end
 
 -- years credited for months of shipping at shippedPerYear against
--- capacityPerYear (0 when either is unknown or there is no capacity)
+-- capacityPerYear, not capped at it (0 when either is unknown or there is
+-- no capacity)
 function M.credit(shippedPerYear, capacityPerYear, months)
 	local s, c, m = num(shippedPerYear), num(capacityPerYear), num(months) or 1
 	if not s or not c or c <= 0 or s <= 0 or m <= 0 then return 0 end
 	m = math.min(m, M.MAX_GAP)
-	return math.min(s, c) / c * m / 12
+	return s / c * m / 12
 end
 
 -- the years saved for a construction (0 without an entry)

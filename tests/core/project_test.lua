@@ -91,3 +91,75 @@ T.test("T.worker: feature file read again (module locals fresh), other modules k
 	T.worker("greenify_off", w, { modules = { sub } })
 	T.truthy(require(sub) ~= m, "listed: read again")
 end)
+
+-- A GUI event reaches guiHandleEvent only when some game script
+-- subscribes its name (gameScript.events; E-20261128-10: the town
+-- window's attraction line asked an unlisted name and never got an
+-- answer). Every name content sends with api.gui.fireGuiScriptEvent,
+-- followed through its constant (a local, M.X, a table field, a module
+-- required by path, a function's parameter to its callers), is listed.
+T.test("gui events: every name sent with fireGuiScriptEvent is in some feature's gameScript.events", function()
+	local function read(path)
+		local fh = io.open(path, "rb")
+		if not fh then return nil end
+		local s = fh:read("*a")
+		fh:close()
+		return s
+	end
+	local function esc(s) return (s:gsub("%p", "%%%1")) end
+	local subs = {}
+	for _, f in ipairs(T.registry.loadIndex().list) do
+		for _, e in ipairs(f.gameScript and f.gameScript.events or {}) do subs[e] = true end
+	end
+	local files = {}
+	local p = io.popen('cd "' .. T.root .. '" && grep -rl "fireGuiScriptEvent" content --include=*.lua')
+	for line in p:lines() do files[#files + 1] = line end
+	p:close()
+	T.truthy(#files > 0)
+	-- the string a field Y has in src: Y = "..." (M.Y = ..., a table's Y = ...)
+	local function field(src, y)
+		return src and (src:match("[%s%.{,]" .. esc(y) .. "%s*=%s*\"([^\"]+)\""))
+	end
+	local function resolve(src, expr, depth, out)
+		depth = depth or 0
+		out = out or {}
+		if depth > 3 then return out end
+		expr = expr:gsub("^%s+", ""):gsub("%s+$", "")
+		local lit = expr:match('^"([^"]+)"$')
+		if lit then out[#out + 1] = lit; return out end
+		local x, y = expr:match("^([%w_]+)%.([%w_]+)$")
+		if x then
+			local mod = src:match("local%s+" .. esc(x) .. "%s*=%s*require%s*%(?%s*\"hummer_age_of_mobility::/([^\"]+)\"")
+			local v = mod and field(read(T.root .. "/content/" .. mod), y) or field(src, y)
+			out[#out + 1] = v or ("?" .. expr)
+			return out
+		end
+		local v = src:match("local%s+" .. esc(expr) .. "%s*=%s*\"([^\"]+)\"")
+		if v then out[#out + 1] = v; return out end
+		-- a parameter: what the function's callers pass first
+		local fn = src:match("local%s+function%s+([%w_]+)%s*%(%s*" .. esc(expr) .. "[%s,%)]")
+		if fn then
+			local n = 0
+			for arg in src:gmatch("[^%w_]" .. esc(fn) .. "%(%s*([^,%)]+)") do
+				if arg ~= expr then n = n + 1; resolve(src, arg, depth + 1, out) end
+			end
+			if n > 0 then return out end
+		end
+		out[#out + 1] = "?" .. expr
+		return out
+	end
+	local seen = 0
+	for _, path in ipairs(files) do
+		local src = read(T.root .. "/" .. path)
+		-- the calls in code only (a comment may name the function)
+		local code = src:gsub("%-%-[^\n]*", "")
+		for expr in code:gmatch("fireGuiScriptEvent%s*,%s*[^,]+,%s*([^,%)]+)") do
+			for _, name in ipairs(resolve(src, expr)) do
+				seen = seen + 1
+				T.truthy(name:sub(1, 1) ~= "?", path .. ": the name " .. name .. " not followed to a string")
+				T.truthy(subs[name], path .. ": " .. name .. " is sent to the GUI script but no feature's gameScript.events lists it")
+			end
+		end
+	end
+	T.truthy(seen >= 20, "the calls found: " .. seen)
+end)

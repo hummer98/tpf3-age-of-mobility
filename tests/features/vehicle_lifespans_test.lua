@@ -1,6 +1,7 @@
 -- vehicle_lifespans: lifespans by carrier (road 15, rail 35, water 30,
--- air 25 years; trams as in vanilla), never shortened, other mods' vehicles by a
--- setting, vanilla as it is while off.
+-- air 25 years; powered trams as in vanilla, unpowered rail and tram models
+-- the rail years), never shortened, other mods' vehicles by a setting,
+-- vanilla as it is while off.
 local T = ...
 
 local f = T.feature("vehicle_lifespans")
@@ -156,4 +157,172 @@ T.test("per-model years: a GG1 file that is not a lifespan-bearing rail model is
 	T.eq(model.target({}, model.years(35), gg1), nil)
 	local d = load(gg1, { metadata = {} })
 	T.eq(d.metadata.maintenance, nil)
+end)
+
+------------------------------------------------------------------------
+-- Unpowered models: rail and tram ones get the rail years, as the
+-- locomotives (D-20261206-15, which replaced the 200 years of
+-- D-20261206-10); the first spec's 8 cases, with the rail years in place
+-- of 200
+------------------------------------------------------------------------
+
+local function land(carrier, years, engines)
+	local d = mdl(carrier, years)
+	d.metadata.landVehicle = { engines = engines }
+	return d
+end
+
+local LOCO = { { power = 4200, tractiveEffort = 300, type = "ELECTRIC" } }
+
+T.test("unpowered: no fixed long value; RAIL and TRAM follow the rail years", function()
+	T.eq(model.UNPOWERED_YEARS, nil)
+	T.eq(model.UNPOWERED_AS_RAIL.RAIL, true); T.eq(model.UNPOWERED_AS_RAIL.TRAM, true)
+	T.eq(model.UNPOWERED_AS_RAIL.ROAD, nil)
+	T.eq(model.target(land("RAIL", 25, {}), model.years(35)), 35 * Y)
+	T.eq(model.target(land("TRAM", 25, {}), model.years(40)), 40 * Y)
+end)
+
+T.test("unpowered 1: engines empty -> the rail years on rail and tram; road keeps its rule", function()
+	T.near(years(load("::/vehicle/waggon/a/a.mdl", land("RAIL", 25, {}))), 35, 1e-3)
+	T.near(years(load("::/vehicle/tram/b/b.mdl", land("TRAM", 25, {}))), 35, 1e-3)
+	-- road: its own 15 years, not the rail years
+	T.near(years(load("::/vehicle/truck/t/t.mdl", land("ROAD", 10, {}))), 15, 1e-3)
+	T.near(years(load("::/vehicle/truck/t/t.mdl", land("ROAD", 10, {}), { vehicle_lifespans__rail_years = 3 })), 15, 1e-3)
+	T.near(years(load("::/vehicle/truck/t/t.mdl", land("ROAD", 20, {}))), 20, 1e-3, "never shortened")
+end)
+
+T.test("unpowered: the rail setting (30 / 40) moves rail and tram wagons with the locomotives", function()
+	for _, c in ipairs({ { 1, 30 }, { 3, 40 } }) do
+		local raw = { vehicle_lifespans__rail_years = c[1] }
+		T.near(years(load("::/vehicle/waggon/a/a.mdl", land("RAIL", 25, {}), raw)), c[2], 1e-3)
+		T.near(years(load("::/vehicle/tram/b/b.mdl", land("TRAM", 25, {}), raw)), c[2], 1e-3)
+		T.near(years(load("::/vehicle/train/br89/br89.mdl", land("RAIL", 15, LOCO), raw)), c[2], 1e-3)
+		-- a powered tram stays vanilla's whatever the setting
+		T.near(years(load("::/vehicle/tram/t4/t4.mdl", land("TRAM", 25, LOCO), raw)), 25, 1e-3)
+	end
+end)
+
+T.test("unpowered 2: engines all of power 0 (or none) -> the rail years", function()
+	local e = { { power = 0, type = "ELECTRIC" }, { tractiveEffort = 10 } }
+	T.near(years(load("::/vehicle/train/x/x.mdl", land("RAIL", 20, e))), 35, 1e-3)
+	T.near(years(load("::/vehicle/tram/x/x.mdl", land("TRAM", 20, { { power = 0 } }))), 35, 1e-3)
+	-- the older single engine without power counts as a read list
+	local d = mdl("TRAM", 20); d.metadata.landVehicle = { engine = { power = 0 } }
+	T.near(years(load("::/vehicle/tram/o/o.mdl", d)), 35, 1e-3)
+end)
+
+T.test("unpowered 3: a powered model keeps its carrier's rule (trams vanilla's)", function()
+	T.near(years(load("::/vehicle/train/br89/br89.mdl", land("RAIL", 15, LOCO))), 35, 1e-3)
+	T.near(years(load("::/vehicle/train/br89/br89.mdl", land("RAIL", 15, LOCO), { vehicle_lifespans__rail_years = 1 })), 30, 1e-3)
+	T.near(years(load("::/vehicle/tram/t4/t4.mdl", land("TRAM", 25, LOCO))), 25, 1e-3)
+	T.near(years(load("::/vehicle/tram/t4/t4.mdl", land("TRAM", 12.5, LOCO))), 12.5, 1e-3)
+	T.near(years(load("::/vehicle/bus/b/b.mdl", land("ROAD", 10, LOCO))), 15, 1e-3)
+	-- one powered engine among unpowered ones is powered
+	T.near(years(load("::/vehicle/tram/m/m.mdl", land("TRAM", 20, { { power = 0 }, { power = 500 } }))), 20, 1e-3)
+	-- the older single engine
+	local d = mdl("TRAM", 20); d.metadata.landVehicle = { engine = { power = 800 } }
+	T.near(years(load("::/vehicle/tram/o/o.mdl", d)), 20, 1e-3)
+	-- GG1's own years stay
+	T.near(years(load("::/vehicle/train/class_prr_gg1/class_prr_gg1.mdl", land("RAIL", 22.5, LOCO))), 49, 1e-3)
+end)
+
+T.test("unpowered 4: engines nil -> not the unpowered rule, the carrier's rule only", function()
+	T.near(years(load("::/vehicle/waggon/a/a.mdl", land("RAIL", 25, nil))), 35, 1e-3)
+	T.near(years(load("::/vehicle/tram/a/a.mdl", land("TRAM", 25, nil))), 25, 1e-3)
+end)
+
+T.test("unpowered 5: no landVehicle -> the carrier's rule (ships, planes, odd data)", function()
+	T.near(years(load("::/vehicle/waggon/a/a.mdl", mdl("RAIL", 25))), 35, 1e-3)
+	T.near(years(load("::/vehicle/tram/a/a.mdl", mdl("TRAM", 25))), 25, 1e-3)
+	local ship = mdl("WATER", 25); ship.metadata.waterVehicle = {}
+	T.near(years(load("::/vehicle/ship/a/a.mdl", ship)), 30, 1e-3)
+	local plane = mdl("AIR", 20); plane.metadata.airVehicle = {}
+	T.near(years(load("::/vehicle/plane/a/a.mdl", plane)), 25, 1e-3)
+end)
+
+T.test("unpowered 6: no lifespan or one of 0 or less -> left as it is", function()
+	T.eq(load("::/vehicle/waggon/a/a.mdl", land("RAIL", nil, {})).metadata.maintenance.lifespan, nil)
+	for _, v in ipairs({ 0, -1 }) do
+		local d = land("TRAM", 1, {}); d.metadata.maintenance.lifespan = v
+		T.eq(load("::/vehicle/tram/a/a.mdl", d).metadata.maintenance.lifespan, v)
+		T.eq(model.target(d, model.years(35)), nil)
+	end
+	local d = land("RAIL", 1, {}); d.metadata.maintenance = nil
+	T.eq(load("::/vehicle/waggon/a/a.mdl", d).metadata.maintenance, nil)
+end)
+
+T.test("unpowered 7: longer than the rail years -> not shortened; exactly as long untouched", function()
+	T.near(years(load("::/vehicle/waggon/a/a.mdl", land("RAIL", 40, {}))), 40, 1e-3)
+	T.near(years(load("::/vehicle/tram/a/a.mdl", land("TRAM", 40, {}))), 40, 1e-3)
+	T.eq(model.target(land("RAIL", 40, {}), model.years(35)), nil)
+	T.eq(model.target(land("TRAM", 35, {}), model.years(35)), nil)
+end)
+
+T.test("unpowered 8: other mods' models with other_mods = vanilla -> left as they are", function()
+	T.near(years(load("some_mod_1::/vehicle/waggon/a/a.mdl", land("RAIL", 25, {}), { vehicle_lifespans__other_mods = 2 })), 25, 1e-3)
+	T.near(years(load("some_mod_1::/vehicle/tram/a/a.mdl", land("TRAM", 25, {}), { vehicle_lifespans__other_mods = 2 })), 25, 1e-3)
+	-- "all" (the initial setting): theirs too
+	T.near(years(load("some_mod_1::/vehicle/waggon/a/a.mdl", land("RAIL", 25, {}))), 35, 1e-3)
+	T.near(years(load("some_mod_1::/vehicle/tram/a/a.mdl", land("TRAM", 25, {}))), 35, 1e-3)
+end)
+
+T.test("unpowered: placeholders and off are left alone; the log names the rule", function()
+	T.near(years(load("::/placeholders/missing_x.mdl", land("RAIL", 20, {}))), 20, 1e-3)
+	T.near(years(load("::/vehicle/waggon/a/a.mdl", land("RAIL", 20, {}), { vehicle_lifespans = 1 })), 20, 1e-3)
+	T.near(years(load("::/vehicle/tram/a/a.mdl", land("TRAM", 20, {}), { vehicle_lifespans = 1 })), 20, 1e-3)
+	local w = T.mock.world()
+	T.dispatch.installModifiers({ f }, T.options({ f }, {}), addModifier)
+	w.applyModifiers("loadModel", "::/vehicle/waggon/a/a.mdl", land("RAIL", 20, {}))
+	w.applyModifiers("loadModel", "::/vehicle/waggon/b/b.mdl", land("RAIL", 20, {}))
+	w.applyModifiers("loadModel", "::/vehicle/tram/c/c.mdl", land("TRAM", 25, {}))
+	w.applyModifiers("loadModel", "::/vehicle/tram/d/d.mdl", land("TRAM", 25, LOCO))
+	w.applyModifiers("loadModel", "::/vehicle/truck/e/e.mdl", land("ROAD", 10, {}))
+	T.eq(w.logsWith("RAIL unpowered lifespan 20.0 -> 35.0 years"), 1)
+	T.eq(w.logsWith("TRAM unpowered lifespan 25.0 -> 35.0 years"), 1)
+	T.eq(w.logsWith("TRAM lifespan"), 0)
+	T.eq(w.logsWith("ROAD unpowered"), 0)
+	T.eq(w.logsWith("ROAD lifespan 10.0 -> 15.0 years"), 1)
+end)
+
+T.test("poweredOf (shared with vehicle_aging): true, false, nil and the missing list", function()
+	T.eq(model.poweredOf({ landVehicle = { engines = LOCO } }), true)
+	T.eq(model.poweredOf({ landVehicle = { engines = {} } }), false)
+	local p, noList = model.poweredOf({ landVehicle = {} })
+	T.eq(p, false); T.eq(noList, true)
+	p, noList = model.poweredOf({ landVehicle = { engines = {} } })
+	T.eq(noList, false)
+	T.eq(model.poweredOf({ waterVehicle = {} }), true)
+	T.eq(model.poweredOf({ airVehicle = {} }), true)
+	T.eq(model.poweredOf({}), nil)
+	T.eq(model.poweredOf(nil), nil)
+	T.eq(model.poweredOf({ landVehicle = { engines = { "x", 3 } } }), false)
+	-- an engine object that cannot be indexed (userdata in game) and a list
+	-- whose length cannot be taken
+	local bad = setmetatable({}, { __index = function() error("no field") end })
+	T.eq(model.poweredOf(bad), nil)
+	local noLen = setmetatable({}, { __len = function() error("no length") end })
+	T.eq(model.poweredOf({ landVehicle = { engines = noLen } }), nil)
+	-- a cycle does no harm
+	local cyc = { landVehicle = {} }; cyc.landVehicle.engines = { cyc }
+	T.eq(model.poweredOf(cyc), false)
+end)
+
+T.test("texts: the description says unpowered tram cars take the rail lifespan; no 200 anywhere", function()
+	T.truthy(f.description.ja:find("トラムの動力のない車両は鉄道と同じ年数です。", 1, true))
+	T.truthy(f.description.en:find("unpowered tram cars take the rail lifespan.", 1, true))
+	for _, t in ipairs({ f.description.ja, f.description.en, f.params[1].name.ja, f.params[1].name.en,
+		f.params[1].tooltip.ja, f.params[1].tooltip.en }) do
+		T.eq(t:find("200", 1, true), nil, t)
+	end
+	T.eq(f.params[1].name.en, "Rail vehicle lifespan")
+end)
+
+T.test("texts: the 35 the texts name is both the rail setting's initial value and M.YEARS.RAIL", function()
+	local p = f.params[1]
+	T.eq(p.key, "rail_years")
+	local initial = p.values[p.default].value
+	T.eq(initial, model.YEARS.RAIL)
+	T.eq(T.options({ f }, {}).vehicle_lifespans.rail_years, model.YEARS.RAIL)
+	T.truthy(f.description.ja:find("）" .. initial .. "年（設定）", 1, true))
+	T.truthy(f.description.en:find(") " .. initial .. " (a setting)", 1, true))
 end)

@@ -61,14 +61,16 @@ local function con(config)
 	}
 end
 
--- what industryutil's updateFn returns, reduced to the parts we touch
-local function result(config)
+-- what industryutil's updateFn returns, reduced to the parts we touch;
+-- sizeFactor: the construction's params.sizeFactor, every production
+-- rule's consumptionFactor (industryutil: 1 without one)
+local function result(config, sizeFactor)
 	local sub = { industry = { productionLevel = 1 }, stocks = {}, rules = {}, metadata = { emissions = EMISSIONS.main } }
 	for i, s in ipairs(config.stocks) do sub.stocks[i] = { type = s.type, cargoType = s.cargoType, capacity = s.capacity } end
 	for i, r in ipairs(config.rules) do
 		-- shared input tables, as the original hands out its configuration
 		sub.rules[i] = { input = r.input, output = r.output, capacity = r.capacity, booster = r.booster or false,
-			boostFactor = r.booster and 1 or nil, consumptionFactor = not r.booster and 1 or nil }
+			boostFactor = r.booster and 1 or nil, consumptionFactor = not r.booster and (sizeFactor or 1) or nil }
 	end
 	return { subconstructions = { { models = {} }, sub } }
 end
@@ -173,6 +175,8 @@ local function world2()
 		local params = { seed = opts.seed or (c * 10), [pollution.PARAM_KEY] = pollution.paramValue(step),
 			[boost.PARAM_KEY] = boost.paramValue(opts.boost or 0), [storage.PARAM_KEY] = storage.paramValue(opts.storage or 0) }
 		if opts.inputOff then params.inputEnabled = 1 end
+		-- a smaller industry (vanilla's params.sizeFactor, Maidstone's 0.538)
+		params.sizeFactor = opts.sizeFactor
 		-- the chosen cargo (choice.lua), as a rebuild left it: opts.choices
 		-- every key, opts.choice pollution control's first slot alone
 		for _, k in ipairs(choice.KEYS) do params[k] = (opts.choices or {})[k] end
@@ -185,7 +189,7 @@ local function world2()
 		w.add(c, "CONSTRUCTION", { fileName = opts.fileName or FILE, params = params, subconstructions = T.mock.userdata({ c + 1, ind }) })
 		w.add(c + 1, "SUBCONSTRUCTION", {})
 		w.add(ind, "INDUSTRY", { construction = c, stockList = ind, level = opts.level, closureTimeStamp = opts.closing and 5 or 0 })
-		local r = result(chemicalConfig())
+		local r = result(chemicalConfig(), opts.sizeFactor)
 		-- as the wrapper builds it (kinds.APPLY, wrap.run: the industry by
 		-- its construction file, its own stocks, the group in the params)
 		local sub0 = recipe.industrySub(r)
@@ -240,7 +244,7 @@ local function world2()
 	local function again(ind)
 		local p = w.components[w.conOf[ind]].CONSTRUCTION.params
 		return pollution.step(p), { seed = p.seed, boost = boost.step(p), storage = storage.step(p), extra = testParams(p),
-			choices = choicesOf(p), fileName = w.components[w.conOf[ind]].CONSTRUCTION.fileName }
+			choices = choicesOf(p), fileName = w.components[w.conOf[ind]].CONSTRUCTION.fileName, sizeFactor = p.sizeFactor }
 	end
 	-- our boosters of ind run (their last cycle not over at game time now):
 	-- pollution control's (on), the output boost's (boostOn)

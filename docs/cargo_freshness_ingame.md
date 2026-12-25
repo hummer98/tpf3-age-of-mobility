@@ -10,7 +10,7 @@
 ## 1. 残り時間の単位（最初に確かめる）
 ロードのたびに、最初の5個の生鮮貨物に1行ずつ出る:
 
-`[AgeOfMobility] cargo_freshness: item sample k/5: <品名> (type T, deadline 1125 s, adjusted A s), now N, startTime S, pickupTime P, extension E, age X ms, left L%, to town 12, demand D supply U used K, fare x1.300, xp x1.300`
+`[AgeOfMobility] cargo_freshness: item sample k/5: <品名> (type T, deadline 1125 s, adjusted A s), now N, startTime S, pickupTime P, extension E, age X ms, left L%, to town 12, demand D supply U rewarded 12m K, fare x1.300, xp x1.300`
 
 - 仮定: 期限の起点は `pickupTime`（車両に積まれた時刻、ms）。`startTime`（作られた時刻）はログには比べるために出す。`age` は `now − pickupTime`。`deliveryExtensionDuration`（extension）も ms。期限は `getAdjustedDeliveryTime`（秒、adjusted）× 1000。読めないときはファイルの `timeToDeliverInSeconds`。
 - 確かめること:
@@ -21,18 +21,24 @@
 - バニラの財務の「配達時間」のグラフ（期限）と `adjusted` が同じ数字か。
 
 ## 2. 月の行（月1回、生鮮貨物が届いた月だけ）
-`[AgeOfMobility] cargo_freshness: perishable items K > 0: month N: items I (to towns A, elsewhere B) | perishable to towns F: in demand D, over O (no demand Z), in demand past the cap Q (cap reads C), demand unread U, rewarded R | elsewhere G, surcharged H | left late/0-25/25-50/50-75/75-100%: a/b/c/d/e, no share X | fare x1.234 avg, +M money | xp raw P, sent S to n towns | reads/item r, flushes f, late items L | town/cargo items of demand: <町>/<品名> 120 of 80 (supply 80), ...`
+`[AgeOfMobility] cargo_freshness: perishable items K > 0: month N: items I (to towns A, elsewhere B) | perishable to towns F: in demand D, over O (no demand Z), rewarded past the cap Q (cap reads C), demand unread U, rewarded R | elsewhere G, surcharged H | left late/0-25/25-50/50-75/75-100%: a/b/c/d/e, no share X | fare x1.234 avg, +M money | xp raw P, sent S to n towns | reads/item r, flushes f, late items L | town/cargo items of demand: <町>/<品名> 120 of 80 (supply 80) rewarded 12m 80, ...`
 
 - `left ...` の5つ: 期限切れ、残り 0〜25%、25〜50%、50〜75%、75〜100% の個数。近場の町に運んでいれば右の方に寄る。全部 `late` か全部 `75-100%` なら、1. の単位を疑う。
 - `fare x… avg` はご褒美の付いた個数の運賃の倍率の平均、`+M money` は割増で増えた運賃（basePrice × (倍率 − 1) の合計。物価指数を掛ける前）。
+  - `+M money`（と `month_summary.v.fareMoney`）に、貨物の基本料金（cargo_base_fare）の分は入っていない。割増は基本料金にも掛かるので、基本料金がオンのとき、実際に割増で増えた運賃は (basePrice + F) × (倍率 − 1) で、`+M` より F × (倍率 − 1) の分だけ多い（`docs/cargo_base_fare_ingame.md`）。
 - `xp raw P` は町の係数を掛ける前の経験値の増分、`sent S to n towns` が実際に町に足した経験値。
-- `in demand past the cap Q`: 複数のワーカーが同じ数秒のうちに同じ町・品目へ届けて、上限を超えてご褒美を付けた個数（ワーカーの数はほかのワーカーの分を、最後に読んだ時点までしか知らない）。`in demand` に比べて数%以内なら許容。大きいなら報告する（`cap reads C` は、上限の近くで読み直した回数。町・品目ごとに2秒に1回まで。重さは perf の `event:OnCalcTicketPrice` で見る）。
+- `rewarded past the cap Q`: 複数のワーカーが同じ数秒のうちに同じ町・品目へ届けて、上限を超えてご褒美を付けた個数（ワーカーはほかのワーカーの分を、最後に読んだ時点で書かれていた分までしか知らない。超える量は、ほかのワーカーのまだ書いていない分で、おおむね 1 ワーカーあたり 200 個まで（読みが最大 2 秒古い分を除く））。`in demand` に比べて数%以内なら許容。大きいなら報告する（`cap reads C` は、上限の近くで読み直した回数。ワーカーごとに2秒に1回まで。重さは perf の `event:OnCalcTicketPrice` で見る）。
 - `demand unread U` が 0 でないなら、`getCargoSupplyAndLimit` が読めていない（その個数は上限なしで扱った）。
 - `reads/item` は1個あたりのエンジンの読み取り。町への配送は約1（SIM_CARGO）、それ以外も約1。2を大きく超えるなら報告する。
-- `late items L` は、月が閉じた後に届いたワーカーの分（経験値は次の月に払う、上限の数には入れない）。
+- `late items L` は、月が閉じた後に届いたワーカーの分（経験値は次の月に払う。ご褒美の付いた個数は、閉じた月の分として直近12か月の数に足す）。
 - 重さ: AoM の perf の記録（perf_meter）で、`cargo_freshness` の `event:OnCalcTicketPrice` の時間を見る。city_flat_fare（旅客の運賃）と同じくらいなら問題ない。
 
-## 3. 需要の量（getCargoSupplyAndLimit の [2]）が「月の個数」か
+## 3. ご褒美の上限（直近12か月、D-20261129-16）
+- 需要（getCargoSupplyAndLimit の [2]）は年の個数だった（12 か月の配達の合計が需要の 1.0〜1.6 倍）。上限は、町・品目ごとに、直近12か月（今月を含む）に**ご褒美が付いた個数**（割増か経験値が付いたもの）で数える。期限切れ（×1.0）と、上限を超えた分は数えない。
+- 月の行の読み方: `in demand D` はその月に上限の内と判定した個数（期限切れと、需要が読めなかった町・品目の個数も入る）、`rewarded R` はその月にご褒美が付いた個数（12 か月の数に入る分）、末尾の `<町>/<品名> 個数 of 需要 (supply 供給) rewarded 12m K` の `個数` はその月に届いた全部、`K` はその月までの直近12か月のご褒美の個数（上限と比べる数）。ロードごとのサンプルの行の `rewarded 12m K` は、その1個を判定する前の数。
+- 確認すること: 1つの町・品目に、需要より多くを 1〜2 か月で届けると、`rewarded 12m` が需要（×設定の倍率）で止まり、その後の月は `rewarded 0`・`over` だけになる。届け始めた月から 12 か月たつと、また `rewarded` が出る。期限切ればかりを届けた月の後でも、新鮮な貨物にはご褒美が付く（`rewarded 12m` が増えていない）。
+
+### 決める前の測り方の記録（需要が月の個数か年の個数か）
 - 月の行の末尾 `<町>/<品名> 個数 of 需要 (supply 供給)` を、町の窓の「供給/需要」（バニラ）と比べる。`of` の右が町の窓の右の数と同じか。
 - 1つの町に1種類（例: 野菜）を、需要より明らかに多く運ぶ（トラック路線を2本など）。数か月続けて:
   - `個数` が毎月 `需要` を大きく超え、`over` が増える → 町は需要を超えても受け取っている。上限は効いている（超えた分にご褒美なし）。
@@ -56,7 +62,7 @@
   - 生鮮貨物と期限の長い貨物（石炭など）を同じ車両・同じ駅で降ろす路線を作る（例: 町への混載トラック）。
   - 設定「割増運賃の最大」を ×1.0（なし）にした月と、×1.3 の月とで、路線の収入を比べる。×1.3 で生鮮の分だけ増え、石炭の分は変わらないこと（物価指数が残っている）。
   - 物価指数がオフ（price_index オフ）のときと比べ、×1.0 の月の収入がバニラ × 物価指数になっていること。
-- 路線の窓（または財務の収入）で、生鮮貨物の路線の収入が、ご褒美の分だけ増えているか。月の行の `+M money` × 物価指数 くらいの増え方。
+- 路線の窓（または財務の収入）で、生鮮貨物の路線の収入が、ご褒美の分だけ増えているか。月の行の `+M money` × 物価指数 くらいの増え方。基本料金がオンなら、その分（個数 × F × 物価指数、と F に掛かる割増）も足して比べる。
 - 町でない届け先（食品工場など）への路線: 収入も経験値も変わらない。
 - 石炭・鉄鉱石など期限の長い貨物の路線は、何も変わらない。
 
@@ -74,7 +80,7 @@
 - 積んでいない車両（空・石炭だけ・旅客だけ）にはカードごと出ない。設定でこの機能をオフにしても、「割増運賃の最大」を ×1.0（なし）にしても出ない。
 - どの町も需要していない生鮮の種類（バニラでは穀物）は、カードに出ない。穀物だけを積んだ列車にはカードごと出ない。町の需要は30秒ごとに読み直すので、町が新しく需要すると30秒ほどで出る。
 - 種類ごとに2行:
-  - 1行目: 貨物のアイコンと「割増圏の個数／積んでいる個数」（ツールチップに名前と数の意味）、いちばん古い荷の期限の残りの棒（中に「n%」。残り50%以上は緑、未満は灰）、切符のアイコンと「+n%」（+1% 以上は緑、+0% は灰）。
+  - 1行目: 貨物のアイコンと「割増圏の個数／積んでいる個数」（ツールチップに名前と数の意味）、いちばん古い荷の期限の残りの棒（中に「n%」。残り50%以上は緑、未満は灰。棒のツールチップは、棒の字「n%」の上に `pointer` を乗せても出ること。バニラの ProgressDisplay は字の TextView にツールチップを付けないので、AoM が字を棒の上に重ねて同じ文を付けている（card_ui.lua `M.progressDisplay`）。棒の幅・字の位置がこれまでと同じであること）、切符のアイコンと「+n%」（+1% 以上は緑、+0% は灰）。
   - 2行目: 時計のアイコンと「割増が減り始めるまで あと N分」（50%以上）／「期限まで あと N分（いちばん古い荷）」（50%未満）／灰で「期限切れ（割増なし）」。
 - 一番下に灰で「町の建物に届けたときだけ付きます（産業への配送には付きません）。」
 - 確かめる数:

@@ -84,6 +84,15 @@ function T.fresh()
 	T.unhidden = {}
 end
 
+-- fn() as in a game in the language code (text.language)
+function T.inLanguage(code, fn)
+	local saved = _G.app
+	_G.app = { getUserProfile = function() return { getLanguage = function() return { code = code } end } end }
+	local ok, err = pcall(fn)
+	_G.app = saved
+	if not ok then error(err, 0) end
+end
+
 -- a feature file, checked like the game loads it; errors raise
 function T.feature(name)
 	local r = T.registry.load({ name })

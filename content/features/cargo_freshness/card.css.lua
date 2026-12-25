@@ -21,6 +21,15 @@ function data()
 	a("!aom-fresh-clock ImageView!aom-fresh-watch", { size = { 16, 16 }, minSize = { 16, 16 }, maxSize = { 16, 16 }, padding = { 0, 0, 0, 0 }, margin = { 0, 8, 0, 0 }, gravity = { 0, 0.5 } })
 	a("!aom-fresh-clock TextView", { gravity = { 0, 0.5 } })
 	a("TextView!aom-note", { color = neutralLight() })
+	-- the bar with its text laid over (vehicle_eow.script.lua,
+	-- card_ui.progressDisplay): base sizes its booster bar on
+	-- R::ProgressDisplay ({ -1, -1 }, right padding 8: entity_window.css.lua
+	-- 541-544), which now sits inside this Component, so the Component
+	-- takes the same size to fill the cell (a Component's own class is
+	-- matched as R::Component!cls: workers_gauge.css.lua), and the text the
+	-- same right padding to stay centred over the bars as base centres it
+	a("!booster-widget R::Component!aom-fresh-bar", { size = { -1, -1 } })
+	a("!booster-widget !aom-fresh-bar TextView", { padding = { 0, 8, 0, 0 } })
 	-- the watch of a clock line past the deadline, grey with its text
 	a("!aom-fresh-clock ImageView!aom-note", { color = neutralLight() })
 	return result

@@ -1,28 +1,24 @@
--- The monthly bill of price_index, as plain arithmetic on two ledger
--- snapshots (no engine calls, so the tests run it as it runs in game).
+-- The bill of price_index, as plain arithmetic on two ledger snapshots (no
+-- engine calls, so the tests run it as it runs in game).
 --
 -- A snapshot (made by the GUI, ledger.lua) holds, per carrier and kind,
--- vanilla's finance table values of the current calendar year and the one
--- before (year to date, negative for costs), the vehicle count per carrier,
--- and its month (year * 12 + month - 1) and year.
---   { month = 22811, year = 1900, read = true,
---     ytd = { ["RAIL.track"] = { y1900 = -1200, y1899 = -9000 }, ... },
+-- the values of vanilla's finance table summed since the company began
+-- (negative for costs), the vehicle count per carrier, the game time it was
+-- read at, its month (year * 12 + month - 1) and year, and its number (one
+-- more than the snapshot before).
+--   { n = 12, at = 5629000, month = 22811, year = 1900, read = true,
+--     total = { ["RAIL.track"] = -9000, ... },
 --     vehicles = { RAIL = 3, ROAD = 10 } }
 -- kinds: track and street (upkeep of tracks / roads: vanilla has no year
 -- factor on them, unlike buildings), vehicle (vehicle running costs: read,
 -- not surcharged, M.BILL_RUNNING), vmaint (vehicle maintenance, its own
 -- row in vanilla's finance window; read, not surcharged, M.BILL_VMAINT).
--- years: the year columns the GUI found in the table ({ y1900 = true }),
--- at: the game time it read the table.
 -- alias: { [carrier] = carrier } for a carrier whose rows the table hands
 -- out as another's (ledger.readTable: in game the TRAM rows came back as
--- the ROAD rows to the unit, 2026-11-16); its rows are not in ytd, they
+-- the ROAD rows to the unit, 2026-11-16); its rows are not in total, they
 -- are read once under the other.
--- What a key spent between two snapshots is the change of its year-to-date
--- values over the years from the older snapshot's year on (a year change
--- in between adds the new year's column; in early January the table may
--- not have that column yet, and then December's rest comes from the old
--- year's column alone). The mod's own bookings land in
+-- What a key spent between two snapshots is the change of its total. The
+-- mod's own bookings land in
 -- the same rows (that is the point: the finance window shows them there),
 -- so what was booked since the older snapshot is taken out again; the rest
 -- is vanilla's nominal amount.
@@ -43,8 +39,8 @@ M.BILL_SIGNALS = true
 M.BILL_RUNNING = false
 -- vehicle maintenance (MAINTENANCE / VEHICLE_MAINTENANCE): not surcharged
 -- either. Vanilla works it out from the running costs: with runningCosts
--- written x P its row moved x P as well (aom-ops-ship-large-4, master
--- 5a7e0f7 against 7c317f1: each half-month booking 17,910 -> 67,410 =
+-- written x P its row moved x P as well (aom-ops-ship-large-4, two
+-- AoM builds compared: each half-month booking 17,910 -> 67,410 =
 -- x 3.764 at P 3.763, in game 2026-11-24), so a surcharge on it put the
 -- index on twice. Read as before (log, telemetry, transit_subsidy reads
 -- the rows itself). A switch for the tests and for taking it back.
@@ -65,9 +61,12 @@ M.CARRIERS = { "ROAD", "RAIL", "TRAM", "WATER", "AIR", "OTHER" }
 -- carrier and no passenger / cargo split (finances_util.getKeyLabel:
 -- "Revenue"; the mechanics probe's table dump, 2026-11-16).
 M.INCOME = "income"
--- a gap longer than this between two snapshots (months) is billed as this
--- many months of the fixed cost: a save played on without the GUI sending
--- (or with the feature off and its data kept) must not get years at once
+-- the crew only: a gap longer than this between two crew bills (months of
+-- the game's clock) is billed as this many months, for a save played on without the
+-- GUI sending (or with the feature off and its data kept) must not get
+-- years of crew at once. The surcharge has no such limit: it is worked out
+-- from the change of the table's totals, so whatever was not read for a
+-- long time comes in the next bill, all of it
 M.MAX_MONTHS = 12
 
 local function num(v)
@@ -87,22 +86,20 @@ function M.rowCarrier(alias, carrier)
 	return type(a) == "string" and a or carrier
 end
 
--- The mod's bookings that are in a snapshot's table ({ [key] = sum }) and
--- those that are not yet (kept for the next one). An entry carries the
--- month of the snapshot billed against when it was sent (month): it went
--- out after that snapshot's table was read and, the next snapshot being
--- read only in a later month, before that one's. The month, not a game
--- time: the GUI's clock and the game script's are not compared (the
--- snapshot's time is the GUI's, a booking's the game script's), and an
--- entry sent late (a build held it) is tagged with the snapshot of its
--- sending, not of its bill. An entry without a month (an older version's)
--- counts as in the table.
-function M.splitBooked(log, month)
+-- The mod's bookings that are in the table of snapshot n ({ [key] = sum })
+-- and those that are not yet (kept for the next one). An entry carries the
+-- number of the last snapshot taken when it was sent (n): it went out after
+-- that table was read, and the next one is read only once every entry of a
+-- bill is out. The number, not a game time (the GUI's clock and the game
+-- script's are not compared) and not the month (a month can hold more than
+-- one snapshot). An entry without a number (an older version's, tagged with
+-- a month) counts as in the table.
+function M.splitBooked(log, n)
 	local inTable, later = {}, {}
-	month = num(month)
+	n = num(n)
 	for _, e in ipairs(type(log) == "table" and log or {}) do
-		local m = num(e.month)
-		if month and m and m >= month then
+		local sent = num(e.n)
+		if n and sent and sent >= n then
 			later[#later + 1] = e
 		elseif type(e.key) == "string" then
 			inTable[e.key] = (inTable[e.key] or 0) + (num(e.amount) or 0)
@@ -111,61 +108,52 @@ function M.splitBooked(log, month)
 	return inTable, later
 end
 
-function M.yearKey(y)
-	return "y" .. tostring(math.floor(y))
-end
-
 local function round(x)
 	if x >= 0 then return math.floor(x + 0.5) end
 	return -math.floor(-x + 0.5)
 end
 M.round = round
 
--- The change of one key's year-to-date values from prev to now (negative:
--- spent), over the years from prevYear on.
-function M.delta(prevYtd, nowYtd, prevYear)
-	prevYtd = type(prevYtd) == "table" and prevYtd or {}
-	nowYtd = type(nowYtd) == "table" and nowYtd or {}
-	local d = 0
-	for k, v in pairs(nowYtd) do
-		local y = type(k) == "string" and tonumber(k:match("^y(%d+)$")) or nil
-		local n = num(v)
-		if y and n and prevYear and y >= prevYear then
-			d = d + n - (num(prevYtd[k]) or 0)
-		end
-	end
-	return d
+-- The change of one key's total from prev to now (negative: spent). A key
+-- missing from a table read had nothing in it.
+function M.delta(prevTotal, nowTotal, key)
+	local a = type(prevTotal) == "table" and num(prevTotal[key]) or 0
+	local b = type(nowTotal) == "table" and num(nowTotal[key]) or 0
+	return b - a
 end
 
 -- The bill for the time between prev and now.
+--   prev       the last snapshot whose table was read, nil when there is
+--              none (no surcharge then)
 --   booked     { [key] = amount } the mod booked since prev (negative)
---   priceIndex, wageIndex   the indices of the billed time (prev's year)
+--   priceIndex the price index of the billed time (prev's year)
+--   wageIndex  the wage index of the year at the crew bill before
 --   fixedYear  the fixed cost per vehicle and year in base-year money
+--   crewFactor function(carrier) -> the crew's factor for that carrier
+--              (core/price_index.lua crewFactor, handed in so this file
+--              requires nothing); nil: 1 for every carrier
+--   months     the months of crew to bill
 -- Returns { charges = { { carrier, kind, amount } ... } (amount negative:
 -- a cost), nominal = { [kind] = positive amount }, takenOut = { [kind] =
--- the mod's own bookings taken out of the rows, positive }, surcharge = total
--- (positive), fixed = total (positive), vehicles = count, months, income =
--- { total = n, [carrier] = n, noBase = true when the older snapshot had
--- no revenue rows } (positive: revenue; nil when a table was not read) }
--- or nil
--- when there is nothing to bill against (no prev, the same month, time
--- going back).
-function M.compute(prev, now, booked, priceIndex, wageIndex, fixedYear)
-	if type(prev) ~= "table" or type(now) ~= "table" then return nil end
-	local pm, nm = num(prev.month), num(now.month)
-	if not pm or not nm or nm <= pm then return nil end
-	local months = math.min(nm - pm, M.MAX_MONTHS)
+-- the mod's own bookings taken out of the rows, positive }, read = both
+-- tables were there, surcharge = total
+-- (positive), fixed = total (positive), vehicles = count, fixedBy /
+-- vehiclesBy = { [carrier] = crew billed / count } (carriers with a
+-- vehicle only), months, income = { total = n, [carrier] = n } (positive:
+-- revenue; nil without both tables) }.
+function M.compute(prev, now, booked, priceIndex, wageIndex, fixedYear, crewFactor, months)
+	months = math.max(0, math.min(num(months) or 0, M.MAX_MONTHS))
+	local read = type(prev) == "table" and now.read == true
 	booked = type(booked) == "table" and booked or {}
 	-- an aliased carrier's entries are in the other's row (they were sent
 	-- under it, or, from an older version, under their own carrier into
 	-- the merged row): taken out there
 	local alias = type(now.alias) == "table" and now.alias or {}
 	-- a carrier read as another's in the older snapshot but as its own now
-	-- has no base of its own: its year to date would show as one month
-	-- (as with the signals' and the revenue's first month), so this month
-	-- is its base only
+	-- has no base of its own: its whole total would show as one month, so
+	-- this snapshot is its base only
 	local noBase = {}
-	if type(prev.alias) == "table" then
+	if read and type(prev.alias) == "table" then
 		for c in pairs(prev.alias) do
 			if not alias[c] then noBase[c] = true end
 		end
@@ -181,33 +169,16 @@ function M.compute(prev, now, booked, priceIndex, wageIndex, fixedYear)
 	end
 	priceIndex = num(priceIndex) or 1
 	wageIndex = num(wageIndex) or 1
-	local out = { charges = {}, nominal = {}, takenOut = {}, surcharge = 0, fixed = 0, vehicles = 0, months = months }
-	-- a year change with the old year's column missing from the new table:
-	-- what was spent between the older snapshot and the year's end is lost
-	-- (told in the log)
-	local py = num(prev.year)
-	if py and num(now.year) and num(now.year) > py and type(now.years) == "table" and not now.years[M.yearKey(py)] then
-		out.lostYear = py
-	end
+	local out = { charges = {}, nominal = {}, takenOut = {}, read = read, surcharge = 0, fixed = 0, vehicles = 0, months = months }
 	for _, kind in ipairs(M.KINDS) do out.nominal[kind], out.takenOut[kind] = 0, 0 end
-	-- upkeep and running costs: only when both tables were read
-	if prev.read and now.read then
-		local pYtd = type(prev.ytd) == "table" and prev.ytd or {}
-		local nYtd = type(now.ytd) == "table" and now.ytd or {}
-		-- the first bill after signals were switched in: the older
-		-- snapshot has no signal rows, and the year to date would show as
-		-- one month (as with the revenue); that month is the base only
-		local skip = {}
-		if prev.signals ~= true then
-			skip.signal = true
-			out.signalNoBase = M.BILL_SIGNALS or nil
-		end
+	-- upkeep and running costs: only with both tables
+	if read then
 		for _, carrier in ipairs(M.CARRIERS) do
 			for _, kind in ipairs(M.KINDS) do
 				local k = M.key(carrier, kind)
 				-- an aliased carrier's rows are read under the other
-				if not skip[kind] and not alias[carrier] and not noBase[carrier] then
-					local spent = M.delta(pYtd[k], nYtd[k], num(prev.year))
+				if not alias[carrier] and not noBase[carrier] then
+					local spent = M.delta(prev.total, now.total, k)
 					local own = num(booked[k]) or 0
 					out.takenOut[kind] = out.takenOut[kind] - own
 					local vanilla = spent - own
@@ -224,39 +195,35 @@ function M.compute(prev, now, booked, priceIndex, wageIndex, fixedYear)
 			end
 		end
 	end
-	-- what came in over the same time (nil: a table not read)
-	if prev.read and now.read then
-		local pYtd = type(prev.ytd) == "table" and prev.ytd or {}
-		local nYtd = type(now.ytd) == "table" and now.ytd or {}
+	-- what came in over the same time
+	if read then
 		out.income = { total = 0 }
-		-- a snapshot saved before the revenue was read (the first bill
-		-- after the update) has no revenue rows: the whole year to date
-		-- would show as one month, so the month is told to have no base
-		local base = false
-		for k in pairs(pYtd) do
-			if type(k) == "string" and k:sub(-#M.INCOME - 1) == "." .. M.INCOME then base = true break end
-		end
-		if not base then out.income.noBase = true end
 		for _, carrier in ipairs(M.CARRIERS) do
 			local k = M.key(carrier, M.INCOME)
-			if alias[carrier] or noBase[carrier] then k = nil end
-			local v = k and M.delta(pYtd[k], nYtd[k], num(prev.year)) or 0
+			local v = (alias[carrier] or noBase[carrier]) and 0 or M.delta(prev.total, now.total, k)
 			if v ~= 0 then
 				out.income[carrier] = v
 				out.income.total = out.income.total + v
 			end
 		end
 	end
-	-- the crew: per vehicle, whatever its size (D-20261116-08)
+	-- the crew: per vehicle, whatever its size (D-20261116-08), x the
+	-- carrier's factor (D-20261216-17: buses and trucks x0.4, trams x0.7).
+	-- Rounded once per carrier, as before, so a carrier at x1 bills to the
+	-- unit what it billed before the factor came in
 	local perMonth = (num(fixedYear) or 0) / 12 * wageIndex
 	local vehicles = type(now.vehicles) == "table" and now.vehicles or {}
+	out.fixedBy, out.vehiclesBy = {}, {}
 	for _, carrier in ipairs(M.CARRIERS) do
 		local n = num(vehicles[carrier]) or 0
 		if n > 0 then
 			out.vehicles = out.vehicles + n
-			local fee = round(n * perMonth * months)
+			out.vehiclesBy[carrier] = n
+			local f = type(crewFactor) == "function" and num(crewFactor(carrier)) or 1
+			local fee = round(n * perMonth * f * months)
+			out.fixedBy[carrier] = fee > 0 and fee or 0
 			if fee > 0 then
-				-- in the row it is read from, so that next month takes it out
+				-- in the row it is read from, so that the next bill takes it out
 				out.charges[#out.charges + 1] = { carrier = M.rowCarrier(alias, carrier), kind = "vehicle", amount = -fee, fixed = true }
 				out.fixed = out.fixed + fee
 			end
@@ -265,23 +232,76 @@ function M.compute(prev, now, booked, priceIndex, wageIndex, fixedYear)
 	return out
 end
 
+-- A month of the game's clock, a twelfth of getDefaultYearDuration's
+-- 1,461,000 ms (in game), for when that cannot be read: the crew is billed
+-- all the same. A day is a 30.4375th of it at every calendar speed.
+M.MONTH_MS = 121750
+M.MONTH_DAYS = 365.25 / 12
+-- days of a month gone before it is billed: the bookings at a month's start
+-- are in the table by then (price_index.lua's top)
+M.READ_DAYS = 7
+
+-- The last month of the game's clock that can be billed at game time `at`
+-- (months counted from 0 at game time 0).
+function M.dueMonth(at, monthMs)
+	return math.floor((at - monthMs * M.READ_DAYS / M.MONTH_DAYS) / monthMs)
+end
+
+-- An older version's crew month as one of the game's clock. It billed by
+-- the calendar, on the 8th of a month or the first look after. crewMonth:
+-- the calendar month it billed up to; at, month, day: the game time and
+-- date now (day nil: the date has none). The month due nearest to the last
+-- 8th, less the months whose 8th went by without a bill (normally none).
+-- The nearest, not the last one: the 8th falls up to three days before or
+-- after the game clock's 7 days at speed 1, and a bill would come twice
+-- or be a month late.
+function M.carryOver(crewMonth, at, month, day, monthMs)
+	local since = 0
+	if day then since = day >= 8 and day - 8 or day - 8 + M.MONTH_DAYS end
+	local unpaid = month - crewMonth - ((day and day < 8) and 1 or 0)
+	unpaid = math.max(0, math.min(unpaid, M.MAX_MONTHS))
+	return M.dueMonth(at - since * monthMs / M.MONTH_DAYS + monthMs / 2, monthMs) - unpaid
+end
+
+-- The months of game time between two snapshots, 1 when the times cannot be
+-- read.
+function M.span(prevAt, nowAt, monthMs)
+	local a, b, ms = num(prevAt), num(nowAt), num(monthMs)
+	if not a or not b or not ms or ms <= 0 then return 1 end
+	return (b - a) / ms
+end
+
+-- The months a bill's amounts are shared out over: at least one, for
+-- vanilla books the upkeep 15 days at a time, and a shorter time may
+-- hold a whole one of these. Not rounded: 1.0 to 1.5 months may hold three,
+-- which taken as one month would be x3 the bill of a single one,
+-- and a right bill would be held (what is held is never billed).
+local function share(span)
+	return math.max(1, num(span) or 1)
+end
+
+-- the span of the state's last bill (an older version's has only its
+-- calendar months)
+local function lastSpan(last)
+	return num(last.span) or (num(last.to) or 0) - (num(last.from) or 0)
+end
+
 -- The insurance against a bill feeding on itself (2026-11-16: the
 -- nominal grew x7.8 a month, the surcharge with it, -0.79 to -7.4 bn in
 -- three months): the kinds whose nominal a month is JUMP_FACTOR times the
 -- last bill's or more. The last bill counts only when it was a whole one
--- (not the first after a starting point taken mid-month, not one with a
--- year's rest lost) and its amount was at least JUMP_MIN a month, so a
+-- (not the first after a starting point taken mid-month, not one without a
+-- table read) and its amount was at least JUMP_MIN a month, so a
 -- start from nearly nothing is not held. last: the state's last bill
--- ({ from, to, partial, [kind] = nominal }). Returns a list of
--- { kind, before, now } (amounts a month), empty when nothing jumped.
+-- ({ span, partial, [kind] = nominal }); span: this bill's (M.span).
+-- Returns a list of { kind, before, now } (amounts a month), empty when
+-- nothing jumped.
 M.JUMP_FACTOR = 3
 M.JUMP_MIN = 20000
-function M.jumps(last, res)
+function M.jumps(last, res, span)
 	local out = {}
 	if type(last) ~= "table" or type(res) ~= "table" or last.partial then return out end
-	local lm = (num(last.to) or 0) - (num(last.from) or 0)
-	local nm = num(res.months) or 0
-	if lm <= 0 or nm <= 0 then return out end
+	local lm, nm = share(lastSpan(last)), share(span)
 	for _, kind in ipairs(M.KINDS) do
 		-- a kind without a surcharge has nothing to hold, and no bill of ours
 		-- can feed it
@@ -303,18 +323,19 @@ end
 -- network changes, against the last whole bill. Returns the ratio (a
 -- month now / a month then) when it is off by more than UNEVEN_FACTOR
 -- either way and the last bill had at least UNEVEN_MIN a month, else nil.
--- For the log only, nothing is held.
+-- span: as in M.jumps. For the log only, nothing is held.
 M.UNEVEN_FACTOR = 1.25
 M.UNEVEN_MIN = 1000
-function M.uneven(last, res)
+-- months of game time under which a bill is not compared: it may hold none
+-- of vanilla's bookings
+M.UNEVEN_SPAN = 0.75
+function M.uneven(last, res, span)
 	if type(last) ~= "table" or type(res) ~= "table" or last.partial then return nil end
-	local lm = (num(last.to) or 0) - (num(last.from) or 0)
-	local nm = num(res.months) or 0
-	if lm <= 0 or nm <= 0 then return nil end
-	local before = ((num(last.track) or 0) + (num(last.street) or 0)) / lm
+	if (num(span) or 1) < M.UNEVEN_SPAN or lastSpan(last) < M.UNEVEN_SPAN then return nil end
+	local before = ((num(last.track) or 0) + (num(last.street) or 0)) / share(lastSpan(last))
 	if before < M.UNEVEN_MIN then return nil end
 	local n = type(res.nominal) == "table" and res.nominal or {}
-	local r = ((num(n.track) or 0) + (num(n.street) or 0)) / nm / before
+	local r = ((num(n.track) or 0) + (num(n.street) or 0)) / share(span) / before
 	if r > M.UNEVEN_FACTOR or r < 1 / M.UNEVEN_FACTOR then return r end
 	return nil
 end

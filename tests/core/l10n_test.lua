@@ -1,7 +1,8 @@
 -- core/l10n.lua and core/text.lua pick: TF3's 13 languages, the
 -- per-language translation files, the run-time lines in a language other
 -- than ja / en. The translation files here are fakes (put in
--- package.loaded); tests/core/locale_tool_test.lua checks the real ones.
+-- package.loaded), but for the run-time lines, made in the real ones too;
+-- tests/core/locale_tool_test.lua checks the real files' entries.
 local T = ...
 local l10n = require "hummer_age_of_mobility::/core/l10n.lua"
 local text = require "hummer_age_of_mobility::/core/text.lua"
@@ -9,10 +10,11 @@ local text = require "hummer_age_of_mobility::/core/text.lua"
 local PREFIX = T.registry.STRING_PREFIX
 local ERA_BODY = PREFIX .. "era_and_region__s__era_europe_1900"
 
--- fakes: lang -> table, put where require finds them; nil puts the real
--- files back. Every call starts from nothing cached.
+-- fakes: lang -> table, put where require finds them; a language not in
+-- files has no translation at all ({}), whatever its real file has by now;
+-- nil puts the real files back. Every call starts from nothing cached.
 local function fake(files)
-	for _, lang in ipairs(l10n.LANGS) do package.loaded[l10n.modulePath(lang)] = files and files[lang] or nil end
+	for _, lang in ipairs(l10n.LANGS) do package.loaded[l10n.modulePath(lang)] = files and (files[lang] or {}) or nil end
 	l10n.reset()
 end
 
@@ -67,6 +69,12 @@ T.test("language: the profile's code normalized (pt-BR, zh_TW), en without one",
 	_G.app = { getUserProfile = function() return { getLanguage = function() return { code = 12 } end } end }
 	T.eq(text.language(), "en", "not a string")
 	_G.app = saved
+end)
+
+T.test("hasCjkFont: as the game's fonts are (tools/font_charsets.lua), for every language", function()
+	local fonts = dofile(T.root .. "/tools/font_charsets.lua")
+	for _, l in ipairs(l10n.LANGS) do T.eq(l10n.hasCjkFont(l), fonts.langs[l]:find("cjk", 1, true) ~= nil, l) end
+	T.eq(l10n.hasCjkFont(nil), false, "no language: en")
 end)
 
 T.test("langsOf: ja and en always, the asked language when it is another of TF3's", function()
@@ -139,7 +147,7 @@ end)
 T.test("pick: a broken or missing translation file is an empty language", function()
 	withLocales({}, function()
 		package.loaded[l10n.modulePath("de")] = nil
-		T.eq(text.pick({ ja = "題", en = "Title" }, "de", "k"), "Title", "the real (empty) file")
+		T.eq(text.pick({ ja = "題", en = "Title" }, "de", "k"), "Title", "the real file: no such key")
 		l10n.reset()
 		package.loaded[l10n.modulePath("de")] = "not a table"
 		T.eq(text.pick({ ja = "題", en = "Title" }, "de", "k"), "Title")
@@ -167,12 +175,23 @@ T.test("get: _ first, then the translation file under the strings.json key, then
 end)
 
 T.test("punct: ja and Chinese full-width, the others Latin, a file may set its own", function()
-	T.eq(l10n.punct("ja", "colon"), "： ")
-	T.eq(l10n.punct("zh_CN", "colon"), "： ")
-	T.eq(l10n.punct("zh_TW", "list"), "、")
-	T.eq(l10n.punct("ko", "colon"), ": ")
-	T.eq(l10n.punct("en", "list"), ", ")
-	T.eq(l10n.punct("de", "nothing"), "")
+	-- the marks of a language whose file sets none
+	withLocales({}, function()
+		for _, lang in ipairs(l10n.LANGS) do
+			local cjk = lang == "ja" or lang == "zh_CN" or lang == "zh_TW"
+			T.eq(l10n.punct(lang, "colon"), cjk and "： " or ": ", lang .. " colon")
+			T.eq(l10n.punct(lang, "list"), cjk and "、" or ", ", lang .. " list")
+		end
+		T.eq(l10n.punct("de", "nothing"), "")
+	end)
+	-- the real files: ja and en never change, the others give some mark
+	withLocales(nil, function()
+		T.eq(l10n.punct("ja", "colon"), "： "); T.eq(l10n.punct("ja", "list"), "、")
+		T.eq(l10n.punct("en", "colon"), ": "); T.eq(l10n.punct("en", "list"), ", ")
+		for _, lang in ipairs(l10n.LANGS) do
+			for name in pairs(l10n.PUNCT) do T.truthy(l10n.punct(lang, name):find("%S"), lang .. " " .. name) end
+		end
+	end)
 	T.truthy(l10n.isCjk("zh_CN") and not l10n.isCjk("ko") and not l10n.isCjk(nil))
 	withLocales({ fr = { [l10n.punctKey("colon")] = entry(" : ", ": ") } }, function()
 		T.eq(text.punct("fr", "colon"), " : ")
@@ -189,24 +208,59 @@ local SHOW = { speeds = true, emissions = true, sensitivity = true, controls = t
 	cleanMaintenance = true, cleanDepot = true, express = 1.2, expressFirst = true, subsidy = 1, inflation = 3 }
 local REGIONS = { "europe", "north_america", "japan", "nowhere" }
 
-T.test("run-time lines: ja and en exactly as without a language; every language the same number of lines", function()
-	withLocales({}, function()
-		for _, r in ipairs(REGIONS) do
-			for d = 1900, 2030, 10 do
-				local plain = texts.runtimeLines(r, d, SHOW)
-				T.eq(plain.de, nil, "no extra language unasked")
-				for _, lang in ipairs(l10n.LANGS) do
-					local l = texts.runtimeLines(r, d, SHOW, lang)
-					T.eq(table.concat(l.ja, "\n"), table.concat(plain.ja, "\n"), r .. d .. " ja with " .. lang)
-					T.eq(table.concat(l.en, "\n"), table.concat(plain.en, "\n"), r .. d .. " en with " .. lang)
-					T.eq(#l[lang], #plain.ja, r .. d .. " " .. lang .. " lines")
-					if not l10n.SOURCE[lang] and not l10n.isCjk(lang) then
-						-- untranslated: the English, line for line, in the same order
-						T.eq(table.concat(l[lang], "\n"), table.concat(plain.en, "\n"), r .. d .. " " .. lang)
-					end
-				end
+-- fn(where, lang, lines, plain) for the lines of every region, decade and
+-- language, plain being the same made without a language. ja and en are
+-- the plain ones and the count is the ja's, whatever the files have
+local function eachLines(fn)
+	for _, r in ipairs(REGIONS) do
+		for d = 1900, 2030, 10 do
+			local plain = texts.runtimeLines(r, d, SHOW)
+			for _, lang in ipairs(l10n.LANGS) do
+				local l = texts.runtimeLines(r, d, SHOW, lang)
+				local where = r .. d .. " " .. lang
+				if not l10n.SOURCE[lang] then T.eq(plain[lang], nil, "no extra language unasked") end
+				T.eq(table.concat(l.ja, "\n"), table.concat(plain.ja, "\n"), where .. ": ja")
+				T.eq(table.concat(l.en, "\n"), table.concat(plain.en, "\n"), where .. ": en")
+				T.eq(#l[lang], #plain.ja, where .. " lines")
+				fn(where, lang, l[lang], plain)
 			end
 		end
+	end
+end
+
+-- s without its figures (digits, their marks, the space before a %)
+local function words(s) return (s:gsub("\194\160", ""):gsub("[%d%.,]", "")) end
+
+T.test("run-time lines, no translation: ja and en exactly as without a language; the others the English, line for line", function()
+	local L = dofile(T.root .. "/tools/locale.lua")
+	withLocales({}, function()
+		eachLines(function(where, lang, lines, plain)
+			if not l10n.SOURCE[lang] and not l10n.isCjk(lang) then
+				-- untranslated: the English, line for line, in the same order
+				-- (the figures the code makes in lang's way: core/number.lua)
+				for i, s in ipairs(lines) do
+					T.eq(words(s), words(plain.en[i]), where)
+					T.truthy(L.sameNumbers(s, plain.en[i], lang), where .. ": " .. s)
+				end
+				if lang == "ko" then T.eq(table.concat(lines, "\n"), table.concat(plain.en, "\n"), where) end
+			end
+		end)
+	end)
+end)
+
+T.test("run-time lines, the real files: ja and en as without a language; every language the same lines in the same order", function()
+	local L = dofile(T.root .. "/tools/locale.lua")
+	withLocales(nil, function()
+		eachLines(function(where, lang, lines, plain)
+			for i, s in ipairs(lines) do
+				-- the words are the translator's; the numbers (a year, km/h, %)
+				-- tell which line it is
+				if not l10n.SOURCE[lang] then
+					T.truthy(L.sameNumbers(s, plain.en[i], lang), where .. " line " .. i .. ": " .. s .. " ~= " .. plain.en[i])
+				end
+				T.truthy(s:find("%S") and not s:find("{%d}"), where .. " line " .. i .. ": " .. s)
+			end
+		end)
 	end)
 end)
 
@@ -241,13 +295,19 @@ T.test("run-time lines: templates fill in any language (express, subsidy, inflat
 		[lineKey] = entry("Schwelle {1}{2}km/h, {3}, {4}km/h, {5}. {6}", ef.ERA_TEXT.line.en),
 		[lvlKey] = entry("\"{1}\" (Preise {2}, Löhne {3})", pi.TEXT.level.en),
 	} }, function()
-		local l = ef.eraLines("europe", 1930, 1, true, "de")
-		T.truthy(l.de[1]:find("^Schwelle %d+km/h, %+%d+%%, %d+km/h, %+%d+%%%. "), l.de[1])
-		T.eq(l.en[1], ef.eraLines("europe", 1930, 1, true).en[1])
-		T.eq(pi.levelText(3, "de"), "\"Normal\" (Preise 1.5%, Löhne 2.5%)")
-		T.eq(pi.levelText(3, "fr"), pi.levelText(3, "en"))
+		local l = ef.eraLines("europe", 1930, true, "de")
+		T.truthy(l.de[1]:find("^Schwelle %d+km/h, %+%d+\194\160%%, %d+km/h, %+%d+\194\160%%%. "), l.de[1])
+		T.eq(l.en[1], ef.eraLines("europe", 1930, true).en[1])
+		T.eq(pi.levelText(3, "de"), "\"Normal\" (Preise 1,5\194\160%, Löhne 2,5\194\160%)")
+		T.eq(pi.levelText(3, "fr"), "\"Normal\" (prices 1,5\194\160% a year, wages 2,5\194\160% a year)", "no translation: the English, the figures French")
+		T.eq(pi.levelText(3, "ko"), pi.levelText(3, "en"))
 		local s = rates.lines("europe", 1970, 1, "de")
-		T.eq(s.de[1], s.en[1], "no translation: the English line")
+		T.eq((s.de[1]:gsub("\194\160%%", "%%")), s.en[1], "no translation: the English line, the figures German")
+		-- the subsidy's percents, a whole one and one with a fraction
+		local fig = rates.lines("europe", 1970, 0.75, "de").de[1]:match("%d.*%%")
+		T.eq(rates.lines("europe", 1970, 0.75, "nl").nl[1]:match("%d.*%%"), (fig:gsub("\194\160", "")))
+		T.eq(rates.lines("europe", 1970, 0.75, "en").en[1]:match("%d.*%%"), (fig:gsub(",", "."):gsub("\194\160", "")))
+		T.truthy(fig:find("%d,%d"), fig)
 		T.eq(#rates.lines("europe", 1900, 1, "de").de, 0, "no change: no line in any language")
 	end)
 end)

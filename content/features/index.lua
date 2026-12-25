@@ -36,4 +36,6 @@ return {
 	"clean_depot",
 	"prospecting_off",
 	"ship_rework",
+	"industry_unlock",
+	"cargo_base_fare",
 }

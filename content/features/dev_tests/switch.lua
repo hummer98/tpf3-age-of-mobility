@@ -50,13 +50,28 @@ local function say(msg)
 	f("[AgeOfMobility] dev_tests: " .. msg)
 end
 
+-- api's call at that path, or nil. Looked up in pcall and tested for nil
+-- only: the engine's calls are callable values whose type() may be
+-- "table" (api.engine's and react's fireEvent in the GUI, 2026-11-26 and
+-- 2026-12-12), and a type() == "function" test read every such call as
+-- missing ("no api.engine.config.getModParams" in each GUI read line).
+local function apiCall(a, b, c)
+	local ok, f = pcall(function()
+		local t = api[a][b]
+		if c ~= nil then t = t[c] end
+		return t
+	end)
+	if ok then return f end
+	return nil
+end
+
 -- the switch as the mod params give it here: true / false, or nil and why
 -- they cannot be read; third: the raw value. The same index rule as the
 -- game script's options (registry.options: 2 = on, else the default, off).
 function M.paramRead()
-	if type(api) ~= "table" or type(api.engine) ~= "table" or type(api.engine.config) ~= "table" or
-		type(api.engine.config.getModParams) ~= "function" then return nil, "no api.engine.config.getModParams" end
-	local ok, all = pcall(api.engine.config.getModParams)
+	local getModParams = apiCall("engine", "config", "getModParams")
+	if getModParams == nil then return nil, "no api.engine.config.getModParams" end
+	local ok, all = pcall(getModParams)
 	if not ok then return nil, "getModParams failed: " .. tostring(all) end
 	if type(all) ~= "table" then return nil, "getModParams gave " .. type(all) end
 	local raw = all[registry.MOD_ID]
@@ -72,8 +87,9 @@ end
 -- the GUI script's answer (EV_READ): true, false (an answer without on),
 -- "none" (no answer: nil), nil when the call failed (its error logged once)
 local function scriptOn()
-	if type(api) ~= "table" or type(api.gui) ~= "table" or type(api.gui.fireGuiScriptEvent) ~= "function" then return nil end
-	local ok, res = pcall(api.gui.fireGuiScriptEvent, M.UI_ID, M.EV_READ, {})
+	local fire = apiCall("gui", "fireGuiScriptEvent")
+	if fire == nil then return nil end
+	local ok, res = pcall(fire, M.UI_ID, M.EV_READ, {})
 	if not ok then
 		if not readFailed then
 			readFailed = true
@@ -141,7 +157,7 @@ end
 -- aom_window's rule hint tests: a hint's seen mark cleared, the save's
 -- switch set, the welcome / decade / hint marked seen as a close would
 -- (aom_window/view.lua EV_HINT_RESET / EV_HINTS_SET / EV_SEEN_TEST)
-M.RELAYED = { "industry_spawn_weights.probe", "aom_window.hint_reset", "aom_window.hints_set", "aom_window.seen_test" }
+M.RELAYED = { "industry_spawn_weights.probe", "aom_window.hint_reset", "aom_window.hints_set", "aom_window.seen_test", "industry_closure.attract_skip" }
 
 -- plain values only, as a command takes them: strings, numbers, booleans
 -- and one level of lists / maps of them (ids, tags, a count)

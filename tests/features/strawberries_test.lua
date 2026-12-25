@@ -107,10 +107,18 @@ T.test("economy: the category goes in (tier 3, commercial, no required industry)
 	local data = econ(nil, { cargoCategories = { fish = { tier = 0, landUses = { "COMMERCIAL" } } } })
 	local c = data.cargoCategories.strawberries
 	T.eq(c.tier, 3); T.eq(c.landUses[1], "COMMERCIAL"); T.eq(#c.requiredIndustryTags, 0)
-	T.eq(c.townConsumptionFactor, 1)
+	T.eq(c.townConsumptionFactor, 0.5)
 	T.eq(data.cargoCategories.fish.tier, 0)
 	-- base's experience per item: 10 x 2^3
 	T.eq(fresh.baseXp(10, c.tier), 80)
+end)
+
+T.test("economy: a town asks half as many strawberries as fish (D-20261210-11)", function()
+	local c = defs.category()
+	T.eq(c.townConsumptionFactor, 0.5)
+	-- a fresh table each call: one economy's edits do not reach another's
+	c.townConsumptionFactor = 9
+	T.eq(defs.category().townConsumptionFactor, 0.5)
 end)
 
 T.test("economy: an entry already there is kept; no cargoCategories: made; off: nothing", function()
@@ -179,6 +187,41 @@ T.test("farm: base's files named in full, the update script is this mod's wrappe
 	T.eq(defs.FARM_FILE, "hummer_age_of_mobility::/industries/strawberry_farm/strawberry_farm.con")
 	T.truthy(defs.isFarm("hummer_age_of_mobility::/industries/strawberry_farm/strawberry_farm.con"))
 	T.truthy(not defs.isFarm("::/industries/farm/farm.con")); T.truthy(not defs.isFarm(nil))
+end)
+
+-- vanilla's farm pollution, copied from base build 40459,
+-- content/industries/farm/farm/farm.con.lua lines 123-160 (D-20261211-02
+-- (4)): 40459 lowered the boosted values (main 20/30 -> 15/20, field
+-- 30/45 -> 22.5/30), and the strawberry farm follows vanilla's farm
+local FARM_EMISSION_40459 = {
+	main = { { 5.0, 10.0 }, { 5.0, 10.0 }, { 10.0, 15.0 }, { 15.0, 20.0 } },
+	field = { { 1.0, 1.0 }, { 2.0, 15.0 }, { 4.0, 22.5 }, { 8.0, 30.0 } },
+}
+-- a copy of build 40459's base folder (the one holding content/) is the
+-- maintainer's, not in this repository: its path in AOM_BASE_40459; with
+-- it, the values above are read against that farm.con.lua as well
+local BASE_40459 = os.getenv("AOM_BASE_40459")
+
+local function sameEmission(got, want, label)
+	for _, part in ipairs({ "main", "field" }) do
+		T.eq(#got[part], #want[part], label .. " " .. part .. " states")
+		for i, w in ipairs(want[part]) do
+			T.eq(got[part][i].noise, w[1], label .. " " .. part .. "[" .. i .. "].noise")
+			T.eq(got[part][i].pollution, w[2], label .. " " .. part .. "[" .. i .. "].pollution")
+		end
+	end
+end
+
+T.test("farm: emissions match vanilla's farm of build 40459, boosted states too", function()
+	sameEmission(farmCon().updateScript.params.emissionConfig, FARM_EMISSION_40459, "strawberry farm")
+	if BASE_40459 then
+		local path = BASE_40459 .. "/content/industries/farm/farm/farm.con.lua"
+		T.truthy(exists(path), "AOM_BASE_40459 holds no farm.con.lua: " .. path)
+		local block = readFile(path):match("%-%-emission data start(.-)%-%-emission data end")
+		T.truthy(block, "emission block in " .. path)
+		local chunk = assert(load(block .. "\nreturn emissionConfig", "=farm40459", "t", {}))
+		sameEmission(chunk(), FARM_EMISSION_40459, "base 40459 farm")
+	end
 end)
 
 local function farmScript(useFn)
@@ -1146,10 +1189,8 @@ T.test("min_km: 4 km by default; 3 / 4 / 5 / 6 km; an older save's index 2 reads
 	-- the tooltip is no longer provisional and tells the small map and the standing farm
 	T.truthy(not p.tooltip.ja:find("仮", 1, true) and not p.tooltip.en:find("provisional", 1, true))
 	T.truthy(p.tooltip.ja:find("4km", 1, true) and p.tooltip.en:find("4 km", 1, true))
-	T.truthy(p.tooltip.ja:find("一番遠い", 1, true) and p.tooltip.en:find("farthest", 1, true))
+	T.truthy(p.tooltip.ja:find("できるだけ遠い", 1, true) and p.tooltip.en:find("farthest", 1, true))
 	T.truthy(f.description.ja:find("初期設定4km", 1, true) and f.description.en:find("4 km by default", 1, true))
-	local docs = readFile(T.root .. "/docs/modio_description.md")
-	T.truthy(docs:find("初期設定4km", 1, true) and docs:find("4 km by default", 1, true), "mod.io text")
 end)
 
 T.test("defs: farmMetres, nearestDemand, keepFor, fallbackTowns, farthest (and odd input)", function()

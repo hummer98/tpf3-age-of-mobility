@@ -7,6 +7,7 @@
 -- demanded cargo types as icons (the ones not yet delivered faded), the
 -- count under them, and the effect as base's boosters show theirs.
 local model = require "hummer_age_of_mobility::/features/prosperity_xp/model.lua"
+local number = require "hummer_age_of_mobility::/core/number.lua"
 
 local M = {}
 
@@ -23,7 +24,7 @@ M.STRINGS = {
 	-- a cargo icon's tooltip when the type is not yet delivered steadily
 	card_cargo_missing = { ja = "{1}（まだ安定して届いていない）", en = "{1} (not yet delivered steadily)" },
 	-- the effect's tooltip (the "+x%" under the house icon)
-	card_xp_tip = { ja = "公共交通の到着の経験値", en = "Experience from transit arrivals" },
+	card_xp_tip = { ja = "旅客の到着による町の経験値", en = "Town experience from passenger arrivals" },
 	card_rule = {
 		ja = "{1}か月続けて毎月届き、平均で需要の{2}%以上が届いている貨物の種類（月1回）",
 		en = "Cargo types delivered every month for {1} months, on average at least {2}% of the demand (once a month)",
@@ -75,6 +76,7 @@ end
 
 -- input:
 --   tr(key)    the text of a M.STRINGS key in the player's language
+--   lang       that language, for the figures (core/number.lua)
 --   entry      prosperity_xp's saved entry of the town (nil: none)
 --   level      the town's level as the GUI reads it (nil: unknown)
 --   names(k)   the display name of a cargo key (nil: the key)
@@ -125,7 +127,7 @@ function M.build(input)
 	out.cargos = cargos
 	out.count = M.fill(tr("card_count"), tonumber(e.have) or 0, tonumber(e.need) or 0)
 	out.countTip = M.fill(tr("card_rule"), tuning.months, math.floor(tuning.minShare * 100 + 0.5))
-	out.xp = { label = "+" .. pct .. "%", tooltip = tr("card_xp_tip"), on = mult > 1 }
+	out.xp = { label = "+" .. number.percent(pct, input.lang), tooltip = tr("card_xp_tip"), on = mult > 1 }
 	-- an entry of a town that has gone below the level (it keeps its
 	-- history; the multiplier is then 1)
 	if below then out.note = { text = M.fill(tr("card_below"), tuning.fromLevel, math.floor(level)), class = "aom-note" } end

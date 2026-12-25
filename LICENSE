@@ -24,7 +24,8 @@ SOFTWARE.
 
 The pictures in content/features/era_and_region/art/ and the event pictures
 (content/features/strawberries/event_art.tga,
-content/features/express_fare/event_art.tga and
+content/features/express_fare/event_art.tga,
+content/features/vehicle_emissions/event_art.tga and
 content/features/ship_rework/event_art.tga) are not under the MIT licence
 above. Each keeps its own licence (public domain, CC0, CC BY or CC BY-SA,
 cropped and resized; changed copies of CC BY-SA photos are shared under the

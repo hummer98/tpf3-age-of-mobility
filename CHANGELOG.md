@@ -11,6 +11,343 @@ copies of the same version taken between releases.
 
 ## [Unreleased]
 
+### Added
+- Cargo base charge (on by default): cargo fares get a base charge per
+  item, 1,900 in 1900 money by default (about vanilla's fare for 0.5 km;
+  a setting: 0.25, 0.5 or 1 km) times the price index, added once per
+  item when it reaches its destination, the same for every cargo type.
+  Short hauls earn more per item, so freight between nearby industries
+  falls short of a boost's upkeep less often. Off: as in vanilla.
+- The AoM window's "Statistics" tab (between "Economy" and "Era &
+  region"): the last 12 months. A card on top sums up income, expenses
+  and balance against the 12 months before, with AoM's own share of the
+  expenses; bars compare the modes and the costs (loan interest and
+  vanilla's own subsidies in rows of their own), and the lines making a
+  loss stand beside the best ones, each with a button to its line
+  window. A filter picks one mode. The AoM window is wider for it; the
+  other tabs keep their width.
+- Industries unlocked by the town pyramid (on by default): the towns
+  ranked by level make a pyramid, and as it rises new cargo is unlocked
+  one at a time, the least processed first and vehicles last; its
+  industries then appear on the map, with a notice. Demands from level 5
+  up take unlocked cargo only, also the slots of "Demands past level 11".
+  The AoM window's "Town growth" tab shows what the next unlock needs as
+  a picture at the top, with the cargo it may bring and the levels each
+  town still lacks. Off: as in vanilla.
+- Vehicle pollution and noise: the vehicle shop's detail table shows the
+  value after the rating (e.g. "Good 34", at top speed and 30% power, a
+  train's parts added), and the ratings and bars follow AoM's values.
+- Output boost: tooltips on the trade volume field (its heading, bar,
+  number and "N more" line: what the volume counts and that it builds up
+  only to what the next level needs) and on the boost's "Down to level N"
+  and "Remove" buttons (the trade volume spent is not given back). A raw
+  industry's boost, pollution control and storage keep their texts.
+- Texts in TF3's other eleven languages: German, Spanish, French, Italian,
+  Dutch, Polish, Brazilian Portuguese, Russian, Korean, and Simplified and
+  Traditional Chinese, so the mod speaks all 13 languages of the game. They
+  are AI translations from the Japanese and cover the settings, the windows,
+  the notifications, the events, every era introduction and the mod's
+  description in the game's mod list. The titles of an introduction's
+  sources stay in their own language.
+
+### Changed
+- AoM window, "Getting started" tab: rewritten around the three things
+  that matter most: fast trips, dealing with pollution, and a strategy
+  that changes with the era. It also says where to look when your money
+  keeps falling.
+- AoM window, "Expected speed", "Pollution and industry", "Town growth"
+  and "Economy" tabs: fewer rules, starting with what matters most and
+  saying more about what you can do.
+- AoM window, "Era & region" tab: what differs by region is told in
+  whole sentences, with how to choose the region, where to open earlier
+  introductions, and a hint on what to check in each new decade.
+- AoM window, "Town growth" tab: one table of towns, the lowest rating
+  first, with trip speed, steadily delivered cargo and the experience
+  they give. It replaces the tables on three tabs. Hover the lowest
+  rating of a town, its bar or its icon, to see its value and, except
+  for noise and pollution, what lowers it.
+- AoM window, "Economy" tab: prices and wages are now a graph from 1900
+  on, with this year marked. The vehicle ageing figures are no longer
+  there.
+- The first era introduction tells how fast prices and wages rise
+  without naming the inflation setting's level.
+- Vehicle ageing: the vehicle ages vanilla shows (the statistics'
+  vehicle table and the line window) are those of the powered vehicle the
+  Ageing section shows, so a train with a new locomotive no longer reads
+  as old because of its wagons. With vehicle ageing off, as in vanilla.
+- Crew cost: buses and trucks pay the fixed crew cost at x0.4 and trams
+  at x0.7 (no setting). Trains, ships and planes pay it in full.
+- Crew cost: it now weighs the same against your income at every
+  calendar speed; it used to be four times as heavy at speed 4, a
+  quarter at 0.25 and gone at 0. Nothing changes at speed 1.
+- Price and wage indices: the bank's loan offers follow the price index
+  (the 1900 amount x the index) in place of vanilla's own growth by year,
+  so they follow the inflation level and keep rising past 2020, where
+  vanilla's stop; at "Normal" they stay close to vanilla's until 2020.
+  Interest rates, terms and the limit of four loans at once are
+  unchanged, and loans already taken do not change. With the price index
+  off, as in vanilla. A new offer is rounded to the million, and the
+  offers are left alone when Inflation (USD) is installed.
+- Price and wage indices: the bank's loan offers also grow with the
+  company. When 50% of the last 12 months' fare and freight income
+  exceeds what one offer of each of the four kinds adds up to, the offers
+  are raised so that one of each would add up to about that.
+  The number of loans, the ratio between the four kinds, terms and interest
+  rates are unchanged. Offers already shown and loans already taken do
+  not change; new amounts apply when offers are next made.
+- Vehicle ageing: the running cost past the lifespan no longer stops at
+  x2 after 10 years; it goes up without limit, by 3% of the base
+  running cost for each year past the lifespan. Pollution grows to x2
+  over 10 years (was x1.5) and noise to x1.25 over 5 years (was x1.5
+  over 10), and both stay there. The vehicle window's Ageing section
+  shows the running cost, pollution and noise surcharges separately.
+- Vehicle ageing: the bar in the vehicle window's Ageing section now runs
+  from purchase to the end of the lifespan ("28/35 years") and is shown
+  from the start; once past the lifespan it is full and yellow and the age
+  keeps counting ("66/35 years"). It used to appear only past the lifespan
+  and fill up at pollution's maximum, 10 years later. The bar's tooltip
+  now explains the running cost, pollution and noise surcharges past the
+  lifespan and, for a train or tram set with unpowered vehicles, that
+  their age does not count. The "66 years (lifespan 35 years)" line is gone, and so are,
+  before the lifespan, the "N years left of its lifespan" line and, for
+  rail vehicles, the "Rail vehicles last long" line.
+- Output boost: production rises more at every level, +33%, +66%, +100%,
+  +150%, +200%, +250% and +400% (was +25% to +150%, +300% at level 7), at
+  raw industries too; pollution by level stays the same. Level 5 asks
+  fuel 12% and tools and machines 6% each of the output (was 8%, 2%, 2%),
+  so it no longer asks less cargo in all than level 4.
+- Output boost, levels 3 to 6: a cargo of the level's list that the
+  industry stocks itself (an oil refinery's fuel, a steel mill's coal) is
+  still left out, and its share now goes to the cargo left, so the level
+  asks as much in all as at any other industry (an oil refinery's level 5
+  asks tools and machines 12% each of the output, a steel mill's level 4
+  its building material 16%; its level 7 then keeps level 6's 12% of tools
+  and machines, was 11.1%).
+- Output boost, trade volume: everything an industry ships now counts,
+  also what the boost, a vanilla booster or the worker bonus adds (it was
+  capped at the production capacity, and divided by the boost's factor
+  while the boost ran). The required trade volume is larger to make up
+  for it: 0.5, 1.5, 2.5, 4, 6, 9 and 21 years of the capacity for levels 1
+  to 7 (was 0.5, 1, 1.5, 2, 2.5, 3 and 6). An industry that ships all it
+  makes takes about as long as before; with the worker bonus, sooner.
+- Industry upgrades, a raw industry's boost: vanilla's worker bonus comes
+  with 10 workers arrived, and the boost grows with each worker over 10 up
+  to its full share at half the level's capacity (was nothing until half
+  the capacity, then the full boost).
+- Industry upgrades, a raw industry's boost: its pollution grows with the
+  workers as the boost's production does, none at 10 arrivals and the
+  level's full pollution at its full number of workers (was full from 10).
+- Industry upgrades, a raw industry's boost: the workers row of the
+  industry window's "Boosters" card is now one gauge, with the workers
+  arrived, a bar marked at 10 (vanilla's bonus) and at the boost's full
+  number, and the resulting productivity. Vanilla's row measures the
+  workers against a single number.
+- Strawberry farm: boosted pollution follows vanilla's farm as of game
+  build 40459, lower than before (main building 15 and 20, was 20 and 30;
+  fields 22.5 and 30, was 30 and 45).
+- Strawberries: a town asks half as many as before, no longer as many as
+  fish; a full delivery is worth less experience in step.
+- Era introductions, Europe in the 1960s ("The Beeching Axe"): the text is
+  rewritten sentence by sentence against its sources, the button now reads
+  as the original does ("It was surgery, not mad chopping"), and the
+  AI-generated picture gives way to a photograph of a closed station
+  (Derek McKay, CC BY-SA 2.0, colour corrected).
+- Price and wage indices: passenger wagons and multiple units (not light
+  rail) now have part of their running cost, and the maintenance that
+  follows it, rise with the wage index instead of the price index.
+  Locomotives, cargo wagons and all other vehicles are unchanged, so
+  freight trains cost the same as before.
+- Price and wage indices: less work after loading and at a new year, the
+  more so with many mods installed: the vehicles to reprice are looked up
+  in one pass over the game's models, not two.
+- Express fares: a line is now rated by its average running speed, the
+  straight line between its stops over the time running between them, the
+  stops not counted, so how long passengers take to board no longer moves
+  the rating. The thresholds and the limited express's rate come from a
+  table by decade (in the AoM window's "Expected speed" tab), the same for
+  every cultural region, in place of the era's car speed times a factor
+  with a floor; the setting "Threshold factor" is gone. The limited express
+  asks 55 km/h in the 1900s up to 94 km/h from the 1980s, the express 44 up
+  to 80 km/h (from the 1960s). A line on which no vehicle has run a full
+  lap yet shows no estimate in its line window. The express's +15% and the
+  super express (150 km/h from 1981, +100%) are unchanged.
+- Express fares: the line window no longer shows the section on a kind of
+  line the setting "Lines rated" leaves out (by default buses, trams,
+  ships and planes); it used to say there that the line is not rated.
+  Railway lines with light rail vehicles keep their note.
+- Industry pollution control: fitted at level 1 and raised one level at a
+  time, up to the highest level out by the current year, instead of only
+  the era's newest level. Each level up costs only the difference from the
+  level below, so reaching a level costs the same in total as before;
+  lowering or removing costs nothing and refunds nothing. The industry
+  window names a measure by its level, e.g. "Electrostatic precipitators
+  (level 3)"; the year shows only on the line of the next level, while it
+  is not out yet.
+- Industry pollution control: levels 2, 4 and 6 ask 1.5 times as much of
+  the cargo added last, and no cargo is asked less of at a higher level.
+- Industry pollution control: the levels cut pollution and noise to 70,
+  60, 40, 36, 18, 12 and 3% (were 80, 65, 50, 35, 25, 15 and 3%), and
+  levels 1 and 2 come out in 1910 and 1930 (were 1900 and 1920).
+- Industry attraction: with "Industries unlocked by the town pyramid" on,
+  only the types unlocked so far (in the chain of a cargo the game starts
+  with or of an unlocked one) can be attracted, in both the "Industry
+  attraction" and the "Prospecting" tabs; the rest are greyed with the
+  reason, also when one is on the map already. The reason says to grow
+  the towns, and names the cargo whose unlock opens the type when only one
+  can come first; it is the type's only reason until then.
+- Fresh cargo bonus: the cap counts the items that earned the bonus over
+  the last 12 months per town and cargo type, not over one month.
+  Vanilla's demand is a year's items, so counting each month on its own
+  let up to 12 times the demand earn. Late items do not use up the cap.
+- The industry window: AoM's sections (the upgrades and closure) now come
+  after the vanilla stocks, above the chart, so the tall sections no
+  longer push the stocks to the bottom.
+- Closing and attracting industries, the attraction: a click on a town
+  opens a confirmation dialog in place of the second click; the cost is
+  paid when applied for, and the industry is built on the edge of the
+  town 30 to 45 days later (400 m or more from every town's buildings,
+  at first nearer the town's than any other town's); if no spot takes
+  it, the cost is refunded in full. One attraction at a time for the
+  whole map, shown as a line in its town's window. For a town that
+  cannot be attracted to, the dialog lists every reason.
+- The next attraction: once the industry attracted last has shipped 4
+  years of its capacity (the new setting, 2 to 5), or 5 years after it
+  was built, in place of the flat 5-year cooldown; the setting
+  "Attraction cooldown" is gone.
+- The experience the bonuses add is called town experience everywhere
+  (settings, AoM window, the town window's prosperity section, the mod's
+  description, mod.io page); the setting "Passenger XP by trip speed" is
+  now "Town XP by trip speed", and "Late-game XP by prosperity" is now
+  "Late-game town XP by prosperity".
+- Vehicle ageing: a train or tram set ages by its powered vehicles
+  (locomotives and the powered cars of multiple units); unpowered coaches,
+  wagons and trailers no longer count. The vehicle window's section shows
+  the same age.
+- AoM window, "Era & region" tab: the decade buttons open every decade's
+  introduction from the 1900s to this one, also in a game begun later.
+- Vehicle noise: electric trams and combustion buses now differ by model
+  within an era, in vanilla's order of loud and quiet models (their noise
+  score against the median of their kind at their year, x0.67 to x1.5;
+  models newer than the medians reach at most x1); other mods' models by
+  their own score, or by their vanilla noise when the score is left to the
+  game. Trucks keep one value per drive and year. Combustion
+  engines (road, tram and rail) get a little quieter from 1970, 1990 and
+  2010. The overall noise is set again so that road vehicles average the
+  same as vanilla. Pollution does not change.
+- Vehicle noise: PCC-type trams are quieter, x0.75 (Pittsburgh PCC 1643,
+  Toronto PCC A-7 and Tatra T4; in other mods, electric trams with PCC in
+  their name or file name), announced by an event pop-up of its own in 1945.
+- Industry upgrades, a raw industry's boost: beverages now count as food
+  too, alongside fish, meat, vegetables and canned food, at canned food's
+  amount, on maps whose climate has them.
+- Motor Launch: its empty weight is 30 t (was 8 t), so the store's power
+  per ton is in line with vanilla's fastest ships, no longer nearly three
+  times theirs. Power, capacity and top speed are unchanged.
+- Vehicle lifespans: unpowered tram cars (coaches, wagons and trailers) now
+  take the rail lifespan setting (35 years by default) instead of vanilla's.
+  Powered trams keep vanilla's.
+- Era introductions: opened (or turned to another decade) from the AoM
+  window's decade buttons, the popup no longer plays the fanfare. A new
+  decade's own introduction and event windows still play it.
+- Texts follow the vanilla numbers of build 40459: the settings and the
+  mod description now say the vanilla greenify cuts
+  pollution by 90% (was 80%); the town pollution rating no longer gives
+  the area the total is divided by; the READMEs say a processing plant's
+  pollution rises to about 50 times its idle level and takes about 5,000
+  trees to offset (was 75 times and 7,500).
+- Era introductions: the residents' pollution sensitivity line no longer
+  ends with "It rises no further." in the decade it reaches the modern
+  level. Europe's 2010s line now gives Dieselgate
+  as the reason, the subject of that decade's introduction, and that
+  introduction's text is revised.
+- Wording: small corrections in the settings, the AoM window and the
+  tooltips; the long tooltip on a line's speed is broken into lines, as it
+  ran off the screen. The setting "Industry upgrades (pollution control,
+  boost, storage)" is now "Upgrades (pollution control, boost, storage)".
+- The mod.io page and the mod list's description are rewritten to be
+  shorter, with the same text for each feature in both; the mod.io page now
+  has a section on why the mod was made, before what changes. For the
+  rules in detail, see the AoM window and the settings.
+- The READMEs say the texts are in all 13 languages of the game, and name
+  the industry unlocks, the crew cost, the cargo base charge, the larger
+  loan offers and the noise by model; the PCC event's picture is in LICENSE
+  and the list of picture credits.
+- The About page's and the mod.io page's lines on Speed Limit Tool no longer
+  say that slowing traffic down keeps towns quieter.
+- Express fares: in the tooltip on a line's speed, "Not measured this month"
+  now starts a line of its own, as the month's measurement does.
+- Era introductions: small corrections to the wording and facts of many
+  texts; the English texts of Europe no longer give amounts in yen, and
+  Japanese names are written without macrons (Sogo, Tokaido).
+
+### Removed
+- AoM window: three tables that changed nothing you do: the cars by
+  decade ("Expected speed"), the six town ratings ("Town growth") and
+  the growth by inflation setting ("Economy"). This game's own growth
+  stands under the graph.
+- AoM window, "Era & region" tab: two rules that the table under them
+  says again.
+- Vehicle ageing's three settings (running cost and emissions maxima,
+  years to the maximum); the values above are fixed.
+- The note on which cultural region counts and how a change moves, from
+  the mod.io page's pollution row.
+- The growth tab's row and the prosperity setting's description's clause
+  on cargo delivery experience.
+
+### Fixed
+- Price and wage indices: the upkeep of tracks, roads and signals now rises
+  with the price index at every calendar speed. Once the speed had been
+  changed, the rise was charged twice or not at all, also after going back
+  to speed 1.
+- Greyed buttons (industry upgrades' fit, level down and remove, closing an
+  industry, the AoM window's page turning): their tooltip naming why they
+  cannot be pressed now shows under the mouse (the game shows no tooltip
+  over a disabled button). They keep their grey, and a press does nothing.
+- Vehicle window, express fare section: the line's name is now the button
+  that opens the line's window, as designed (it was plain text: the game's
+  call to open a window is not a Lua function, and a check refused it).
+- AoM notifications (era and region, strawberries, a failed or unpaid
+  industry attraction, the restart notice): they play the
+  notification sound again as they show up (build 40459 no longer plays a
+  default sound for them).
+- Closing an industry: its type is kept from spawning again for 0.5 to 1
+  year, as after vanilla's own closure (build 40459); it can still be
+  attracted meanwhile.
+- Pollution factors: the vanilla emissions update (build 40459) no longer
+  overwrites the saved emissions state with the mod's view, which erased
+  the vanilla greenify records.
+- Pollution factors: a save played on build 40459 before that fix no
+  longer shows the mod's pollution control as vanilla greenify; the
+  mod's records are removed from the emissions state on load.
+- Town pollution rating: it keeps build 40459's formula (the town's area
+  counted as at least 5 km², with no upper limit) in a new game and after
+  a save is loaded again, also with "Pollution factors" off; the game had
+  gone back to the old formula on load.
+- Industry upgrades, a raw industry's boost: it no longer drops for a
+  moment while food is in stock when the game runs slow or fast; once the
+  food runs out, the boost stops about one food cycle later.
+- Industry upgrades, the output boost: a higher level no longer asks less
+  of a cargo than the level below (from level 3, where coal joins, the
+  building material, planks or chemicals of levels 1-2 had shrunk to about
+  a third).
+- Industry upgrades, pollution control and the output boost's cargo
+  (not a raw industry's food): at an industry smaller than the full size,
+  the cargo a level to buy shows is now what the level takes once fitted
+  (it showed the full size's amounts: at the one industry measured, of
+  size 0.54, nearly twice as much).
+- Era introductions: Japanese titles among the sources showed as boxed "?"
+  in the languages whose font has no Japanese characters (English and the
+  other European languages).
+- Industry upgrades: pollution control cuts pollution and noise again, and
+  the output boost's pollution follows its level again; from game build
+  40461 on the game ignored both.
+- AoM window, "Expected speed" tab: the current decade's value on the
+  charts now stands above the plot, where no line runs through it.
+- Vehicle window, the fresh cargo bar: its tooltip now shows with the mouse
+  over the bar's text too.
+- The AoM button at the top left has the size and margin of the buttons
+  beside it; it was wider and sat closer to its neighbour.
+
 ## [0.9.2] - 2026-11-27
 
 ### Changed
