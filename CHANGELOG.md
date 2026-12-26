@@ -11,6 +11,8 @@ copies of the same version taken between releases.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-26
+
 ### Added
 - Extra editions: a newspaper's front page opens once for the company's
   first express, limited express and super express (while the express fares
