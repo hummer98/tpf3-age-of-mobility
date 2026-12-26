@@ -89,6 +89,11 @@ T.test("run-time lines: every key they read is in the catalogue of translatable 
 		local events = require "hummer_age_of_mobility::/features/aom_window/events.lua"
 		for k in pairs(askedKeys("de", function()
 			for _, ev in ipairs(events.ORDER) do events.popup({ event = ev, lang = "de", ui = function(x) return x end }) end
+			local extras = require "hummer_age_of_mobility::/features/aom_window/extras.lua"
+			local function none() return nil end
+			for _, ev in ipairs(extras.ORDER) do
+				extras.popup({ event = ev, lang = "de", company = { marks = {} }, test = {}, ui = function(x) return x end, tierName = none, nameOf = none, pictureOf = none, dateText = none })
+			end
 		end)) do asked[k] = true end
 		local n = 0
 		for k in pairs(asked) do

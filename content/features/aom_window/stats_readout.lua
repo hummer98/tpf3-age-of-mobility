@@ -37,6 +37,8 @@ local function root()
 	if type(st) ~= "table" then return nil, "not read: no state" end
 	return st
 end
+-- (company_readout.lua reads it too)
+M.root = root
 
 -- a feature's options as the core reads them (registry.options on the mod
 -- params; aom_window.lua optionValue's way); nil when unreadable

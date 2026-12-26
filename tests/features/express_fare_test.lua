@@ -2974,3 +2974,54 @@ T.test("not rated kinds: the vehicle window goes by the vehicle and the month's 
 	T.eq(vcard(w, 75).fare, false)
 	T.eq(calls.n, 0, "the stops are not asked")
 end)
+
+T.test("news: the fastest railway line of each tier and of all, for the AoM window; the ratings are not touched by it", function()
+	local w = world()
+	api.res.cargoTypeRep = { getPassengerCargoTypeId = function() return 0 end }
+	local SEATS, FREIGHT = { 120, 0 }, { 0, 40 }
+	api.engine.util.getCalendarDate = function() return { year = 1980, month = 6, day = 9 } end
+	fastLine(w, 1, 85, 1, { capacities = SEATS })
+	fastLine(w, 2, 90, 1, { capacities = SEATS })
+	fastLine(w, 3, 130, 1, { capacities = FREIGHT, modes = TRAIN_MODES })
+	fastLine(w, 4, 125, 1, { capacities = SEATS, carrier = ROAD })
+	fastLine(w, 5, 126, 1, { capacities = SEATS, modes = LIGHTRAIL_MODES })
+	update(T.worker("express_fare", w), w)
+	local n = slice(w).news
+	T.eq(n.month, slice(w).month); T.eq(n.y, 1980); T.eq(n.m, 6); T.eq(n.d, 9)
+	T.eq(n.tiers.express.kmh, 90); T.eq(n.tiers.express.line, "e2")
+	T.eq(n.tiers.limited, nil, "freight, a bus and light rail are no limited express here")
+	T.eq(n.top.kmh, 130, "freight counts for the highest"); T.eq(n.top.line, "e3")
+	T.eq(slice(w).lines["3"].tier, "limited", "rated as before")
+	-- the next month without a new measurement: no news of a line
+	w.gameTime = 11 * MONTH + 1
+	for l = 1, 5 do
+		for _, v in ipairs(w.lineVehicles[l]) do w.components[v].TRANSPORT_VEHICLE.userStopped = true end
+	end
+	update(T.worker("express_fare", w), w)
+	n = slice(w).news
+	T.eq(n.month, slice(w).month)
+	T.eq(n.top, nil); T.eq(next(n.tiers), nil)
+	T.eq(slice(w).lines["2"].tier, "express", "its value is kept all the same")
+end)
+
+T.test("news: the speed is the rated one, smoothed with the month before, not the month's own", function()
+	local w = world()
+	api.res.cargoTypeRep = { getPassengerCargoTypeId = function() return 0 end }
+	fastLine(w, 7, 85, 1, { capacities = { 120, 0 } })
+	update(T.worker("express_fare", w), w)
+	w.gameTime = 11 * MONTH + 1
+	w.components[71], w.entities[71] = nil, nil
+	addVehicle(w, 72, 7, 2, lapFor(20000, 125), { capacities = { 120, 0 } })
+	update(T.worker("express_fare", w), w)
+	local rec, n = slice(w).lines["7"], slice(w).news
+	T.truthy(rec.raw - rec.v > 5, "raw " .. rec.raw .. ", rated " .. rec.v)
+	T.near(n.top.kmh, rec.v, 0.051)
+	T.near(n.tiers[rec.tier].kmh, rec.v, 0.051)
+end)
+
+T.test("news: no line at all: the month alone", function()
+	local w = world()
+	update(T.worker("express_fare", w), w)
+	T.eq(slice(w).news.month, slice(w).month)
+	T.eq(slice(w).news.top, nil)
+end)

@@ -16,9 +16,9 @@
 -- - aom_window.show with { hint = key, test = true }: a rule hint's window
 --   at any time (aom_window/hints.lua), nothing marked seen;
 --   aom_window.hint_reset / hints_set: a hint's seen mark cleared, the
---   hints' switch set; aom_window.seen_test: the welcome, the decade due
---   and a hint marked seen as closing them would (handed to the game
---   script by the AoM button, as below),
+--   hints' switch set; aom_window.seen_test: the welcome, the decade due,
+--   an event or an extra edition and a hint marked seen as closing them
+--   would (handed to the game script by the AoM button, as below),
 -- - the AoM window's and the era popup's line per fold click,
 -- - strawberries.place / strawberries.demand, and its town window card
 --   (with its own developer setting as well),

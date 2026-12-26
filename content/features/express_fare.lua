@@ -35,6 +35,7 @@
 -- introduction names the new threshold in the decades it changes
 -- (era_and_region/texts.lua expressLines).
 local engine = require "hummer_age_of_mobility::/core/engine.lua"
+local world = require "hummer_age_of_mobility::/features/aom_window/company_world.lua"
 local clock = require "hummer_age_of_mobility::/core/clock.lua"
 local text = require "hummer_age_of_mobility::/core/text.lua"
 local region = require "hummer_age_of_mobility::/features/era_and_region/region.lua"
@@ -294,7 +295,7 @@ end
 -- One line this month: { key, name, n (stops), points, straight (m),
 -- carrier, vehicles (ids), total, used, laps (with the stops, game ms),
 -- sums (the time running, game s), speed (km/h: straight / sum, nil
--- without), lap, sum (medians), lightrail (light rail vehicles), modesUnread
+-- without), counted (the ids of the used ones), lap, sum (medians), lightrail (light rail vehicles), modesUnread
 -- (vehicles whose modes could not be read), rail (a railway line: the
 -- super tier's) }; why counts the vehicles not used by reason into
 -- excluded. nil when the line cannot be read.
@@ -307,7 +308,7 @@ local function sampleLine(line, now, excluded, modes)
 	if lc == nil then return nil end
 	local stops = engine.vec(field(lc, "stops"))
 	local n = engine.maxn(stops)
-	local out = { key = tostring(line), line = line, n = n, total = 0, used = 0, laps = {}, sums = {}, lightrail = 0, modesUnread = 0 }
+	local out = { key = tostring(line), line = line, n = n, total = 0, used = 0, laps = {}, sums = {}, counted = {}, lightrail = 0, modesUnread = 0 }
 	local ok, list = pcall(function() return api.engine.system.transportVehicleSystem.getLineVehicles(line) end)
 	local vehicles = ok and engine.vec(list) or {}
 	out.vehicles = vehicles
@@ -360,6 +361,7 @@ local function sampleLine(line, now, excluded, modes)
 			excluded[why] = (excluded[why] or 0) + 1
 		else
 			out.used = out.used + 1
+			out.counted[out.used] = vehicles[i]
 			out.laps[#out.laps + 1] = lap
 			out.sums[#out.sums + 1] = sum
 			if not out.newest or newest > out.newest then out.newest = newest end
@@ -569,6 +571,30 @@ local function round1(v)
 	return v and math.floor(v * 10 + 0.5) / 10 or nil
 end
 
+-- What the month's rating is to the company (aom_window/company.lua: its
+-- milestones and its highest average running speed): the fastest railway
+-- line of each tier that carries passengers, and the fastest railway line
+-- of all, of those measured this month (samples, the fastest first). Kept
+-- in the slice for the AoM window's game script; the ratings and the fares
+-- do not read it.
+local function newsOf(samples, month)
+	local date = world.date()
+	local news = { month = month, y = date.y, m = date.m, d = date.d, tiers = {} }
+	local function entry(smp)
+		local e = world.usual(smp.counted)
+		e.kmh, e.line = round1(smp.rec.v), world.lineName(smp.line)
+		return e
+	end
+	for _, smp in ipairs(samples) do
+		local tier = smp.rec.tier
+		if smp.rail == true and smp.rec.raw then
+			news.top = news.top or entry(smp)
+			if tier and smp.passengers and not news.tiers[tier] then news.tiers[tier] = entry(smp) end
+		end
+	end
+	return news
+end
+
 local function measure(ctx, s, month)
 	-- without a year the threshold would be 1900's and might be off by
 	-- decades: the month waits for a readable year
@@ -647,6 +673,7 @@ local function measure(ctx, s, month)
 			smp.freqLap = frequencyLap(smp.line, smp.total)
 		end
 	end
+	s.news = newsOf(samples, month)
 	s.month, s.lines, s.express, s.other, s.freight = month, newLines, express, other, next(freight) and freight or nil
 	-- year: read by events.lua and ship_rework; decade: the row of
 	-- model.DECADES rated with
@@ -726,7 +753,8 @@ F.gameScript = {
 	-- read); other: { [line] = true (the setting) or "lightrail" } lines
 	-- not rated; th: the month's thresholds (what the line window shows;
 	-- limitedMult and super added, read from the year's row when missing;
-	-- decade from D-20261201-12).
+	-- decade from D-20261201-12); news: the month's fastest railway lines
+	-- (newsOf, for the AoM window).
 	-- The fields only added: a save of before reads as it did
 	stateVersion = 1,
 	init = init,

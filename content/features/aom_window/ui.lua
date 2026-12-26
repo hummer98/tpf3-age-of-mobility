@@ -6,6 +6,7 @@ local M = {}
 
 local logo = require "hummer_age_of_mobility::/features/aom_window/logo.lua"
 local cardUi = require "hummer_age_of_mobility::/features/aom_window/card_ui.lua"
+local paperUi = require "hummer_age_of_mobility::/features/aom_window/paper_ui.lua"
 local statsUi = require "hummer_age_of_mobility::/features/aom_window/stats_ui.lua"
 local valuesUi = require "hummer_age_of_mobility::/features/aom_window/values_ui.lua"
 
@@ -126,6 +127,24 @@ local function eras(b, snap, cb, out)
 			out[#out + 1] = row(b, line)
 			line = {}
 		end
+	end
+end
+
+-- the buttons that open a one-off event's window or an extra edition again
+-- (view.lua "again": the rows as they fit), looking as the decades'
+local function again(b, blk, cb, out)
+	out[#out + 1] = text(b, blk.hint, "aom-small, font-scale-annotation")
+	for _, list in ipairs(blk.rows) do
+		local line = {}
+		for i, e in ipairs(list) do
+			local key = e.key
+			line[i] = b.Button{
+				meta = { class = "aom-decade, " .. M.SECONDARY },
+				content = text(b, e.label, "aom-decade-text"),
+				onClick = function() if cb.onAgain then cb.onAgain(key) end end,
+			}
+		end
+		out[#out + 1] = row(b, line)
 	end
 end
 
@@ -700,6 +719,8 @@ function M.tabContent(b, snap, tab, cb, sel)
 			tableBlock(b, blk, out)
 		elseif blk.kind == "eras" then
 			eras(b, snap, cb, out)
+		elseif blk.kind == "again" then
+			again(b, blk, cb, out)
 		elseif blk.kind == "check" then
 			-- base's CheckBox (builtin.lua: value 0 / 1, onValueChange), in a
 			-- box of ours for its margins (it takes no meta). Its value:
@@ -838,7 +859,7 @@ function M.content(b, snap, sel, cb)
 	local inner
 	if type(tab.stats) == "table" then
 		-- the statistics tab: its tables (stats_ui.lua) on the wide page
-		inner = scroll(b, statsUi.content(b, tab.stats, sel, cb, M), true, true)
+		inner = scroll(b, statsUi.content(b, tab.stats, sel, cb, M, tab.records), true, true)
 	else
 		inner = scroll(b, M.tabContent(b, snap, tab, cb, sel), #nav == 0)
 	end
@@ -1043,6 +1064,8 @@ function M.eraPopup(b, pop, cb, sel)
 	end
 	local parts = {}
 	local function add(fn) parts[#parts + 1] = fn end
+	-- an extra edition's front page in the picture's place
+	if pop.paper then add(function() return paperUi.paper(b, pop.paper) end) end
 	if pop.image then
 		add(function() return b.ImageView{ meta = { class = "aom-era-image" }, path = pop.image, scaling = b.type.ImageViewScaling and b.type.ImageViewScaling.AutoFit or nil } end)
 		-- its credit always in sight under it, not in a tooltip: for a
@@ -1059,7 +1082,9 @@ function M.eraPopup(b, pop, cb, sel)
 		else
 			-- the background right under the heading, without a title of
 			-- its own (the design); the other sections with theirs
-			if sec.key ~= "background" then add(function() return M.sectionTitle(b, sec.label, "aom-era-title", "aom-era-label") end) end
+			if sec.plain then
+				add(function() return text(b, sec.label, "aom-xt-title, font-scale-headline") end)
+			elseif sec.key ~= "background" then add(function() return M.sectionTitle(b, sec.label, "aom-era-title", "aom-era-label") end) end
 			local cls = sec.key == "systems" and "aom-era-text, aom-era-item" or "aom-era-text"
 			for _, l in ipairs(sec.lines or {}) do add(function() return text(b, l, cls) end) end
 		end

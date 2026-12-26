@@ -1,5 +1,5 @@
 -- A text's width in UI px, for the names whose place in the window is too
--- narrow for some (values_view.lua breakName): the game clips a word wider
+-- narrow for some (values_view.lua breakName, extras.lua): the game clips a word wider
 -- than its column, and we know no call of its for a text's width. The sum of
 -- the advance widths: the game draws no kerning (e2e pictures, 144 lines in
 -- 13 languages: within 1.3 px of the sum).
@@ -34,6 +34,63 @@ function M.px(s, lang, size)
 		u = u + (f[0x20][cp - 0x1F] or f[0xA0][cp - 0x9F] or f[0x400][cp - 0x3FF] or f.other)
 	end
 	return u * size / f.em
+end
+
+-- For names cut at the end of their line (M.fit) the width as it is drawn;
+-- M.px, which counts these wide, stays as the town names' breaks have it.
+-- The advance widths of the punctuation from U+2010 a name may have, and of
+-- a Hangul syllable (the same in the four Noto Sans CJK fonts)
+M.DRAWN = {
+	lato = { [0x2010] = 743, [0x2013] = 1160, [0x2014] = 1587, [0x2018] = 428, [0x2019] = 427, [0x201A] = 431, [0x201C] = 731, [0x201D] = 731,
+		[0x201E] = 735, [0x2022] = 1160, [0x2026] = 1500 },
+	noto = { [0x2010] = 322, [0x2013] = 500, [0x2014] = 1000, [0x2018] = 175, [0x2019] = 175, [0x201A] = 250, [0x201C] = 359, [0x201D] = 359,
+		[0x201E] = 416, [0x2022] = 376, [0x2026] = 791, hangul = 920 },
+}
+local SMALLER = { ko = true, zh_CN = true, zh_TW = true }
+
+-- the size a font size is drawn at: Korean and Chinese at 0.81 of it, to the
+-- nearest half (measured on e2e pictures, build 40464; the era introductions
+-- had 12 at 10, not 9.5: the wider one is taken)
+function M.drawnSize(size, lang)
+	if not SMALLER[lang] then return size end
+	return size == 12 and 10 or math.floor(size * 0.81 * 2 + 0.5) / 2
+end
+
+local LETTER = "[%z\1-\127\194-\244][\128-\191]*"
+
+-- the width of s as it is drawn at a font size in the regular font of lang
+function M.drawn(s, lang, size)
+	local kind = l10n.hasCjkFont(lang) and "noto" or "lato"
+	local own, em = M.DRAWN[kind], M.FONTS[kind].em
+	size = M.drawnSize(size, lang)
+	local w = 0
+	for ch in s:gmatch(LETTER) do
+		local cp = #ch == 3 and (ch:byte() - 0xE0) * 4096 + (ch:byte(2) - 0x80) * 64 + ch:byte(3) - 0x80 or nil
+		local u = cp and (own[cp] or cp >= 0xAC00 and cp <= 0xD7A3 and own.hangul)
+		w = w + (u and u * size / em or M.px(ch, lang, size))
+	end
+	return w
+end
+
+-- room a line keeps free: the game's lines were within 1.3 of the sum (above)
+M.SLACK = 2
+
+-- s in one line no wider than w: as it is when it fits, else its beginning
+-- and an ellipsis (the game cuts a line at the edge, in the middle of a
+-- letter, and shows no sign of it). nil stays nil
+function M.fit(s, lang, size, w)
+	w = w - M.SLACK
+	if s == nil or M.drawn(s, lang, size) <= w then return s end
+	local list = {}
+	for ch in s:gmatch(LETTER) do list[#list + 1] = ch end
+	-- (not UTF-8: nothing to cut safely)
+	if table.concat(list) ~= s then return s end
+	local out
+	repeat
+		list[#list] = nil
+		out = table.concat(list):gsub(" +$", "") .. "…"
+	until #list == 0 or M.drawn(out, lang, size) <= w
+	return out
 end
 
 return M

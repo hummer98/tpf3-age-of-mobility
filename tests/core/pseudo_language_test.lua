@@ -331,6 +331,16 @@ T.test("one-off events and rule hints", function()
 			noneLeft(events.popup({ event = ev, lang = lang, isOn = function() return true end,
 				ui = function(k) return tr(view.ID, k, tabs.UI[k]) end }), lang .. " event " .. ev)
 		end
+		local extras = require(FEATURES .. "aom_window/extras.lua")
+		for _, ev in ipairs(extras.ORDER) do
+			local p = extras.popup({ event = ev, lang = lang, company = { marks = {} }, test = { model = "a" },
+				ui = function(k) return tr(view.ID, k, tabs.UI[k]) end,
+				-- (no text of the mod's own: the tier's name is the line
+				-- window's, the others are the game's or the player's)
+				tierName = function() return "" end, nameOf = function() return "" end, pictureOf = function() return "" end, dateText = function() return "" end })
+			p.paper.form, p.paper.line = nil, nil -- the layout's word; the sample line's name
+			noneLeft(p, lang .. " extra edition " .. ev)
+		end
 		local n = 0
 		for _, key in ipairs(hints.ORDER) do
 			n = n + 1

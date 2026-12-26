@@ -36,12 +36,17 @@ local live = require "hummer_age_of_mobility::/features/aom_window/live.lua"
 local clock = require "hummer_age_of_mobility::/core/clock.lua"
 local perf = require "hummer_age_of_mobility::/core/perf.lua"
 local engine = require "hummer_age_of_mobility::/core/engine.lua"
+local state = require "hummer_age_of_mobility::/core/state.lua"
 local fresh = require "hummer_age_of_mobility::/features/aom_window/fresh.lua"
 local eraModels = require "hummer_age_of_mobility::/features/aom_window/era_models.lua"
 local priceIndex = require "hummer_age_of_mobility::/core/price_index.lua"
 local devTests = require "hummer_age_of_mobility::/features/dev_tests/switch.lua"
 local events = require "hummer_age_of_mobility::/features/aom_window/events.lua"
+local extras = require "hummer_age_of_mobility::/features/aom_window/extras.lua"
 local hints = require "hummer_age_of_mobility::/features/aom_window/hints.lua"
+local company = require "hummer_age_of_mobility::/features/aom_window/company.lua"
+local companyWorld = require "hummer_age_of_mobility::/features/aom_window/company_world.lua"
+local companyLook = require "hummer_age_of_mobility::/features/aom_window/company_look.lua"
 local vehicleNames = require "hummer_age_of_mobility::/features/aom_window/vehicle_names.lua"
 local stats = require "hummer_age_of_mobility::/features/aom_window/stats.lua"
 local statsLive = require "hummer_age_of_mobility::/features/aom_window/stats_live.lua"
@@ -87,6 +92,7 @@ for k, t in pairs(view.aboutStrings()) do F.strings[k] = t end
 -- events' windows), for the translation files
 F.runtimeStrings = { ended_line = view.ENDED.line, ended_row = view.ENDED.row, chart_unit = view.CHART_UNIT }
 for k, t in pairs(events.runtimeStrings()) do F.runtimeStrings[k] = t end
+for k, t in pairs(extras.runtimeStrings()) do F.runtimeStrings[k] = t end
 -- the names in the sale-end rows, the statistics tab's amounts, vehicle
 -- ageing's numbers in the rules
 for k, t in pairs(vehicleNames.runtimeStrings()) do F.runtimeStrings[k] = t end
@@ -148,7 +154,9 @@ local function stateLine(ctx, own, gui)
 		-- told from the log
 		(type(own.events) == "table" and next(own.events) ~= nil and (" events seen=" .. (function()
 			local k = {}
-			for _, key in ipairs(events.ORDER) do if own.events[key] then k[#k + 1] = key end end
+			for _, order in ipairs({ events.ORDER, extras.ORDER }) do
+				for _, key in ipairs(order) do if own.events[key] then k[#k + 1] = key end end
+			end
 			return #k > 0 and table.concat(k, ",") or "?"
 		end)()) or "")
 end
@@ -222,7 +230,7 @@ local function ratingName(r, lang)
 end
 
 -- the player's text size as "small", "medium" or "large"; nil when it cannot
--- be read (values_view.breakName then takes the large one). Builds before
+-- be read (values_view.breakName and extras.popup then take the large one). Builds before
 -- 40456 have no getFontScaleClass, only the setting itself
 local FONT_SCALE = { [0] = "small", "medium", "large" }
 local function fontSize()
@@ -246,12 +254,34 @@ local function due(ctx, withGui)
 	return view.showDue(era and era.pending, own and own.seen, shown)
 end
 
--- The one-off event (events.lua) due and not marked seen in the save;
--- withGui: also not yet shown in this GUI session
+-- a window opened once per save: a one-off event's or an extra edition's
+local function eventKey(key) return (events.valid(key) or extras.valid(key)) and key or nil end
+
+-- the company's table as the GUI reads it from the save
+local function companyOf(ctx)
+	local own = ctx.gameState and ctx.gameState:get() or nil
+	return company.clean(type(own) == "table" and own.company or nil)
+end
+
+-- The one-off event (events.lua) due and not marked seen in the save, or
+-- after them the extra edition (extras.lua); withGui: also not yet shown in
+-- this GUI session
 local function eventDue(ctx, withGui)
 	local own = ctx.gameState and ctx.gameState:get() or nil
 	local shown = withGui and ctx.guiState:get().events or nil
-	return events.due(ctx.isOn, ctx.peek, type(own) == "table" and own.events or nil, shown)
+	local seen = type(own) == "table" and own.events or nil
+	return events.due(ctx.isOn, ctx.peek, seen, shown) or extras.due(companyOf(ctx), ctx.isOn("express_fare") == true, seen, shown)
+end
+
+-- whether a one-off event or an extra edition has come in this game, seen
+-- or not (s: the slice, in the game script). One that has not must not be
+-- marked by a test: it would never open
+local function eventCome(ctx, s, key)
+	for _, k in ipairs(events.past(ctx.isOn, ctx.peek)) do if k == key then return true end end
+	for _, e in ipairs(company.editions(company.clean(s.company), ctx.isOn("express_fare") == true)) do
+		if extras.MARK[key] == e.key then return true end
+	end
+	return false
 end
 
 -- reading the player's depots on the main thread: one line when a read
@@ -509,8 +539,38 @@ local function popup(ctx, param)
 	})
 end
 
+-- what an extra edition's names are made of
+local function extraWords(lang)
+	return {
+		lang = lang,
+		ui = function(key) return text.get(view.ID, key, tabs.UI[key], lang) end,
+		-- the tiers as the line window names them
+		tierName = function(tier)
+			local f = model(registry.modulePath("express_fare"))
+			local key = "line_tier_" .. tier
+			return text.get("express_fare", key, f and f.strings[key], lang)
+		end,
+		nameOf = companyWorld.nameOf, pictureOf = companyWorld.pictureOf, dateText = companyWorld.dateText,
+	}
+end
+
+-- an extra edition's window (extras.popup, the era popup's shape)
+local function extraPopup(ctx, param)
+	local input = extraWords(text.language())
+	input.event, input.company, input.font = param.event, companyOf(ctx), fontSize()
+	if param.test then
+		local t = type(param.view) == "table" and param.view or {}
+		input.test = { model = type(t.model) == "string" and t.model or companyWorld.someModel(), noPicture = t.picture == false, sample = t.sample == true,
+				vehicle = type(t.vehicle) == "string" and t.vehicle or nil, line = type(t.line) == "string" and t.line or nil }
+	elseif not param.again then
+		input.pending = welcome(ctx) == nil and eventDue(ctx, false) or nil
+	end
+	return extras.popup(input)
+end
+
 -- a one-off event's window (events.popup, the era popup's shape)
 local function eventPopup(ctx, param)
+	if extras.valid(param.event) then return extraPopup(ctx, param) end
 	local lang = text.language()
 	return events.popup({
 		lang = lang,
@@ -520,7 +580,8 @@ local function eventPopup(ctx, param)
 		-- marked seen in the save when the window closes; only once the
 		-- welcome is out of the way, as a decade; never for the test
 		-- event's window (dev_tests: it marks nothing)
-		pending = not param.test and welcome(ctx) == nil and eventDue(ctx, false) or nil,
+		-- (nor for one opened again by its button)
+		pending = not param.test and not param.again and welcome(ctx) == nil and eventDue(ctx, false) or nil,
 	})
 end
 
@@ -531,7 +592,7 @@ local function snapshot(ctx, param)
 		local lang = text.language()
 		return hints.popup(param.hint, function(key, fallback) return text.get(view.ID, key, fallback, lang) end, param.test == true, lang)
 	end
-	if type(param) == "table" and param.popup and events.valid(param.event) then return eventPopup(ctx, param) end
+	if type(param) == "table" and param.popup and eventKey(param.event) then return eventPopup(ctx, param) end
 	if type(param) == "table" and param.popup then return popup(ctx, param) end
 	local snap = windowSnapshot(ctx)
 	-- what the statistics tab draws, for the readout (stats_live.shown),
@@ -560,6 +621,7 @@ windowSnapshot = function(ctx)
 	if fresh and t1 then
 		ctx.log.over("towns read ms", math.floor((t1 - t0) / 100 + 0.5) / 10, SLOW_READ_MS, #towns .. " towns")
 	end
+	local own, tiersOn, words = companyOf(ctx), ctx.isOn("express_fare") == true, extraWords(lang)
 	return view.snapshot({
 		lang = lang,
 		tr = tr,
@@ -600,6 +662,10 @@ windowSnapshot = function(ctx)
 		express = ctx.peek("express_fare"),
 		-- the statistics tab's figures (nil before the reader's first)
 		stats = statsCache,
+		-- the company's records over them
+		records = extras.records(own, tiersOn, words),
+		-- the era tab's buttons that open a window again
+		again = { events = events.buttons(ctx.isOn, ctx.peek, lang), extras = extras.buttons(own, tiersOn, words) },
 		texts = model("hummer_age_of_mobility::/features/era_and_region/texts.lua"),
 		region = model("hummer_age_of_mobility::/features/era_and_region/region.lua"),
 		welcome = w == "show" or w == "open",
@@ -618,7 +684,7 @@ end
 local function recordSeen(ctx, param)
 	local d = tonumber(param.decade)
 	local w = param.welcome == true
-	local ev = events.valid(param.event) and param.event or nil
+	local ev = eventKey(param.event)
 	local hint = hints.valid(param.hint) and param.hint or nil
 	if not d and not w and not ev and not hint then return false end
 	local s = ctx.state:get()
@@ -668,6 +734,53 @@ local function recordSeen(ctx, param)
 	return true
 end
 
+-- one line for a milestone decided: six a game at most
+local function sayMilestone(ctx, c, key)
+	local mark = c.marks[key]
+	ctx.log.info(string.format("milestone %s: %.1f km/h on %s-%s-%s, %s, line %s", key, mark.kmh, tostring(mark.y), tostring(mark.m),
+		tostring(mark.d), tostring(mark.name), tostring(mark.line)))
+end
+
+-- The company's top speed (company_look.lua), at every update: the fastest
+-- moment of a run lasts no longer. The state is written only when a record,
+-- a run or a milestone changed, and every few seconds for the reading's
+-- own figures.
+-- lookWritten: this worker's last look was saved. The write comes at the
+-- end of that update, so its time is told at the next one
+local lookWritten = false
+local function lookAtTrains(ctx, now)
+	if lookWritten then
+		lookWritten = false
+		companyLook.wrote(state.writeUs)
+	end
+	local s = nil
+	local c, keys = companyLook.look(now, function()
+		s = ctx.state:get()
+		if ctx.state:broken() then return nil end
+		return company.clean(s.company)
+	end)
+	if not c then return end
+	s.company = c
+	ctx.state:set(s)
+	lookWritten, state.timeWrite, state.writeUs = true, true, nil
+	for _, key in ipairs(keys) do sayMilestone(ctx, c, key) end
+end
+
+-- The month's ratings (express_fare's slice.news) taken into the company's
+-- milestones and its highest average running speed, once a month
+local function takeRatings(ctx, s, now)
+	if ctx.isOn("express_fare") ~= true or ctx.state:broken() then return end
+	local month = companyWorld.month(now)
+	if month == nil or type(s.company) == "table" and s.company.rated == month then return end
+	local x = ctx.peek("express_fare")
+	local c = company.clean(s.company)
+	local key, changed = company.rate(c, type(x) == "table" and x.news or nil)
+	if not changed then return end
+	s.company = c
+	ctx.state:set(s)
+	if key then sayMilestone(ctx, c, key) end
+end
+
 F.gameScript = {
 	-- EV_SEEN comes from the window as a command; READ and SHOWN are GUI
 	-- events (fireGuiScriptEvent), which reach guiHandleEvent only when the
@@ -675,22 +788,25 @@ F.gameScript = {
 	-- EV_HINTS (the welcome page's check) and the two hint test events
 	-- (relayed by the AoM button, dev_tests) come as commands too
 	-- EV_STATS (the statistics tab on screen or not) is a GUI event as READ
-	events = { view.EV_SEEN, view.EV_READ, view.EV_SHOWN, view.EV_HINTS, view.EV_HINT_RESET, view.EV_HINTS_SET, view.EV_SEEN_TEST, view.EV_STATS },
+	events = { view.EV_SEEN, view.EV_READ, view.EV_SHOWN, view.EV_HINTS, view.EV_HINT_RESET, view.EV_HINTS_SET, view.EV_SEEN_TEST, view.EV_STATS, view.EV_LOOK_RESET },
 	stateVersion = 1,
 	-- seen: the newest decade the popup has shown by itself and was closed on
 	-- welcome: nil (not decided yet), "due", "seen" (closed), "skip" (a save
 	-- AoM was in before); a field added to version 1, so no migration
 	-- events: { [event key] = true } for the one-off events closed
-	-- (events.lua), also added to version 1
+	-- and the extra editions (events.lua, extras.lua), also added to version 1
 	-- hintsOn: the rule hints' switch (the mod setting "hints" copied by
 	-- the first update, then the player's), hints: { [hint key] = true } for
 	-- the rule hints closed (hints.lua); added to version 1 as well: a new
 	-- version would wipe every seen mark
+	-- company: the records and milestones (aom_window/company.lua), also
+	-- added to version 1
 	init = function(_ctx)
 		return {}
 	end,
 	update = function(ctx, _dt)
 		local now = engine.gameTime()
+		lookAtTrains(ctx, now)
 		if now ~= nil and lastDecide ~= nil and now >= lastDecide and now - lastDecide < DECIDE_EVERY_MS then return end
 		lastDecide = now
 		local s = ctx.state:get()
@@ -701,6 +817,7 @@ F.gameScript = {
 			lastGameLine = line
 			ctx.log.info("game state " .. line)
 		end
+		takeRatings(ctx, s, now)
 		-- the rule hints' switch starts as the mod setting, copied once: a
 		-- later change of the setting does not turn the save's own switch
 		if s.hintsOn == nil and not ctx.state:broken() then
@@ -756,6 +873,16 @@ F.gameScript = {
 			end
 			return nil
 		end
+		if name == view.EV_LOOK_RESET then
+			if not devTests.on(ctx) then return nil end
+			local s = ctx.state:get()
+			if ctx.state:broken() then return nil end
+			s.company = company.clean(s.company)
+			companyLook.zero(s.company, engine.gameTime() or 0)
+			ctx.state:set(s)
+			ctx.log.info("company records: reading times set to zero (test)")
+			return nil
+		end
 		if name == view.EV_SEEN_TEST then
 			if not devTests.on(ctx) then return nil end
 			local d = nil
@@ -766,10 +893,19 @@ F.gameScript = {
 				if not d and y then d = math.floor(y / 10) * 10 end
 			end
 			local p = { decade = d, welcome = param.welcome == true or nil, hint = hints.valid(param.hint) and param.hint or nil, via = "test" }
+			local ev = eventKey(param.event)
+			if ev and not ctx.state:broken() then
+				if eventCome(ctx, ctx.state:get(), ev) then
+					p.event = ev
+				else
+					ctx.log.info("seen_test: event " .. ev .. " has not come in this game, not marked")
+				end
+			end
 			if not recordSeen(ctx, p) then return nil end
 			local parts = {}
 			if p.welcome then parts[#parts + 1] = "welcome" end
 			if d then parts[#parts + 1] = "era " .. tostring(d) end
+			if p.event then parts[#parts + 1] = "event " .. p.event end
 			if p.hint then parts[#parts + 1] = "hint " .. p.hint end
 			ctx.log.info("seen_test: " .. table.concat(parts, ", ") .. " recorded")
 			return nil
@@ -902,7 +1038,7 @@ F.gui = {
 				end
 				return { hintReset = hr }
 			end
-			local ev = type(param) == "table" and events.valid(param.event) and param.event or nil
+			local ev = type(param) == "table" and eventKey(param.event) or nil
 			if ev then
 				local g = ctx.guiState:get()
 				g.events = type(g.events) == "table" and g.events or {}

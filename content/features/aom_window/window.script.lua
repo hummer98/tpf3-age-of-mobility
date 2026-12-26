@@ -20,7 +20,8 @@
 -- when a new decade is to be introduced (the popup opens), or
 -- { welcome = true } when the welcome page is (the AoM window opens on it;
 -- once per save, before any decade), or { event = <key> } when a one-off
--- event is (aom_window/events.lua: the popup opens on it, after any decade),
+-- event or an extra edition is (aom_window/events.lua, extras.lua: the
+-- popup opens on it, after any decade),
 -- or { hint = <key> } when a rule hint is (aom_window/hints.lua: a small
 -- window of its own, AoMRuleHint, last of all).
 local react = ug_require "::/gui/main/react.lua"
@@ -29,6 +30,7 @@ local main_mod_button_area = ug_require "::/gui/main/main_mod_button_area.tl"
 local view = require "hummer_age_of_mobility::/features/aom_window/view.lua"
 -- plain data (no api, no react): the known one-off events
 local events = require "hummer_age_of_mobility::/features/aom_window/events.lua"
+local extras = require "hummer_age_of_mobility::/features/aom_window/extras.lua"
 local hints = require "hummer_age_of_mobility::/features/aom_window/hints.lua"
 local ui = require "hummer_age_of_mobility::/features/aom_window/ui.lua"
 local statsView = require "hummer_age_of_mobility::/features/aom_window/stats_view.lua"
@@ -78,6 +80,15 @@ local popupEventPending = nil
 -- pending mark, so it is never marked seen (not even when a decade's real
 -- SHOW over it ends the test view), until the event's real SHOW
 local popupEventTest = false
+-- what the test event asked of an extra edition's window ({ sample, picture,
+-- model, vehicle, line }: extras.lua popup's test)
+local popupEventView = nil
+-- the event window was opened by its button in the era tab: its reads ask
+-- for no pending mark either, and the event's own SHOW waits until it is
+-- closed (so the marks and the queue stay as they were)
+local popupAgain = false
+
+local function knownEvent(key) return events.valid(key) or extras.valid(key) end
 -- the decade of the last SHOW followed ("welcome" for the welcome): SHOW
 -- comes every second until the GUI script has the "shown" answer, and must
 -- not pull the player back each time
@@ -180,7 +191,7 @@ local POPUP_OPEN = { new = "vehicles", vehicles = "vehicles", retired = "ended",
 -- tooltip (seen only under the mouse). Nothing goes to the game script or
 -- the GUI script: no "shown", no "seen" when it closes (a popup it did not
 -- open itself keeps its own marks). Returns whether p was one.
-local openPopup, popupTestView, readPopup
+local openPopup, popupTestView, readPopup, openAgain
 -- a decade shown for real (the GUI script's SHOW, a decade button) over a
 -- popup the test opened: it counts as shown again (marked seen on close),
 -- from its first part (the review: else it never got marked and came back
@@ -332,7 +343,8 @@ local statsTestFilter, statsTestLine
 -- the popup's snapshot of a decade, or of the one-off event ev (then d is
 -- not read); nil when there is none to show
 function readPopup(d, ev)
-	local param = ev and { popup = true, event = ev, test = popupEventTest or nil } or { popup = true, decade = d }
+	local param = ev and { popup = true, event = ev, test = popupEventTest or nil, view = popupEventTest and popupEventView or nil,
+		again = popupAgain or nil } or { popup = true, decade = d }
 	local ok, res = pcall(api.gui.fireGuiScriptEvent, view.UI_ID, view.EV_READ, param)
 	if ok and type(res) == "table" and ev and res.event == ev then
 		popupSnap = res
@@ -398,15 +410,15 @@ local function closePopup(via)
 	else
 		markSeen({ pending = popupPending, event = popupEventPending }, via or "window")
 	end
-	popupPending, popupEventPending, popupEventTest = nil, nil, false
+	popupPending, popupEventPending, popupEventTest, popupAgain = nil, nil, false, false
 	local w = windowApi()
 	if w then pcall(w.removeAllWindows, AoMEraPopup) end
 end
 
 -- opens the popup on decade d (or the one-off event ev, events.lua), or
 -- turns the open one to it; quiet: no fanfare (a decade button,
--- D-20261210-02)
-function openPopup(d, ev, quiet)
+-- D-20261210-02); again: by the event's button (popupAgain)
+function openPopup(d, ev, quiet, again)
 	ev = type(ev) == "string" and ev or nil
 	d = not ev and tonumber(d) or nil
 	if not d and not ev then return false end
@@ -420,7 +432,8 @@ function openPopup(d, ev, quiet)
 		-- the welcome was up has no pending mark yet, and the SHOW that
 		-- follows the welcome must give it one (else it comes after every load)
 		local turned = d ~= popupDecade or ev ~= popupEvent
-		if turned then popupSel = { open = {} } end
+		-- (one open by itself stays so when its button is pressed too)
+		if turned then popupSel, popupAgain = { open = {} }, again == true end
 		popupDecade, popupEvent = d, ev
 		if popupRefresh then popupRefresh() end
 		pcall(w.moveSingletonWindowToFront, AoMEraPopup)
@@ -428,7 +441,7 @@ function openPopup(d, ev, quiet)
 		return true
 	end
 	popupDecade, popupEvent, popupSnap, popupPending, popupEventPending = d, ev, nil, nil, nil
-	popupSel = { open = {} }
+	popupSel, popupAgain = { open = {} }, again == true
 	local ok, err = pcall(function()
 		w.addSingletonWindow(AoMEraPopup, {})
 		w.moveSingletonWindowToFront(AoMEraPopup)
@@ -440,6 +453,17 @@ function openPopup(d, ev, quiet)
 	popupOpen = true
 	if not quiet then fanfare() end
 	return true
+end
+
+-- a button of the era tab: the event's window or the extra edition again
+openAgain = function(key)
+	-- asked first: an empty window for one the game cannot show helps nobody
+	local ok, res = pcall(api.gui.fireGuiScriptEvent, view.UI_ID, view.EV_READ, { popup = true, event = key, again = true })
+	if not ok or type(res) ~= "table" or res.event ~= key then
+		return say("again", "no window to open again for " .. tostring(key):sub(1, 32))
+	end
+	popupEventTest = false
+	if openPopup(nil, key, true, true) then endPopupTest() end
 end
 
 -- the hint's snapshot (hints.lua popup through the GUI script); nil when
@@ -780,6 +804,8 @@ AoMWindow = react.RegisterWrapperRecipe("AoM_Window", builtin.Window, function(_
 		onDecade = function(d)
 			if openPopup(d, nil, true) then endPopupTest() end
 		end,
+		-- an event's or an extra edition's button: its window, as quiet
+		onAgain = function(key) openAgain(key) end,
 		onPage = function(n)
 			sel.page = n
 			sel.from = nil
@@ -925,6 +951,7 @@ local function seenTestClose(p)
 	if type(p) ~= "table" then return end
 	if p.welcome == true and windowOpen and (welcomeOpen or (lastSnap and lastSnap.welcome)) then closeWindow("button") end
 	if p.era == true and popupOpen and not popupEvent then closePopup("button") end
+	if knownEvent(p.event) and popupOpen and popupEvent == p.event then closePopup("button") end
 	if hints.valid(p.hint) and hintOpen and hintKey == p.hint then closeHint("button") end
 end
 
@@ -1079,31 +1106,33 @@ local AoM_Button = react.RegisterPluginRecipe(main_mod_button_area.MainModButton
 		-- test = true (dev_tests on: opens it any time, marks nothing)
 		local ev = type(p) == "table" and type(p.event) == "string" and p.event or nil
 		if ev then
-			if p.test then
+			if p.test or p.again then
 				if not devTests.guiOn() then
 					devTests.refuse(view.EV_SHOW .. " (test event)")
 					return
 				end
-				if not events.valid(ev) then
+				if not knownEvent(ev) then
 					local f = log and log.message or print
-					f("[AgeOfMobility] aom_window: test view: no event " .. ev:sub(1, 32) .. " (known: " .. table.concat(events.ORDER, ", ") .. ")")
+					f("[AgeOfMobility] aom_window: test view: no event " .. ev:sub(1, 32) .. " (known: " .. table.concat(events.ORDER, ", ") .. ", " .. table.concat(extras.ORDER, ", ") .. ")")
 					return
 				end
 				if not visible:old() then visible:set(true) end
+				-- as its button in the era tab would (e2e sends no clicks)
+				if p.again then return openAgain(ev) end
 				local fresh = not popupOpen
-				popupEventTest = true
+				popupEventTest, popupEventView = true, { sample = p.sample, picture = p.picture, model = p.model, vehicle = p.vehicle, line = p.line }
 				if openPopup(nil, ev) and fresh then popupTest = true end
 				local f = log and log.message or print
 				f("[AgeOfMobility] aom_window: test view: event " .. ev .. (fresh and "" or " (over the open popup)") .. " (nothing marked seen)")
 				return
 			end
-			if not events.valid(ev) then return end
+			if not knownEvent(ev) then return end
 			if not visible:old() then visible:set(true) end
 			-- a rule hint the player has open: the event waits until it is closed
 			if hintOpen and not hintTest then return end
 			-- another popup open (a decade, read or not): the event waits, the
 			-- GUI script asks again every second until it can open
-			if popupOpen and popupEvent ~= ev then return end
+			if popupOpen and (popupEvent ~= ev or popupAgain) then return end
 			-- open already (the test event's): read again, so the event due
 			-- gets its pending mark
 			popupEventTest = false
@@ -1180,7 +1209,7 @@ end)
 local testing = {
 	state = function() return { open = windowOpen, sel = sel, snap = lastSnap, welcomeOpen = welcomeOpen, welcomeUnsent = welcomeUnsent,
 		popupOpen = popupOpen, popupDecade = popupDecade, popup = popupSnap, popupSel = popupSel,
-		popupEvent = popupEvent, popupTest = popupTest,
+		popupEvent = popupEvent, popupTest = popupTest, popupAgain = popupAgain,
 		hintOpen = hintOpen, hintKey = hintKey, hint = hintSnap, hintTest = hintTest, checks = checks, statsTold = statsTold } end,
 	open = openWindow, close = closeWindow, read = read,
 	openPopup = openPopup, closePopup = closePopup, hide = hideAll, isTestShow = isTestShow,
@@ -1189,7 +1218,7 @@ local testing = {
 		windowOpen, openState, sel, lastSnap, followed, said = false, nil, { tab = nil, page = 1, open = {} }, nil, nil, {}
 		welcomeOpen, welcomeUnsent, swept = false, false, false
 		popupOpen, popupDecade, popupSnap, popupRefresh, popupPending = false, nil, nil, nil, nil
-		popupEvent, popupEventPending, popupEventTest = nil, nil, false
+		popupEvent, popupEventPending, popupEventTest, popupAgain = nil, nil, false, false
 		popupSel = { open = {} }
 		popupTest, popupRedraw = false, nil
 		fanfareFiles, fanfareSaid = nil, false

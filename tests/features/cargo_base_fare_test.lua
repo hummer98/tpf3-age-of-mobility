@@ -131,7 +131,7 @@ T.test("texts: the description, the tooltip, the economy tab's row and list, the
 	T.eq(fares.rows[at + 1].needs[1], "cargo_freshness")
 	local fresh = fares.rows[at + 1]
 	T.eq(fresh.res.ja, "積み込んでから町に届くまでが短いほど、運賃が高くなります（最大{1}）。くわしくは「町の成長」のタブにあります")
-	T.eq(fresh.res.en, "The sooner it reaches a town after loading, the higher the fare (up to {1}). See the \"Town growth\" tab for details")
+	T.eq(fresh.res.en, "The sooner perishable cargo reaches a town after loading, the higher the fare (up to {1}). See the \"Town growth\" tab for details")
 	-- the economy tab's list: after city_flat_fare, before cargo_freshness
 	local ids = {}
 	for _, it in ipairs(eco.features) do ids[#ids + 1] = it.id end

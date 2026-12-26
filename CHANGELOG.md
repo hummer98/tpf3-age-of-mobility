@@ -11,6 +11,34 @@ copies of the same version taken between releases.
 
 ## [Unreleased]
 
+### Added
+- Extra editions: a newspaper's front page opens once for the company's
+  first express, limited express and super express (while the express fares
+  are on) and for its first train to reach 100, 200 and 300 km/h. It shows
+  the train, the line, the speed and the day, with a story from railway or
+  motoring history below. When several of the three express ratings, or
+  several of the three speeds, are reached at once, only the highest of
+  them gets an edition.
+- The AoM window's "Statistics" tab: the company's records, the top speed a
+  train has reached and the highest average running speed of a railway line
+  (while the express fares are on), each with its train, line and year.
+- The AoM window's "Era & region" tab: buttons that open the events and
+  the extra editions of this game again.
+- A Player's Guide in English and Japanese (docs/play_guide.md,
+  docs/play_guide.ja.md), linked from the READMEs and the mod.io page.
+
+### Fixed
+- Texts on vehicle pollution (the AoM window, the settings, the mod
+  description): steam is the dirtiest among land vehicles, not among all
+  vehicles.
+- The mod description says that each industry upgrade has a fitting cost
+  and a monthly upkeep.
+- The AoM window's English: the lines on perishable cargo name the cargo
+  they are about, and the line on steady deliveries reads more clearly.
+- The AoM window's "Town growth" tab: at the medium and large text
+  sizes the Japanese heading "Lowest rating" of the town table stands in one
+  line.
+
 ## [0.10.0] - 2026-12-25
 
 ### Added

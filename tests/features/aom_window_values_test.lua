@@ -13,7 +13,7 @@ local rules = require "hummer_age_of_mobility::/features/industry_unlock/rules.l
 local price = require "hummer_age_of_mobility::/core/price_index.lua"
 local psx = require "hummer_age_of_mobility::/features/passenger_speed_xp/model.lua"
 
-local function words(lang) return function(k) return assert(tabs.UI[k], k)[lang or "en"] end end
+local function words(lang) return function(k) local s = assert(tabs.UI[k], k); return s[lang] or s.en end end
 
 local function mockBuiltin()
 	return setmetatable({ type = { Orientation = { Horizontal = "h", Vertical = "v" } } }, { __index = function(_, name)
@@ -338,6 +338,21 @@ T.test("town names: a word wider than its column breaks inside, by the text size
 	T.eq(b("\255\254" .. ("x"):rep(30), "en", "large"), "\255\254" .. ("x"):rep(30), "not UTF-8: left alone")
 end)
 
+T.test("town names: broken by the wide count, which the extra editions' own does not change", function()
+	-- base's names, as they broke before text_width.lua had M.drawn; its
+	-- smaller Korean and Chinese would leave each of them in one line
+	local b = values.breakName
+	for _, lang in ipairs({ "ko", "zh_CN", "zh_TW" }) do
+		T.eq(b("Североуральск", lang, "large"), "Северо-\nуральск", lang)
+		T.eq(b("Gräfenhainichen", lang, "large"), "Gräfenh-\nainichen", lang)
+		T.eq(b("Casalpusterlengo", lang, "large"), "Casalpu-\nsterlengo", lang)
+		T.eq(b("Swanscombe and Greenhithe", lang, "large"), "Swanscombe\nand Greenhi…", lang)
+	end
+	-- the count itself
+	T.near(textWidth.px("한", "ko", 17), 17); T.near(textWidth.px("–…", "en", 17), 17 * 2 * 2071 / 2000)
+	T.near(textWidth.px("a", "zh_CN", 17), 17 * 0.561)
+end)
+
 T.test("town names: at every size at most two lines, each within the column, whole letters, no letter lost", function()
 	local LETTER = "[%z\1-\127\194-\244][\128-\191]*"
 	-- base's longest without a hyphen (names.zip, 2026-12-25), its widest
@@ -383,6 +398,15 @@ T.test("town names: the pyramid shows the broken name and keeps the whole one fo
 	for font, want in pairs({ small = "Moretonhampstead", large = "Moretonh-\nampstead" }) do
 		local _, u = unlock(s, list, { font = font })
 		T.eq(u.cols[1].name, want); T.eq(u.cols[1].tip, "Moretonhampstead")
+	end
+end)
+
+T.test("town names: the pyramid measures them in the language's font", function()
+	local s = { month = 1, next = { h = 5, ids = { 6 }, soon = false } }
+	-- too wide for its column in Noto Sans, not in Lato
+	for lang, want in pairs({ ja = "Eberma-\nnnstadt", nl = "Ebermannstadt" }) do
+		local _, u = unlock(s, { { id = 1, name = "Ebermannstadt", level = 3 } }, { lang = lang, font = "large" })
+		T.eq(u.cols[1].name, want, lang)
 	end
 end)
 
@@ -682,13 +706,19 @@ end)
 
 T.test("css: the table's six columns fill the text width; the pyramid's eight its card", function()
 	local c = css()
-	local sum = 0
-	for _, col in ipairs(values.COLUMNS) do
-		local r = c["Window!aom-window " .. (col.key == "lowest" and "" or "TextView") .. "!aom-tv-" .. col.key] or c["Window!aom-window !aom-tv-" .. col.key]
-		T.truthy(r, col.key)
-		sum = sum + r.maxSize[1] + r.margin[2]
+	for _, at in ipairs({ "", "!font-large " }) do
+		local sum = 0
+		for _, col in ipairs(values.COLUMNS) do
+			local r = c[at .. "Window!aom-window TextView!aom-tv-" .. col.key]
+			T.truthy(r, at .. col.key)
+			T.eq(r.minSize[1], r.maxSize[1], at .. col.key)
+			sum = sum + r.maxSize[1] + r.margin[2]
+		end
+		T.eq(sum, c["Window!aom-window !aom-stripe-odd"].maxSize[1], at)
+		-- the rating's cell (an icon and a bar) as wide as its heading
+		local cell, head = c[at .. "Window!aom-window !aom-tv-lowest"], c[at .. "Window!aom-window TextView!aom-tv-lowest"]
+		T.eq(cell.minSize[1], head.minSize[1], at); T.eq(cell.maxSize[1], head.maxSize[1], at); T.eq(cell.margin[2], head.margin[2], at)
 	end
-	T.eq(sum, c["Window!aom-window !aom-stripe-odd"].maxSize[1])
 	local card, col = c["Window!aom-window !aom-val-card"], c["Window!aom-window !aom-pyr-col"]
 	-- the game adds the padding outside minSize / maxSize: with it the card
 	-- is as wide as the text, and what it holds sits as far from both sides

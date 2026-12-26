@@ -291,7 +291,7 @@ M.TABS = {
 			} },
 			{ title = { ja = "車両と駅の公害", en = "Pollution from vehicles and stations" }, rows = {
 				row({ "vehicle_emissions" }, { ja = "車両の駆動方式と年式", en = "Vehicles' drive and year" },
-					{ ja = "公害は蒸気がいちばん多く、次が内燃機関（ガソリン・ディーゼル）で、電気ではほとんど出ません。同じ方式なら、新しい車両ほど、乗る人数あたりの公害と騒音が減ります（全体の倍率 {1}）", en = "Steam pollutes most, then combustion (petrol and diesel), and electric vehicles hardly at all. Within a drive, the newer the vehicle, the less pollution and noise per passenger (overall {1})" }, { "vehicle_emissions", "scale" }),
+					{ ja = "陸の車両では、公害は蒸気がいちばん多く、次が内燃機関（ガソリン・ディーゼル）で、電気ではほとんど出ません。同じ方式なら、新しい車両ほど、乗る人数あたりの公害と騒音が減ります（全体の倍率 {1}）", en = "Among land vehicles, steam pollutes the most, then combustion (petrol and diesel), and electric vehicles hardly at all. Within a drive, the newer the vehicle, the less pollution and noise per passenger (overall {1})" }, { "vehicle_emissions", "scale" }),
 				row({ "vehicle_emissions" }, { ja = "道路の内燃機関の車両", en = "Road combustion vehicles" },
 					{ ja = "欧州では、1990・2000・2010年代に登場する車両から、排ガスが少なくなります。北米と日本では、それより10年早く始まります。ディーゼル列車では遅く始まり、減る量も少しです。使っている車両の排ガスは、買い替えないと減りません", en = "In Europe, exhaust falls with vehicles introduced in the 1990s, 2000s and 2010s; in North America and Japan it starts ten years earlier. Diesel trains start later and fall less. The exhaust of a vehicle you already run does not fall until you replace it" }),
 				row({ "vehicle_emissions" }, { ja = "道路・トラム・鉄道の車両の騒音", en = "Noise of road, tram and rail vehicles" },
@@ -378,7 +378,7 @@ M.TABS = {
 				row({ "passenger_speed_xp" }, { ja = "速達性", en = "Fast trips" },
 					{ ja = "ほかの町から来る旅客が期待速度より速く着くほど、町の経験値が増えます（「期待速度と速達性」）", en = "The faster passengers from other towns arrive compared with the expected speed, the more town experience they give (see the \"Expected speed\" tab)" }),
 				row({ "prosperity_xp" }, { ja = "豊かさ（Lv12 以上の町）", en = "Prosperity (towns of level 12 and up)" },
-					{ ja = "町が需要している貨物のうち、安定して届く種類が多いほど、公共交通で着いた旅客から町が得る経験値が増えます。全種類で最大の×1.5です。3か月続けて毎月届き、平均で需要の半分以上が届いていれば、安定して届く種類に数えます", en = "The more of the cargo types the town demands arrive steadily, the more town experience passengers arriving by public transport give: up to x1.5 with all of them. A type arrives steadily when it has come every month for 3 months running and met on average at least half the demand" }),
+					{ ja = "町が需要している貨物のうち、安定して届く種類が多いほど、公共交通で着いた旅客から町が得る経験値が増えます。全種類で最大の×1.5です。3か月続けて毎月届き、平均で需要の半分以上が届いていれば、安定して届く種類に数えます", en = "The more types of demanded cargo arrive steadily, the more town experience the town gains from passengers arriving by public transport: up to x1.5 with all of them. A type arrives steadily when it has come every month for 3 months running and met on average at least half the demand" }),
 				row({ "exposure_pollution_rating" }, { ja = "公害の評価", en = "The pollution rating" },
 					{ ja = "住民の公害の感度が時代とともに上がるので、同じ公害でも評価が下がりやすくなります（「公害と産業」）", en = "Residents grow more sensitive to pollution with the times, so the same pollution lowers the rating more easily (see the \"Pollution and industry\" tab)" }),
 			} },
@@ -387,7 +387,7 @@ M.TABS = {
 				-- freshChips), first, so that the rows after it have a subject
 				row({ "cargo_freshness" }, { ja = "生鮮貨物（期限の短い貨物）", en = "Perishable cargo (with a short deadline)" }, nil, nil, "fresh"),
 				row({ "cargo_freshness" }, { ja = "町へ早く届ける", en = "Reaching a town quickly" },
-					{ ja = "車両に積んでから町に届くまでが短いほど、運賃と町の経験値が増えます。期限の半分以上を残して届くと最大の×1.3、残りが少ないほど下がります（初期設定）。駅で待った時間は数えません。期限に遅れると割増は付かず、バニラと同じく町の「配達」の評価が下がります", en = "The sooner it reaches a town after loading, the higher the fare and the more town experience. With half or more of the deadline left it is at its best, x1.3, and it falls as less is left (default settings). Waiting at the station does not count. Late cargo earns no surcharge and, as in vanilla, lowers the town's delivery rating" }),
+					{ ja = "車両に積んでから町に届くまでが短いほど、運賃と町の経験値が増えます。期限の半分以上を残して届くと最大の×1.3、残りが少ないほど下がります（初期設定）。駅で待った時間は数えません。期限に遅れると割増は付かず、バニラと同じく町の「配達」の評価が下がります", en = "The sooner perishable cargo reaches a town after loading, the higher the fare and the more town experience. With half or more of the deadline left it is at its best, x1.3, and it falls as less is left (default settings). Waiting at the station does not count. Late cargo earns no surcharge and, as in vanilla, lowers the town's delivery rating" }),
 				row({ "cargo_freshness" }, { ja = "割増と経験値の付く個数", en = "How many items earn the surcharge and experience" },
 					{ ja = "町と品目ごとに、直近12か月の需要の量までです", en = "For each town and cargo type, up to the demand over the last 12 months" }),
 			} },
@@ -460,7 +460,7 @@ M.TABS = {
 				row({ "cargo_base_fare" }, { ja = "貨物の運賃", en = "Cargo fares" },
 					{ ja = "距離に比例する運賃に、1個ごとの基本料金（{1}分）が加わります。倉庫で積み替えても、基本料金は1回です", en = "A base charge for each item, worth {1} of distance, is added to the fare by distance. Even through a warehouse, the base charge is paid once" }, { "cargo_base_fare", "amount" }),
 				row({ "cargo_freshness" }, { ja = "生鮮貨物", en = "Perishable cargo" },
-					{ ja = "積み込んでから町に届くまでが短いほど、運賃が高くなります（最大{1}）。くわしくは「町の成長」のタブにあります", en = "The sooner it reaches a town after loading, the higher the fare (up to {1}). See the \"Town growth\" tab for details" }, { "cargo_freshness", "fare_max" }),
+					{ ja = "積み込んでから町に届くまでが短いほど、運賃が高くなります（最大{1}）。くわしくは「町の成長」のタブにあります", en = "The sooner perishable cargo reaches a town after loading, the higher the fare (up to {1}). See the \"Town growth\" tab for details" }, { "cargo_freshness", "fare_max" }),
 			} },
 			{ title = { ja = "車両の経年劣化と耐用年数", en = "Vehicle ageing and lifespans" }, rows = {
 				-- the numbers from vehicle_aging's model.rates (D-20261215-07,
@@ -635,7 +635,7 @@ M.INTRO = {
 				{
 					needs = { "vehicle_emissions" },
 					cond = { ja = "車両の公害", en = "Vehicle pollution" },
-					res = { ja = "公害は蒸気がいちばん多く、電気ではほとんど出ません（「公害と産業」）", en = "Steam pollutes the most, and electric vehicles hardly at all (the \"Pollution and industry\" tab)" },
+					res = { ja = "陸の車両では、公害は蒸気がいちばん多く、電気ではほとんど出ません（「公害と産業」）", en = "Among land vehicles, steam pollutes the most, and electric vehicles hardly at all (the \"Pollution and industry\" tab)" },
 				},
 				{ sub = { ja = "時代で変わる戦略", en = "Strategy that changes with the era" } },
 				{
@@ -776,9 +776,25 @@ M.UI = {
 	eras_heading = { ja = "時代紹介", en = "Era introductions" },
 	eras_none = { ja = "まだ時代紹介はありません。", en = "No era introductions yet." },
 	eras_hint = { ja = "年代のボタンを押すと、その年代の紹介が開きます。", en = "A decade's button opens its introduction." },
+	-- the buttons that open an event's window or an extra edition again
+	events_heading = { ja = "出来事", en = "Events" },
+	events_hint = { ja = "ボタンを押すと、その出来事のウィンドウをもう一度開きます。", en = "Click a button to open that event again." },
+	extras_heading = { ja = "号外", en = "Extra editions" },
+	extras_hint = { ja = "ボタンを押すと、その号外をもう一度開きます。", en = "Click a button to open that extra edition again." },
 	popup_title = { ja = "時代紹介", en = "Era introduction" },
 	-- the title bar of a one-off event's window (events.lua)
 	event_title = { ja = "出来事", en = "Event" },
+	-- the extra editions (extras.lua): the window's title bar, the words on
+	-- the paper, a speed milestone's short name
+	extra_title = { ja = "号外", en = "Extra!" },
+	extra_past = { ja = "会社の歩み", en = "Company milestones" },
+	extra_service = { ja = "営業速度", en = "Average running speed" },
+	extra_top_speed = { ja = "最高速度", en = "Top speed" },
+	extra_label = { ja = "{1}年　{2}", en = "{1}: {2}" },
+	mark_speed = { ja = "時速{1}km", en = "{1} km/h" },
+	-- the unit alone, beside a speed written larger (the paper, the
+	-- statistics tab's records)
+	unit_kmh = { ja = "km/h", en = "km/h" },
 	-- not "{1}: {2}": some English titles have a colon of their own; the
 	-- Japanese one with a full-width space between, as in the UI design
 	-- (canvas 5)
@@ -888,6 +904,13 @@ M.UI = {
 	-- key of its own: English has no plural there) follows the card's
 	-- balance, and under 12 months table 3's titles, joined by stats_titled
 	-- ({1} the title, {2} the tag)
+	-- the company's records over the tables (extras.lua records)
+	stats_records = { ja = "会社の最高記録", en = "Company records" },
+	stats_rec_service = { ja = "最高営業速度", en = "Highest average running speed" },
+	-- (a tooltip breaks at "\n" only)
+	stats_rec_speed_tip = { ja = "この会社の列車が、これまでに実際に出した最高の速度です。", en = "The highest speed any of the company's trains has actually reached." },
+	stats_rec_service_tip = { ja = "路線の走行時の平均速度の、これまでの最高です。\n急行・特急・超特急の認定に使う速度と同じです。\n停留所間の直線距離の合計を1周の走行時間で割って毎月測り、\n前の月と均します。\n停車時間は数えません。", en = "The highest average running speed any of the company's lines has reached.\nIt is the speed used to rate expresses, limited expresses and super expresses:\nthe straight-line length between a line's stops over the running time of a lap\n(time at stops not counted),\nmeasured monthly and smoothed with the month before." },
+	stats_rec_year = { ja = "{1}年", en = "{1}" },
 	stats_t1 = { ja = "輸送手段ごとの収支", en = "Balance by mode" },
 	stats_t2 = { ja = "費用の内訳", en = "Cost breakdown" },
 	-- the card on top: the grey lines under the income, expenses and balance

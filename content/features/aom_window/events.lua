@@ -101,6 +101,9 @@ M.LIST = {
 -- the order two due events open in (one at a time)
 M.ORDER = { "strawberries", "super_express", "container", "pcc" }
 
+-- the order of the years they come in (the buttons that open them again)
+M.BY_YEAR = { "strawberries", "pcc", "container", "super_express" }
+
 function M.valid(key) return type(key) == "string" and M.LIST[key] ~= nil end
 
 -- The first event due, or nil. isOn(id) / peek(id): ctx's; seenGame: the
@@ -117,6 +120,20 @@ function M.due(isOn, peek, seenGame, seenGui)
 		end
 	end
 	return nil
+end
+
+-- The events that have come in this game and whose feature is on, by year,
+-- seen or not (isOn, peek: ctx's)
+function M.past(isOn, peek)
+	local out = {}
+	for _, key in ipairs(M.BY_YEAR) do
+		local e = M.LIST[key]
+		if isOn(e.feature) == true then
+			local ok, s = pcall(peek, e.feature)
+			if ok and e.introduced(s) then out[#out + 1] = key end
+		end
+	end
+	return out
 end
 
 -- the event's text table (event_text.lua); nil when it cannot be loaded
@@ -177,6 +194,17 @@ function M.runtimeStrings()
 end
 
 local function nonEmpty(s) return type(s) == "string" and s ~= "" and s or nil end
+
+-- the buttons that open them again: { { key, label (the event's title) } }
+function M.buttons(isOn, peek, lang)
+	local out = {}
+	for _, key in ipairs(M.past(isOn, peek)) do
+		local t = M.text(key)
+		local title = t and nonEmpty(pick(t.title, lang, textKey(key, "title")))
+		if title then out[#out + 1] = { key = key, label = title } end
+	end
+	return out
+end
 
 -- The event's window as data, in the era popup's shape (view.popup):
 --   { event, title, heading, image, imageCredit, sections = { background,

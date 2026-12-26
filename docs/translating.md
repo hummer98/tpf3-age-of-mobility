@@ -163,6 +163,7 @@ All begin with `hummer_age_of_mobility_`. "All" is every language.
 | `aom_window__r__aging_times` | `x{1}` | all | economy and pollution tabs, the ageing rows: "doubles" as a figure, put into `tab_economy_r…`'s sentence |
 | `aom_window__r__aging_years_10`, `_5` | `10 years`, `5 years` | all | the same rows: the years, in the form the sentence wants after "over" |
 | `aom_window__r__chart_unit` | `km/h` | all | speed tab: the unit above the chart's scale |
+| `aom_window__s__unit_kmh` | `km/h` | all | extra edition and statistics tab: the unit on its own, beside or under the figure of a speed |
 | `era_and_region__r__exp_value` | `{1}km/h` | all | era popup, "Changes to the game": the expected speed; `{1}` is `7.9` or `7.1 → 7.9` |
 | `aom_window__r__ended_row` | `{1}: {2}` | all | era popup, the list of vehicles going off sale: year and one name |
 | `aom_window__r__ended_line` | `{1}: off sale — {2}` | all | the same in one line, year and several names; also the form of those lines in `era_…_vehicles` |

@@ -3,12 +3,18 @@
 Name and description for the mod.io page, English first, then Japanese.
 The in-game mod list text (_metadata/modinfo.json, and mod_name / mod_desc
 in strings.json) is generated from tools/generate.lua (M.META); this page is
-the same text formatted for the web, with the motivation and the picture
-licences added. Tests keep the introduction, what changes, the feature lines, the
-recommended mods and the notes the same word for word, with a table row in
-both sections for every feature but the hidden ones and the development
-settings.
+the same text formatted for the web, with the link to the Player's Guide,
+the motivation and the picture licences added.
+The page starts with the news of the latest version, one line in each
+language, replaced at every release. Tests keep the introduction, what
+changes, the feature lines, the recommended mods and the notes the same
+word for word, with a table row in both sections for every feature but
+the hidden ones and the development settings.
 Feature names are the ones the settings screen shows (strings.json).
+
+**v0.11.0 (2026-12-26)**: A newspaper's extra edition now opens at your company's milestones, such as its first express or its first train to reach 100 km/h. The AoM window's "Statistics" tab now also shows the company's records.
+
+**v0.11.0（2026-12-26）**: 会社の路線が初めて急行に認定されたときや、列車が初めて時速100kmに達したときなどに、新聞の号外が開くようになりました。AoM ウィンドウの「統計」タブには、会社の最高記録も出ます。
 
 ## en
 
@@ -16,6 +22,8 @@ Feature names are the ones the settings screen shows (strings.json).
 
 A large rework that makes speed matter again in Transport Fever 3. It redoes the rules for transport, towns and pollution from 1900 to the 2030s.
 The numbers are tuned through test play and may change between versions.
+
+New to AoM? The [Player's Guide](https://mod.io/g/transportfever3/r/aom-players-guide-how-to-keep-your-company-going-from-1900-to-2030) covers what happens when, from 1900 to 2030, and what to do about it.
 
 ### Motivation
 
@@ -35,7 +43,7 @@ Beyond these three, hauling cargo to develop your industries now also leads to t
 
 - **Trip speed and express fares.** The travel speed of residents arriving by public transport from another town is compared with the expected speed of the era. The more they beat it, the more experience their destination town gains. Fast railway lines are rated "express" or "limited express" and earn a surcharge on their fares. Fresh cargo such as meat and fish also earns higher fares and more town experience the sooner it is delivered.
 - **Pollution control for industries.** Pollution control can be fitted to each industry. It works only while you keep delivering the cargo it needs. In 1900 residents' pollution sensitivity is a quarter of the modern level, and it rises with the era. Vanilla's "industry greenify" and cleaning plant are no longer available.
-- **Vehicle pollution and ageing.** A vehicle's pollution and noise depend on its type of drive and the year it was introduced. Steam pollutes the most, and electric vehicles hardly at all. Once a vehicle is past its lifespan, its running cost keeps rising every year.
+- **Vehicle pollution and ageing.** A vehicle's pollution and noise depend on its type of drive and the year it was introduced. Among land vehicles, steam pollutes the most, and electric vehicles hardly at all. Once a vehicle is past its lifespan, its running cost keeps rising every year.
 - **Cultural regions and era introductions.** Each map belongs to one of three cultural regions: Europe, North America or Japan. The region decides when the expected speed and the pollution sensitivity rise. Every ten years a pop-up introduces an event from that region's history of transport and pollution. In every region, the music changes to styles popular in that era.
 - **Prices and wages.** Fares and costs both rise with prices, and wages rise faster than prices. Every vehicle also pays a fixed crew cost each month. As in history, wages become a heavier burden as the years go by, and small, little-used lines become harder to keep running.
 - **Boosting and attracting industries.** Deliver cargo to a processing industry, or workers and food to a raw industry such as a mine or a farm, to boost its output. You can also close industries you don't need and attract new ones to the edge of a town.
@@ -57,7 +65,7 @@ Each can be switched on or off in the mod settings; on by default, except the de
 | Era and cultural region | Sets the cultural region to Europe, North America or Japan, and introduces the era every ten years. |
 | Pollution sensitivity by era and cultural region | Residents' pollution sensitivity rises with the era from a low level in 1900. It reaches vanilla's level in the 2010s in Europe and in the 2000s in North America and Japan. |
 | Town XP by trip speed | The more public transport from other towns beats the era's expected speed, the more town experience a town gains, up to 1.5 times. |
-| AoM window | The AoM button at the top left opens a window with the rules, the era introductions so far and statistics of the last 12 months. |
+| AoM window | The AoM button at the top left opens a window with the rules, the era introductions so far, statistics of the last 12 months and the company's records. A newspaper's extra edition opens at the company's milestones, such as its first express or its first train to reach 100 km/h. |
 | Minimum-distance fare | Rides up to the minimum distance pay a flat fare; longer rides pay by distance as in vanilla. |
 | Cargo base charge | Adds a base charge per item to cargo fares. Each item earns more, so short hauls pay off more easily. |
 | Price and wage indices | Prices and wages rise over the years and affect fares, freight income, construction costs, upkeep, vehicle prices and running costs. Every vehicle also pays a fixed crew cost each month. The bank's loan offers rise with prices too, and further for a company with a large income. The gameplay setting "Inflation" sets how fast prices and wages rise. |
@@ -66,8 +74,8 @@ Each can be switched on or off in the mod settings; on by default, except the de
 | Clean depots | From 1970, bus, truck, tram, rail and water depots also come in a clean version with less pollution and noise and higher upkeep. |
 | Industry trade record | Records each industry's shipping rating every month. It only keeps the record and changes nothing in the game. |
 | Closing and attracting industries | Close an industry from its window, or attract one from "Perks" in the build menu by choosing a town. Both cost money. An attracted industry is built at the edge of the town in about 30 to 45 days. You can attract the next one after 5 years, or sooner by shipping enough from the last one. |
-| Upgrades (pollution control, boost, storage) | Fit pollution control, an output boost or bigger storage from the industry window. Pollution control and the boost work only while you keep delivering the cargo they need. A raw industry's boost needs food and workers brought by your lines. Higher levels of pollution control and the boost become available as the years go by. |
-| Vehicle pollution and noise | Vehicles' pollution and noise follow their type of drive and the year they were introduced. Steam is the dirtiest and electric the cleanest, and among vehicles with the same drive, newer ones are cleaner and quieter per passenger. Electric trams and combustion buses also differ in noise by model, and PCC-type trams are quiet. Older bulk wagons and dump trucks give off dust even when standing still. |
+| Upgrades (pollution control, boost, storage) | Fit pollution control, an output boost or bigger storage from the industry window. Each has a fitting cost and a monthly upkeep. Pollution control and the boost work only while you keep delivering the cargo they need. A raw industry's boost needs food and workers brought by your lines. Higher levels of pollution control and the boost become available as the years go by. |
+| Vehicle pollution and noise | Vehicles' pollution and noise follow their type of drive and the year they were introduced. Among land vehicles, steam is the dirtiest and electric the cleanest. Among vehicles with the same drive, newer ones are cleaner and quieter per passenger. Electric trams and combustion buses also differ in noise by model, and PCC-type trams are quiet. Older bulk wagons and dump trucks give off dust even when standing still. |
 | Express fares | Railway lines whose average running speed reaches the era's thresholds are rated "express" or "limited express", and all their passengers pay a surcharge. From 1981, lines at 150 km/h or more are rated "super express" and earn double fares. |
 | Vehicle ageing | Past their lifespan, vehicles' running costs keep rising every year, and their pollution and noise rise to a fixed limit. Replacing the vehicle resets this. |
 | Vehicle lifespans (rail lasts longer) | Sets lifespans close to real ones for each kind of vehicle: 15 years for buses and trucks, 35 for rail, 30 for ships and 25 for aircraft. |
@@ -108,6 +116,8 @@ The pictures of the era introductions and the events are not under MIT: each kee
 Transport Fever 3 に、「早く運ぶこと」の意味を取り戻す大型改修 MOD です。1900年から2030年代までの、交通・町・公害のルールを作り直しています。
 数値はテストプレイで調整を続けており、版によって変わることがあります。
 
+はじめて遊ぶ方へ: 1900年から2030年まで、いつ何が起きて、何をすればよいかは、[プレイガイド](https://mod.io/g/transportfever3/r/aom-players-guide-ja)にあります。
+
 ### Motivation
 
 新茶をいち早くロンドンへ届けようと競ったティークリッパーのように、運輸の歴史では、早く運ぶことが大事にされてきました。運輸ゲームにとっても大事な視点だと、私は思っています。
@@ -126,7 +136,7 @@ Transport Fever 3 は、住民一人ひとりの移動と車両の動きから�
 
 - **速達性と特急料金。** ほかの町から公共交通で来た住民の移動の速さを、時代ごとの期待速度と比べます。期待速度より速いほど、着いた町の経験値が増えます。速い鉄道の路線は「急行」「特急」に認定され、運賃に割増が付きます。肉や魚などの生鮮貨物も、早く届けるほど運賃と町の経験値が増えます。
 - **産業の公害対策。** 産業ごとに公害対策を付けられます。対策は、決まった貨物を届け続けている間だけ効きます。住民の公害の感度は、1900年には現代の4分の1で、時代とともに上がります。バニラの「産業の緑化」と清掃工場は使えなくなります。
-- **車両の公害と経年劣化。** 車両の公害と騒音は、駆動方式と年式で決まります。公害は蒸気がいちばん多く、電気ではほとんど出ません。耐用年数を過ぎた車両は、運行費が年ごとに増え続けます。
+- **車両の公害と経年劣化。** 車両の公害と騒音は、駆動方式と年式で決まります。陸の車両では、公害は蒸気がいちばん多く、電気ではほとんど出ません。耐用年数を過ぎた車両は、運行費が年ごとに増え続けます。
 - **文化圏と時代紹介。** マップは欧州・北米・日本のどれかの文化圏になり、期待速度や公害の感度が上がる時期が変わります。10年ごとに、その文化圏の交通と公害の出来事をポップアップで紹介します。BGM は、どの文化圏でも、その時代に流行った様式の曲に切り替わります。
 - **物価と人件費。** 運賃も費用も物価に合わせて上がり、人件費は物価より速く上がります。車両1台ごとに、乗務員の固定費が毎月かかります。史実と同じように、時代が進むほど人件費の負担が重くなり、利用の少ない小さな路線は維持が難しくなっていきます。
 - **産業の増産と誘致。** 加工の産業は貨物を、鉱山や農場などの原料の産業は労働者と食料を届けると、増産できます。要らない産業を閉鎖したり、新しい産業を町の外れに誘致したりもできます。
@@ -148,7 +158,7 @@ Transport Fever 3 は、住民一人ひとりの移動と車両の動きから�
 | 時代と文化圏 | 欧州・北米・日本から文化圏を決め、10年ごとに時代を紹介します。 |
 | 公害の感度を時代と文化圏で | 住民の公害の感度が、1900年の低い水準から時代とともに上がります。欧州は2010年代、北米・日本は2000年代に、バニラと同じ水準に届きます。 |
 | 速達性で町の経験値を増やす | ほかの町からの公共交通での速さが時代の期待を上回る町ほど、町の経験値が増えます。最大で1.5倍です。 |
-| AoM ウィンドウ | 左上の AoM ボタンで、ルールの説明、これまでの時代紹介、直近12か月の統計を見られるウィンドウを開きます。 |
+| AoM ウィンドウ | 左上の AoM ボタンで、ルールの説明、これまでの時代紹介、直近12か月の統計、会社の最高記録を見られるウィンドウを開きます。会社の路線が初めて急行に認定されたときや、列車が初めて時速100kmに達したときなどには、新聞の号外が開きます。 |
 | 最低距離運賃（短い乗車は一律） | 最低距離までの短い乗車は一律の運賃、それより長い乗車はバニラと同じ距離比例の運賃です。 |
 | 貨物の基本料金 | 貨物の運賃に、1個ごとの基本料金を追加します。1個あたりの収入が増えるので、短い距離の輸送でも割に合いやすくなります。 |
 | 物価指数と人件費指数 | 物価と人件費が年とともに上がり、運賃と貨物の収入、建設費、維持費、車両の価格と運行費に効きます。車両1台ごとに、乗務員の固定費も毎月かかります。銀行の融資の額も物価とともに上がり、収入の多い会社ではさらに増えます。上がる速さは、ゲームプレイ設定の「インフレ」で選べます。 |
@@ -157,8 +167,8 @@ Transport Fever 3 は、住民一人ひとりの移動と車両の動きから�
 | 低公害型の車庫 | 1970年から、バス・トラック・トラム・鉄道・船の車庫に、公害と騒音が少なく維持費が高い低公害型が加わります。 |
 | 産業の取引実績 | 産業ごとの出荷の評価を、毎月記録します。記録するだけで、ゲームの動きは変えません。 |
 | 産業の閉鎖と誘致 | 産業ウィンドウから産業を閉鎖でき、建設メニューのパークから、町を選んで産業を誘致できます。どちらも費用がかかります。誘致した産業は、30〜45 日ほどで町の外れに建ちます。次の誘致は、5年待つか、誘致した産業から十分な量を運び出すとできるようになります。 |
-| 産業のアップグレード（公害対策・増産・在庫） | 産業ウィンドウから、公害対策・増産・在庫の増強を付けられます。公害対策と増産は、決まった貨物を届け続けている間だけ効きます。原料の産業の増産には、路線で運んだ労働者と食料が要ります。公害対策と増産は、時代が進むほど上のレベルを付けられます。 |
-| 車両の公害と騒音 | 車両の公害と騒音を、駆動方式と年式で決め直します。蒸気がいちばん汚く、電気がいちばんきれいで、同じ方式なら、新しい車両ほど、運ぶ人数あたりではきれいで静かです。電気のトラムと内燃機関のバスは型ごとにも騒音が違い、PCC 型のトラムは静かです。古い年代のばら積みの貨車とダンプは、止まっていても粉じんを出します。 |
+| 産業のアップグレード（公害対策・増産・在庫） | 産業ウィンドウから、公害対策・増産・在庫の増強を付けられます。どれも、設置費と毎月の維持費がかかります。公害対策と増産は、決まった貨物を届け続けている間だけ効きます。原料の産業の増産には、路線で運んだ労働者と食料が要ります。公害対策と増産は、時代が進むほど上のレベルを付けられます。 |
+| 車両の公害と騒音 | 車両の公害と騒音を、駆動方式と年式で決め直します。陸の車両では、蒸気がいちばん汚く、電気がいちばんきれいです。同じ方式なら、新しい車両ほど、運ぶ人数あたりではきれいで静かです。電気のトラムと内燃機関のバスは型ごとにも騒音が違い、PCC 型のトラムは静かです。古い年代のばら積みの貨車とダンプは、止まっていても粉じんを出します。 |
 | 特急料金（速い路線の割増） | 走行時の平均速度が時代ごとの基準に届いた鉄道の路線は、「急行」「特急」に認定され、乗客全員の運賃に割増が付きます。1981年からは、150 km/h 以上の路線が「超特急」になり、運賃が2倍になります。 |
 | 車両の経年劣化 | 耐用年数を過ぎた車両は、運行費が年ごとに増え続け、公害と騒音も一定のところまで増えます。買い替えれば元に戻ります。 |
 | 車両の耐用年数（鉄道は長持ち） | 車両の耐用年数を、種類ごとの現実の目安に合わせます。バス・トラックは15年、鉄道は35年、船は30年、飛行機は25年です。 |

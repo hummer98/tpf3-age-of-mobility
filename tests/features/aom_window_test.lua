@@ -8557,6 +8557,255 @@ T.test("event: a game line whose feature is off is left out (cargo_freshness's b
 	T.truthy(sj:find(require("hummer_age_of_mobility::/core/registry.lua").stringKey("aom_window", "event_title"), 1, true))
 end)
 
+-- a game whose company reached these milestones ({ key = { y, kmh } })
+local function extraGame(y, marks, opts)
+	local w = game(y, { berries, T.feature("express_fare") }, opts)
+	local own = w.state.data.f.aom_window
+	own.seen, own.company = math.floor(y / 10) * 10, { marks = {} }
+	for key, m in pairs(marks) do own.company.marks[key] = { n = m[1], kmh = m[2], y = m[1], m = 1, d = 1, name = "Train " .. key } end
+	return w
+end
+
+T.test("extra edition: after the event, one after the other by day, each once, not again after a load", function()
+	local w = extraGame(1937, { limited = { 1937, 84.2 }, speed100 = { 1926, 100 } })
+	w.state.data.f.strawberries = { auto = { announced = true } }
+	w.state.data.v.strawberries = 1
+	local t = w.ui()
+	t.reset()
+	w.tick()
+	w.R.render("AoM_Button")
+	for _, key in ipairs({ "strawberries", "extra_speed100", "extra_limited" }) do
+		w.frame()
+		T.eq(t.state().popupEvent, key)
+		if key == "extra_limited" then
+			local tree = popupTree(w)
+			T.eq(tree.title, "号外")
+			T.truthy(hasText(tree.content, "Train limited"), "the saved name: no model to ask")
+			T.truthy(hasText(tree.content, "84.2"))
+		end
+		T.eq(closeByButton(w).event, key)
+		T.eq(slice(w, "aom_window").events[key], true)
+	end
+	T.eq(w.frame()[view.EV_SHOW], nil)
+	reload(w)
+	for _ = 1, 3 do T.eq(w.frame()[view.EV_SHOW], nil) end
+	T.eq(added(w, "AoM_EraPopup"), 3)
+	T.truthy(w.logsWith("events seen=strawberries,extra_limited,extra_speed100") >= 1, "the state line says them")
+end)
+
+T.test("extra edition: express fares off: the speeds' only", function()
+	local w = extraGame(1937, { express = { 1908, 58.6 }, speed100 = { 1926, 100 } })
+	w.modParams.express_fare = 1
+	w.gui = w.script()
+	local t = w.ui()
+	t.reset()
+	w.tick()
+	w.R.render("AoM_Button")
+	w.frame()
+	T.eq(t.state().popupEvent, "extra_speed100")
+	closeByButton(w)
+	T.eq(w.frame()[view.EV_SHOW], nil)
+end)
+
+T.test("records: the window's statistics tab has them from the save, the average running speed only with express fares on", function()
+	for _, on in ipairs({ true, false }) do
+		local w = extraGame(1937, {})
+		slice(w, "aom_window").company.speed = { kmh = 100, y = 1926, m = 8, d = 14, name = "Old train", line = "Main" }
+		if not on then w.modParams.express_fare = 1 end
+		w.gui = w.script()
+		w.tick()
+		local snap = api.gui.fireGuiScriptEvent(view.UI_ID, view.EV_READ, {})
+		local r = tabByKey(snap, view.STATS_TAB).records
+		T.eq(#r.items, on and 2 or 1)
+		T.eq(r.items[1].value, "100.0"); T.eq(r.items[1].vehicle, "Old train"); T.eq(r.items[1].year, "1926年")
+	end
+end)
+
+-- the era tab's buttons that open a window again, by label
+local function againButtons(w)
+	local snap = api.gui.fireGuiScriptEvent(view.UI_ID, view.EV_READ, {})
+	local out, heads = {}, {}
+	for _, blk in ipairs(tabByKey(snap, "era").blocks) do
+		if blk.kind == "again" then for _, r in ipairs(blk.rows) do for _, b in ipairs(r) do out[#out + 1] = b end end end
+		if blk.kind == "h" then heads[blk.text] = true end
+	end
+	return out, heads, snap
+end
+
+T.test("opened again: a new game has neither heading; then a button per event come (by year) and edition (by day), with a click for each", function()
+	local w = extraGame(1937, {})
+	w.tick()
+	local list, heads = againButtons(w)
+	T.eq(#list, 0); T.eq(heads["出来事"], nil); T.eq(heads["号外"], nil); T.eq(heads["時代紹介"], true)
+	w = extraGame(1985, { express = { 1908, 58.6 }, speed100 = { 1926, 100 } })
+	w.state.data.f.strawberries = { auto = { announced = true } }
+	w.state.data.v.strawberries = 1
+	w.state.data.f.express_fare = { th = { year = 1985 } }
+	w.state.data.v.express_fare = 1
+	local snap
+	list, heads, snap = againButtons(w)
+	T.eq(heads["出来事"], true); T.eq(heads["号外"], true)
+	local keys = {}
+	for i, b in ipairs(list) do keys[i] = b.key end
+	T.eq(table.concat(keys, " "), "strawberries super_express extra_express extra_speed100")
+	T.eq(list[1].label, berryText.title.ja); T.eq(list[4].label, "1926年　時速100km")
+	-- drawn, and every button gives its key
+	local got = {}
+	local tree = winOf(w.B, snap, { tab = "era", page = 1, open = {} }, { onAgain = function(key) got[#got + 1] = key end })
+	eachWidget(tree, function(x) if x.w == "Button" and x.onClick and hasClass(x, "aom-decade") then x.onClick() end end)
+	T.eq(table.concat(got, " "), table.concat(keys, " "))
+	-- express fares off: neither theirs
+	w.modParams.express_fare = 1
+	w.gui = w.script()
+	list = againButtons(w)
+	T.eq(#list, 2); T.eq(list[2].key, "extra_speed100")
+end)
+
+T.test("opened again: the same window as the first time, no mark, no pending; the game's own SHOW of it waits and still comes", function()
+	local w = extraGame(1937, { limited = { 1937, 84.2 } })
+	local t = w.ui()
+	t.reset()
+	w.tick()
+	w.R.render("AoM_Button")
+	-- pressed before it opened by itself
+	w.R.fire(view.EV_SHOW, { event = "extra_limited", again = true })
+	T.eq(t.state().popupEvent, "extra_limited"); T.eq(t.state().popupAgain, true)
+	popupTree(w)
+	local first = t.state().popup
+	T.eq(first.pending, nil)
+	w.frame()
+	T.eq(t.state().popupAgain, true, "the SHOW waits")
+	T.eq(closeByButton(w), nil, "nothing marked")
+	T.eq(slice(w, "aom_window").events, nil)
+	w.frame()
+	T.eq(t.state().popupEvent, "extra_limited"); T.eq(t.state().popupAgain, false)
+	popupTree(w)
+	T.eq(t.state().popup.pending, "extra_limited")
+	-- its button over the one open by itself changes nothing
+	w.R.fire(view.EV_SHOW, { event = "extra_limited", again = true })
+	T.eq(t.state().popupAgain, false)
+	T.eq(closeByButton(w).event, "extra_limited")
+	-- after that: the same again, the marks as they were
+	w.R.fire(view.EV_SHOW, { event = "extra_limited", again = true })
+	popupTree(w)
+	T.truthy(view.same(t.state().popup, first), "the same content")
+	T.eq(closeByButton(w), nil)
+	T.eq(slice(w, "aom_window").events.extra_limited, true)
+	T.eq(w.frame()[view.EV_SHOW], nil)
+	-- one that has not come: no window
+	local n = #w.W.added
+	w.R.fire(view.EV_SHOW, { event = "extra_super", again = true })
+	T.eq(#w.W.added, n); T.eq(t.state().popupOpen, false)
+end)
+
+T.test("opened again: each of the four events: no pending, no mark, and its own opening still comes", function()
+	local w = game(1990, { berries, T.feature("express_fare"), T.feature("ship_rework"), T.feature("vehicle_emissions") })
+	local own = w.state.data.f.aom_window
+	own.seen = 1990
+	local slices = { strawberries = { auto = { announced = true } }, express_fare = { th = { year = 1990 } }, ship_rework = { year = 1990 }, vehicle_emissions = { year = 1990 } }
+	local t = w.ui()
+	t.reset()
+	w.tick()
+	for id, s in pairs(slices) do w.state.data.f[id], w.state.data.v[id] = s, 1 end
+	w.R.render("AoM_Button")
+	for _, key in ipairs(events.ORDER) do
+		w.R.fire(view.EV_SHOW, { event = key, again = true })
+		T.eq(t.state().popupEvent, key)
+		popupTree(w)
+		T.eq(t.state().popup.pending, nil, key)
+		T.eq(closeByButton(w), nil, key .. ": nothing marked")
+		T.eq((slice(w, "aom_window").events or {})[key], nil)
+		w.frame()
+		T.eq(t.state().popupEvent, key, "by itself")
+		popupTree(w)
+		T.eq(t.state().popup.pending, key)
+		-- another one over it by its button takes nothing from it
+		w.R.fire(view.EV_SHOW, { event = events.ORDER[1], again = true })
+		T.eq(closeByButton(w).event, key)
+		T.eq(slice(w, "aom_window").events[key], true)
+	end
+end)
+
+T.test("reading's figures: the test event sets them to zero, only with dev_tests on", function()
+	for _, off in ipairs({ false, true }) do
+		local w = extraGame(1937, {}, { devOff = off })
+		slice(w, "aom_window").company.look = { at = 1, maxMs = 9, looks = 4, us = 5 }
+		w.script().handleEvent(nil, w.state, "", view.UI_ID, view.EV_LOOK_RESET, {})
+		T.eq(slice(w, "aom_window").company.look.maxMs, off and 9 or nil)
+	end
+	local listed = false
+	for _, n in ipairs(devTests.RELAYED) do listed = listed or n == view.EV_LOOK_RESET end
+	T.truthy(listed)
+end)
+
+T.test("opened again: over a window open by itself, that one is still marked seen when it closes", function()
+	local w = extraGame(1937, { speed100 = { 1926, 100 }, limited = { 1937, 84.2 } })
+	slice(w, "aom_window").events = { extra_speed100 = true }
+	local t = w.ui()
+	t.reset()
+	w.tick()
+	w.R.render("AoM_Button")
+	w.frame()
+	popupTree(w)
+	T.eq(t.state().popupEvent, "extra_limited")
+	w.R.fire(view.EV_SHOW, { event = "extra_speed100", again = true })
+	T.eq(t.state().popupEvent, "extra_speed100")
+	T.eq(closeByButton(w).event, "extra_limited")
+end)
+
+T.test("extra edition: the test event shows any one with sample figures and marks nothing; refused with dev_tests off", function()
+	local w = extraGame(1900, {})
+	local t = w.ui()
+	t.reset()
+	w.tick()
+	w.R.render("AoM_Button")
+	w.frame()
+	for _, key in ipairs({ "extra_express", "extra_speed300" }) do
+		w.R.fire(view.EV_SHOW, { event = key, test = true, picture = false })
+		T.eq(t.state().popupEvent, key)
+		local tree = popupTree(w)
+		T.eq(tree.title, "号外")
+		T.eq(t.state().popup.paper.form, "figures")
+		T.eq(t.state().popup.pending, nil)
+		popButton(tree.content).onClick()
+		w.R.runJoins()
+	end
+	-- names of the test's own; what is no text is left out
+	local names = { event = "extra_express", test = true, picture = false, vehicle = "A very long name", line = "From here - To there" }
+	w.R.fire(view.EV_SHOW, names)
+	popupTree(w)
+	T.eq(t.state().popup.paper.vehicle, "A very long name"); T.eq(t.state().popup.paper.line, "From here - To there")
+	-- cut for the player's text size: more of a long one at the small one
+	local shown = {}
+	for i, class in ipairs({ 0, 2 }) do
+		api.util.getFontScaleClass = function() return class end
+		w.R.fire(view.EV_SHOW, { event = "extra_express", test = true, picture = false, line = ("Main line "):rep(30) })
+		popupTree(w)
+		shown[i] = t.state().popup.paper.line
+		T.eq(shown[i]:sub(-3), "…")
+	end
+	api.util.getFontScaleClass = nil
+	T.truthy(#shown[1] > #shown[2] + 10, #shown[1] .. " " .. #shown[2])
+	w.R.fire(view.EV_SHOW, { event = "extra_express", test = true, picture = false, vehicle = {}, line = 5 })
+	popupTree(w)
+	T.eq(t.state().popup.paper.vehicle, "Train"); T.eq(t.state().popup.paper.line, "London - Manchester")
+	T.eq(#seenCommands(w), 0)
+	T.eq(next(slice(w, "aom_window").company.marks), nil)
+	-- the names do nothing in a game with the test tools off: refused, and
+	-- the edition due opens with its own
+	local off = extraGame(1908, { express = { 1908, 58 } }, { devOff = true })
+	t = off.ui()
+	t.reset()
+	off.tick()
+	off.R.render("AoM_Button")
+	off.R.fire(view.EV_SHOW, names)
+	T.eq(t.state().popupOpen, false)
+	off.frame()
+	T.eq(t.state().popupEvent, "extra_express")
+	popupTree(off)
+	T.truthy(t.state().popup.paper.vehicle ~= names.vehicle and t.state().popup.paper.line ~= names.line)
+end)
+
 T.test("event: Esc closes the strawberry window and marks it seen; the test hide marks nothing", function()
 	local w = berryGame(1912, { announced = true })
 	w.state.data.f.aom_window.seen = 1910
@@ -10822,6 +11071,54 @@ T.test("seen_test: all three at once with no window open, one line; odd params m
 	T.eq(b.logsWith("seen_test:"), 0)
 end)
 
+T.test("seen_test: event: an event, then the editions, each closed and marked as by its button, the next one opens; a load shows none again", function()
+	local w = extraGame(1937, { speed100 = { 1926, 100 }, limited = { 1937, 84.2 } })
+	w.state.data.f.strawberries = { auto = { announced = true } }
+	w.state.data.v.strawberries = 1
+	local t = w.ui()
+	t.reset()
+	w.tick()
+	w.R.render("AoM_Button")
+	local at = #w.sent + 1
+	for _, key in ipairs({ "strawberries", "extra_speed100", "extra_limited" }) do
+		w.frame()
+		T.eq(t.state().popupEvent, key)
+		popupTree(w)
+		-- another one named: this window stays
+		w.R.fire(view.EV_SEEN_TEST, { event = "extra_super" })
+		T.eq(t.state().popupOpen, true)
+		w.R.fire(view.EV_SEEN_TEST, { event = key })
+		T.eq(t.state().popupOpen, false, key .. " closed")
+		w.R.runJoins()
+		at = runCommands(w, at)
+		T.eq(slice(w, "aom_window").events[key], true)
+		T.eq(w.logsWith("aom_window: seen_test: event " .. key .. " recorded"), 1)
+	end
+	T.eq(slice(w, "aom_window").events.extra_super, nil)
+	reload(w)
+	for _ = 1, 3 do T.eq(w.frame()[view.EV_SHOW], nil) end
+end)
+
+T.test("seen_test: event: one that has not come, was passed over, or is off is refused with one line; the rest of the call is marked", function()
+	local w = extraGame(1937, { express = { 1908, 58 }, speed100 = { 1926, 100 }, speed200 = { 1926, 210 } })
+	slice(w, "aom_window").company.marks.speed100.skipped = true
+	w.tick()
+	local function send(p) w.script().handleEvent(nil, w.state, "", view.UI_ID, view.EV_SEEN_TEST, p) end
+	for _, key in ipairs({ "extra_super", "extra_speed100", "strawberries" }) do
+		send({ event = key, hint = "rail" })
+		T.eq(w.logsWith("seen_test: event " .. key .. " has not come in this game, not marked"), 1)
+	end
+	T.eq(next(slice(w, "aom_window").events or {}), nil)
+	T.eq(slice(w, "aom_window").hints.rail, true)
+	send({ event = "nope" }); send({ event = {} })
+	T.eq(next(slice(w, "aom_window").events or {}), nil)
+	w.modParams.express_fare = 1
+	send({ event = "extra_express" })
+	T.eq(next(slice(w, "aom_window").events or {}), nil, "express fares off")
+	send({ event = "extra_speed200" })
+	T.eq(slice(w, "aom_window").events.extra_speed200, true)
+end)
+
 T.test("seen_test: dev_tests off: refused on the GUI side, nothing closed, and the game script marks nothing", function()
 	local w = hintGame(1900, { fresh = true, devOff = true })
 	local t = hintStart(w)
@@ -11332,10 +11629,24 @@ T.test("growth and economy pictures: every text fits its place at the large font
 		T.eq(n, 13, key .. ": every language")
 	end
 	-- the town table: headings in two lines, values in one
-	local function w(col) return css["Window!aom-window TextView!aom-tv-" .. col].maxSize[1] end
-	for _, c in ipairs(require("hummer_age_of_mobility::/features/aom_window/values_view.lua").COLUMNS) do
-		each(c.head, function(lang, s) T.truthy(linesIn(s, lang, w(c.key)) <= 2, lang .. ": " .. s) end)
+	local function w(col, any)
+		local rule = "Window!aom-window TextView!aom-tv-" .. col
+		return (not any and css["!font-large " .. rule] or css[rule]).maxSize[1]
 	end
+	for _, c in ipairs(require("hummer_age_of_mobility::/features/aom_window/values_view.lua").COLUMNS) do
+		each(c.head, function(lang, s)
+			local n = linesIn(s, lang, w(c.key))
+			T.truthy(n <= 2, lang .. ": " .. s)
+			T.truthy(n <= linesIn(s, lang, w(c.key, true)), lang .. ": no more lines than at the other sizes' widths: " .. s)
+		end)
+	end
+	-- in one line, with the 4 px the game may wrap short of (values_view.lua
+	-- NAME_WRAP): its last letter stood alone in the second (e2e, 2026-12-25)
+	for head, col in pairs({ col_lowest = "lowest", col_trip_speed = "speed" }) do
+		T.eq(linesIn(stringsOf(P .. head).ja, "ja", w(col) - 4), 1, "ja: " .. head)
+	end
+	-- the medium font (font_scaling.css.lua: 17) has the common widths
+	T.truthy(textWidth.px(stringsOf(P .. "col_lowest").ja, "ja", 17) <= w("lowest", true) - 4, "ja: col_lowest at the medium font")
 	each("types_cell", function(lang, s) T.eq(linesIn(view.fill(s, 12, 12), lang, w("cargo")), 1, lang) end)
 	each("value_index", function(lang, s) T.eq(linesIn(view.fill(s, "10.00"), lang, w("exp")), 1, lang) end)
 	-- under a town of the pyramid

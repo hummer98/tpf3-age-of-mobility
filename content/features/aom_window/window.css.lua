@@ -74,7 +74,7 @@ ST.COLUMN_PAGE_W, ST.WIDE_PAGE_W, ST.STATS_W, ST.COLUMN_SCROLL_W = COLUMN_PAGE_W
 -- on): a fourth amount needs a wider table 1 (wide), and table 2 (narrow)
 -- has names that can wrap
 ST.HALF_W, ST.WIDE_W = math.floor((STATS_W - ST.GAP) / 2), 688
-ST.SPLIT = { l = ST.HALF_W, r = ST.HALF_W, wide = ST.WIDE_W, narrow = STATS_W - ST.GAP - ST.WIDE_W }
+ST.SPLIT = { l = ST.HALF_W, r = ST.HALF_W, wide = ST.WIDE_W, narrow = STATS_W - ST.GAP - ST.WIDE_W, full = STATS_W }
 -- the card on top: the filter (the longest mode at the large font and the
 -- box's arrow), and four figures in the rest, a 1 line right of each.
 -- TOP_CELL_W is a figure's room with its padding, TOP_TEXT_W what its rule
@@ -85,6 +85,7 @@ ST.TOP_CELL_W = math.floor((STATS_W - 2 * ST.FRAME - (ST.FILTER_W + 2 * ST.TOP_P
 ST.TOP_TEXT_W = ST.TOP_CELL_W - 2 * ST.TOP_PAD
 -- the AoM tag before an AoM figure (logo.lua: 40 x 24) and its gap
 ST.BADGE_W, ST.BADGE_H, ST.BADGE_GAP = 40, 24, 4
+ST.REC_ICON_W, ST.REC_ICON_H = 132, 42
 -- the bars (aom-ui, 2026-12-25): 6 high, table 1's two of a mode 2 apart
 ST.BAR_H, ST.BAR_GAP, ST.BAR_MX = 6, 2, 6
 -- table 1: the name (its longest word), the amounts, the balance (with a
@@ -277,9 +278,15 @@ end
 -- (Lv12 and the one step above it); a name two lines of the annotation
 -- font, in every language and font size. The town table's columns and
 -- their CELL_GAP fill the text width: each holds its heading in two lines
--- at the large font in every language (Russian "Level" needs the 80)
+-- at the large font in every language. That font has widths of its own:
+-- the Japanese "Lowest rating" needs 152, and 4 more as the game wraps some
+-- lines up to 3.3 short. They come from the columns with room to spare at
+-- that size (Russian "Level" needs 73, Polish "Experience" 126) and from the
+-- gap after the last column; the smaller fonts put longer headings in one
+-- line, which need the other widths
 local VAL = { PAD_Y = 10, PAD_X = 18, CHART_H = 266, STEP_H = 14, STEP_GAP = 2, STEPS = 13, COL_W = 123, COL_GAP = 2, CELL_GAP = 4,
-	NAME_H = { small = 32, medium = 40, large = 46 }, COLS = { town = 192, level = 80, lowest = 135, speed = 235, cargo = 240, exp = 130 }, INDEX = {
+	NAME_H = { small = 32, medium = 40, large = 46 }, COLS = { town = 192, level = 80, lowest = 140, speed = 235, cargo = 240, exp = 125 },
+	COLS_LARGE = { town = 192, level = 75, lowest = 156, speed = 232, cargo = 233, exp = 128 }, INDEX = {
 		wage = { 1.0, 1.0, 0x31 / 255, 1.0 }, price = { 0x8a / 255, 0xb9 / 255, 0xf1 / 255, 1.0 } } }
 VAL.CARD_W = TEXT_W - 2 * VAL.PAD_X
 VAL.INNER_W = VAL.CARD_W - 2
@@ -331,11 +338,15 @@ local function valueRules(a, colors)
 	a(W .. "TextView!aom-pyr-legend-text", { gravity = { 0, 0.5 }, margin = { 0, 0, 0, 4 } })
 	-- the towns: names and ratings left, the numbers centred (as the
 	-- window's other tables: right aligned they ran into the next column)
-	for k, w in pairs(VAL.COLS) do
-		a(W .. "TextView!aom-tv-" .. k, wrapping(w, { minSize = { w, -1 }, margin = { 3, VAL.CELL_GAP, 3, 0 }, gravity = { 0, 0.5 },
-			textAlignment = { (k == "town" or k == "lowest") and 0 or 0.5, 0.5 } }))
+	local function columns(prefix, cols, lastGap)
+		for k, w in pairs(cols) do
+			a(prefix .. W .. "TextView!aom-tv-" .. k, wrapping(w, { minSize = { w, -1 }, margin = { 3, k == "exp" and lastGap or VAL.CELL_GAP, 3, 0 }, gravity = { 0, 0.5 },
+				textAlignment = { (k == "town" or k == "lowest") and 0 or 0.5, 0.5 } }))
+		end
+		a(prefix .. W .. "!aom-tv-lowest", { minSize = { cols.lowest, -1 }, maxSize = { cols.lowest, -1 }, margin = { 3, VAL.CELL_GAP, 3, 0 }, gravity = { 0, 0.5 } })
 	end
-	a(W .. "!aom-tv-lowest", { minSize = { VAL.COLS.lowest, -1 }, maxSize = { VAL.COLS.lowest, -1 }, margin = { 3, VAL.CELL_GAP, 3, 0 }, gravity = { 0, 0.5 } })
+	columns("", VAL.COLS, VAL.CELL_GAP)
+	columns("!font-large ", VAL.COLS_LARGE, 0)
 	a(W .. "ImageView!aom-tv-icon", fixed(16, 16, { gravity = { 0, 0.5 } }))
 	a(W .. "!aom-tv-gauge", { gravity = { 0, 0.5 }, margin = { 0, 0, 0, 6 } })
 	-- base's rating bar at its statistics table's size: minSize too, as
@@ -620,6 +631,17 @@ function data()
 	a("Window!aom-window TextView!aom-stat-top-value", { maxSize = { ST.TOP_TEXT_W, -1 } })
 	a("Window!aom-window !aom-stat-filter-cell", { gravity = { 0, 0.5 }, padding = { 0, ST.TOP_PAD, 0, ST.TOP_PAD } })
 	a("Window!aom-window ComboBox!aom-stat-filter", { minSize = { ST.FILTER_W, -1 }, maxSize = { ST.FILTER_W, -1 }, gravity = { 0, 0.5 } })
+	-- the company's records: two halves of the card, the train's picture at
+	-- the shop's shape beside its name
+	local rec = math.floor((ST.STATS_W - 2 * ST.FRAME) / 2)
+	local recText = rec - 2 * ST.TOP_PAD
+	a("Window!aom-window !aom-stat-rec", { minSize = { recText, -1 }, maxSize = { recText, -1 }, gravity = { 0, 0 }, padding = { 0, ST.TOP_PAD, 0, ST.TOP_PAD } })
+	a("Window!aom-window TextView!aom-stat-rec-note", { textAutoWrap = true, maxSize = { recText, -1 }, color = grey })
+	a("Window!aom-window TextView!aom-stat-rec-value", { gravity = { 0, 1 } })
+	a("Window!aom-window TextView!aom-stat-rec-unit", { gravity = { 0, 1 }, margin = { 0, 0, 5, 6 }, color = colors.NeutralLight })
+	a("Window!aom-window ImageView!aom-stat-rec-icon", fixed(ST.REC_ICON_W, ST.REC_ICON_H, { margin = { 4, 8, 4, 0 }, gravity = { 0, 0.5 } }))
+	a("Window!aom-window TextView!aom-stat-rec-train", { textAutoWrap = true, maxSize = { recText - ST.REC_ICON_W - 8, -1 }, gravity = { 0, 0.5 } })
+	a("Window!aom-window TextView!aom-stat-rec-line", { textAutoWrap = true, maxSize = { recText, -1 } })
 	-- the cells: fixed widths, a gap on the right; numbers right aligned,
 	-- names wrapping
 	local function cell(w, more)

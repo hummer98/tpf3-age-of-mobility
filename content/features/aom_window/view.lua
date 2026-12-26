@@ -15,6 +15,7 @@ local hints = require "hummer_age_of_mobility::/features/aom_window/hints.lua"
 local agingModel = require "hummer_age_of_mobility::/features/vehicle_aging/model.lua"
 local vehicleNames = require "hummer_age_of_mobility::/features/aom_window/vehicle_names.lua"
 local statsView = require "hummer_age_of_mobility::/features/aom_window/stats_view.lua"
+local textWidth = require "hummer_age_of_mobility::/features/aom_window/text_width.lua"
 local valuesView = require "hummer_age_of_mobility::/features/aom_window/values_view.lua"
 
 local M = {}
@@ -48,11 +49,15 @@ M.EV_HINTS_SET = "aom_window.hints_set"
 M.NOW_MARK = "→ "
 M.NOW_PAD = "     "
 -- a test event sent by hand (dev_tests on), relayed the same way: marks
--- seen as closing them would ({ welcome = true, era = true, hint = key },
--- each optional; era: the decade due, else this year's), so an automated
+-- seen as closing them would ({ welcome = true, era = true, hint = key,
+-- event = key }, each optional; era: the decade due, else this year's;
+-- event: a one-off event or an extra edition that has come), so an automated
 -- in-game test that cannot click gets past the welcome and the decade to
 -- a hint, and can see a hint closed once stay closed
 M.EV_SEEN_TEST = "aom_window.seen_test"
+-- by hand too (dev_tests on), relayed: the company records' reading times
+-- set to zero (company_look.lua zero), for a measurement of its own
+M.EV_LOOK_RESET = "aom_window.look_reset"
 M.EV_HIDE = "aom_window.hide"     -- by hand only (a test event, dev_tests on or off): closes the window and the era popup, marks nothing
                                   -- ({ window = true } / { popup = true } / { hint = true }: that one only)
                                   -- a hidden welcome is not "closed" to the GUI script: no era popup comes by
@@ -615,6 +620,23 @@ function live.economy(input, ui, blocks, nowHeading)
 	blocks[#blocks + 1] = { kind = "values", rows = { { ui("value_inflation"), priceIndex.levelText(input.inflation.level, input.lang) } } }
 end
 
+-- buttons ({ key, label }) in rows that fit the page: the widths at the
+-- large text size (body 19), so a row holds at every setting
+M.BUTTONS_W, M.BUTTON_MIN, M.BUTTON_PAD, M.BUTTON_GAP = 1036, 96, 24, 6
+function M.buttonRows(list, lang)
+	local rows, line, used = {}, nil, 0
+	for _, b in ipairs(list) do
+		local w = math.max(M.BUTTON_MIN, textWidth.px(b.label, lang, 19) + M.BUTTON_PAD) + M.BUTTON_GAP
+		if not line or used + w > M.BUTTONS_W then
+			line, used = {}, 0
+			rows[#rows + 1] = line
+		end
+		line[#line + 1] = b
+		used = used + w
+	end
+	return rows
+end
+
 function live.era(input, ui, blocks)
 	-- no era table here: the expected speeds by decade are the speed tab's
 	-- (rules.expected), and the decades' texts are the popup's (the
@@ -642,6 +664,15 @@ function live.era(input, ui, blocks)
 	blocks[#blocks + 1] = { kind = "values", rows = rows }
 	blocks[#blocks + 1] = { kind = "h", text = ui("eras_heading") }
 	blocks[#blocks + 1] = { kind = "eras" }
+	-- the one-off events and the extra editions that have come, opened
+	-- again; nothing of a kind yet: not even its heading
+	for _, group in ipairs({ "events", "extras" }) do
+		local list = input.again and input.again[group] or {}
+		if #list > 0 then
+			blocks[#blocks + 1] = { kind = "h", key = group, text = ui(group .. "_heading") }
+			blocks[#blocks + 1] = { kind = "again", hint = ui(group .. "_hint"), rows = M.buttonRows(list, input.lang) }
+		end
+	end
 end
 
 -- rule tables of a tab (tabs.lua rules), under its feature lines
@@ -1636,11 +1667,14 @@ end
 --   backgrounds  the approved background paragraphs (backgrounds.lua);
 --                nil: the file tabs.lua loaded, false: none
 --   texts, region   era_and_region's modules
+--   again        the buttons that open a window again: { events, extras },
+--                each a list of { key, label } (events.buttons, extras.buttons)
 --   welcome      true while the welcome page is due (marked seen on close)
 --   version, build  core.VERSION / core.BUILD (the About page's version line)
 --   stats        the statistics tab's figures (stats_live.snapshot; nil
 --                before its first read): the tab { key, title, stats =
---                stats_view.model }
+--                stats_view.model, records }
+--   records      the company's records (extras.records), over its tables
 function M.snapshot(input)
 	local function ui(key) return input.tr(M.ID, key, tabs.UI[key]) end
 	local snap = { title = ui("window_title"), tooltip = ui("button_tooltip"), close = ui("close"), tabs = {}, eras = {},
@@ -1671,7 +1705,7 @@ function M.snapshot(input)
 		-- the first read (every value "-", the lines calculating)
 		if tab.key == tabs.STATS.after and input.isOn(M.ID) ~= nil then
 			snap.tabs[#snap.tabs + 1] = { key = tabs.STATS.key, title = input.tr(M.ID, "tab_" .. tabs.STATS.key, tabs.STATS.title),
-				stats = statsView.model(input.stats, input.lang, ui) }
+				stats = statsView.model(input.stats, input.lang, ui), records = input.records }
 		end
 	end
 	-- the About page, the AoM tag's tab (with the window: it is this

@@ -68,7 +68,7 @@ T.test("xp naming: the settings, the AoM window and the town window section say 
 	T.truthy(any(jas, "着いた町がその旅客から得る経験値が増えます"), "speed tab ja")
 	T.truthy(any(ens, "the more town experience they give the town they arrive in"), "speed tab en")
 	T.truthy(any(jas, "公共交通で着いた旅客から町が得る経験値が増えます。全種類で"), "growth tab ja")
-	T.truthy(any(ens, "the more town experience passengers arriving by public transport give"), "growth tab en")
+	T.truthy(any(ens, "the more town experience the town gains from passengers arriving by public transport"), "growth tab en")
 	T.truthy(any(jas, "町の経験値が増えます（「期待速度と速達性」）"), "growth tab, fast trips")
 	T.eq(any(ens, "Cargo delivery experience"), false, "the cargo delivery row is gone")
 end)

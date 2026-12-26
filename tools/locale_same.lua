@@ -56,6 +56,7 @@ return {
 		aom_window__s__stats_line_tram = true, -- Tram
 	},
 	pt_BR = {
+		aom_window__s__extra_title = true, -- Extra!, a paper's extra edition in Portuguese too
 		aom_window__s__stats_total = true, -- Total
 		core__r__price_level_name_3 = true, -- Normal
 		cargo_freshness__s__card_minutes = true, -- {1} min

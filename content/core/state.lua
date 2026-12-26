@@ -8,6 +8,11 @@
 -- One wrapper per engine call: the table is read on first use only (a
 -- frequent event that touches no state costs no copy) and written back
 -- once at the end, only if a feature called set.
+local perf = require "hummer_age_of_mobility::/core/perf.lua"
+
+-- timeWrite: set by a feature that counts its own writes: the next write of
+-- the game script's state is timed into writeUs (us; nil without a clock).
+-- Else no clock is read here
 local M = {}
 
 local function ensure(root)
@@ -123,7 +128,10 @@ function W:flush()
 		g.base, g.touched = {}, {}
 		g.gen = g.gen + 1
 	end
+	local timed = M.timeWrite and not g
+	local t0 = timed and perf.now() or nil
 	self.engine:set(self.data)
+	if timed then M.timeWrite, M.writeUs = nil, t0 and perf.now() - t0 or nil end
 	return true
 end
 

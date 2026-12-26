@@ -156,8 +156,9 @@ end
 -- is drawn, or with aom_window off, reaches nobody (no line either).
 -- aom_window's rule hint tests: a hint's seen mark cleared, the save's
 -- switch set, the welcome / decade / hint marked seen as a close would
--- (aom_window/view.lua EV_HINT_RESET / EV_HINTS_SET / EV_SEEN_TEST)
-M.RELAYED = { "industry_spawn_weights.probe", "aom_window.hint_reset", "aom_window.hints_set", "aom_window.seen_test", "industry_closure.attract_skip" }
+-- (aom_window/view.lua EV_HINT_RESET / EV_HINTS_SET / EV_SEEN_TEST);
+-- the company records' reading times set to zero (EV_LOOK_RESET)
+M.RELAYED = { "industry_spawn_weights.probe", "aom_window.hint_reset", "aom_window.hints_set", "aom_window.seen_test", "industry_closure.attract_skip", "aom_window.look_reset" }
 
 -- plain values only, as a command takes them: strings, numbers, booleans
 -- and one level of lists / maps of them (ids, tags, a count)

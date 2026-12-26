@@ -1,8 +1,8 @@
 -- The statistics tab's widgets (D-20261215-11, laid out anew by
 -- D-20261225-02) from stats_view.model: the card with the figures at a
--- glance and the filter on top, then two columns twice: table 1 (balance by
+-- glance and the filter, then two columns twice: table 1 (balance by
 -- mode) beside table 2 (costs), and table 3's two lists (the lines making a
--- loss, the best ones). builtin is passed in (a recorder in the tests);
+-- loss, the best ones); over them all the company's records. builtin is passed in (a recorder in the tests);
 -- pure: no game API, no state. The window (window.script.lua) keeps the
 -- filter and takes the callbacks. The sizes are window.css.lua's aom-stat-*
 -- classes.
@@ -193,10 +193,36 @@ local function lineList(b, t3, list, tip, onLine)
 	return rows
 end
 
+-- The company's records (extras.records) side by side: the speed, the train
+-- that ran it, its line (the name of then: the line may be gone, so no
+-- button) and the year; a record not set yet is a "-" alone.
+local function records(b, items)
+	local out = {}
+	for i, it in ipairs(items) do
+		local value = { sized(b, it.value, "aom-stat-rec-value", "title-0", it.tip) }
+		if it.unit then value[2] = text(b, it.unit, "aom-stat-rec-unit") end
+		local rows = { sized(b, it.title, "aom-stat-rec-note", "annotation"), row(b, value) }
+		if it.vehicle or it.picture then
+			local train = {}
+			if it.picture then
+				train[1] = b.ImageView{ meta = { class = "aom-stat-rec-icon" }, path = it.picture,
+					scaling = b.type.ImageViewScaling and b.type.ImageViewScaling.AutoFit or nil }
+			end
+			if it.vehicle then train[#train + 1] = text(b, it.vehicle, "aom-stat-rec-train") end
+			rows[#rows + 1] = row(b, train)
+		end
+		if it.line then rows[#rows + 1] = text(b, it.line, "aom-stat-rec-line") end
+		if it.year then rows[#rows + 1] = sized(b, it.year, "aom-stat-rec-note", "annotation") end
+		out[i] = box(b, "aom-stat-rec", column(b, rows))
+	end
+	return { row(b, out) }
+end
+
 -- The tab's page. model: stats_view.model; sel.statsFilter: the option
 -- chosen (stats_view.filterOf picks all when it is not one); cb: {
--- onStatsFilter(key), onLine(id) }; ui: ui.lua (its sectionTitle).
-function M.content(b, model, sel, cb, ui)
+-- onStatsFilter(key), onLine(id) }; ui: ui.lua (its sectionTitle); recs:
+-- extras.records (nil: no card), over the rest, in sight without scrolling.
+function M.content(b, model, sel, cb, ui, recs)
 	cb = cb or {}
 	local chosen = statsView.filterOf(model, type(sel) == "table" and sel.statsFilter or nil)
 	local t1, t2, t3 = model.t1, model.t2[chosen], model.t3[chosen]
@@ -204,14 +230,17 @@ function M.content(b, model, sel, cb, ui)
 	for i, list in ipairs(t3.lists) do
 		lists[i] = cardColumn(b, ui, i == 1 and "l" or "r", list.title, lineList(b, t3, list, model.openTip, cb.onLine))
 	end
-	return column(b, {
+	local out = {}
+	if recs then out[1] = cardColumn(b, ui, "full", recs.title, records(b, recs.items)) end
+	for _, part in ipairs({
 		topCard(b, model.card[chosen], filter(b, model, chosen, cb.onStatsFilter)),
 		row(b, {
 			cardColumn(b, ui, t1.subsidy and "wide" or "l", t1.title, table1(b, t1)),
 			cardColumn(b, ui, t1.subsidy and "narrow" or "r", t2.title, table2(b, t2, t1.subsidy)),
 		}),
 		row(b, lists),
-	})
+	}) do out[#out + 1] = part end
+	return column(b, out)
 end
 
 return M
