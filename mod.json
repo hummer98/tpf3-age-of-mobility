@@ -266,7 +266,7 @@
 			"tooltip": "hummer_age_of_mobility_clean_maintenance__emissions_tip",
 			"uiType": "ComboBox",
 			"values": ["hummer_age_of_mobility_clean_maintenance__emissions_v1", "hummer_age_of_mobility_clean_maintenance__emissions_v2", "hummer_age_of_mobility_clean_maintenance__emissions_v3", "hummer_age_of_mobility_clean_maintenance__emissions_v4"],
-			"defaultIndex": 1
+			"defaultIndex": 2
 		},
 		{
 			"key": "clean_maintenance__maintenance",
@@ -274,7 +274,7 @@
 			"tooltip": "hummer_age_of_mobility_clean_maintenance__maintenance_tip",
 			"uiType": "ComboBox",
 			"values": ["hummer_age_of_mobility_clean_maintenance__maintenance_v1", "hummer_age_of_mobility_clean_maintenance__maintenance_v2", "hummer_age_of_mobility_clean_maintenance__maintenance_v3"],
-			"defaultIndex": 1
+			"defaultIndex": 0
 		},
 		{
 			"key": "trade_record",

@@ -50,6 +50,18 @@ local function only(blocks, kind)
 	return out
 end
 
+local function css()
+	local out = {}
+	local env = setmetatable({}, { __index = _G })
+	env.require = function(name)
+		if name == "::/gui/main/stylesheetutil.lua" then return { makeAdder = function() return function(sel, p) out[sel] = p end end } end
+		return require(name)
+	end
+	assert(loadfile(T.root .. "/content/features/aom_window/window.css.lua", "t", env))()
+	env.data()
+	return out
+end
+
 local function allOn() return true end
 
 ------------------------------------------------------------------------
@@ -617,6 +629,168 @@ T.test("a test view starts at a keyed heading (from = \"towns\")", function()
 end)
 
 ------------------------------------------------------------------------
+-- where the travel time goes (the speed tab)
+------------------------------------------------------------------------
+
+-- a town's history: n trips of a ratio, minutes of walk, wait, ride and
+-- change each, lower of them without their departure (kept in whole seconds)
+local function times(ratio, walk, wait, ride, change, n, lower)
+	n = n or 8
+	local sum = { n, walk * 60 * n, wait * 60 * n, ride * 60 * n, change * 60 * n, lower or 0, (walk + wait + ride + change) * 60 * n }
+	return { o = { { n, ratio * n } }, ot = psx.pushTimes(nil, 0, sum) }
+end
+
+local function trips(list, hist, extra)
+	local blocks = {}
+	local input = { lang = "en", isOn = allOn, towns = list, models = { speed = psx }, psx = { hist = hist } }
+	for k, v in pairs(extra or {}) do input[k] = v end
+	values.trips(input, words(input.lang), blocks)
+	return only(blocks, "trips")[1], blocks
+end
+
+T.test("travel times: the slowest town first, then the name; those without a value last, in dashes (A5)", function()
+	local t, b = trips({ { id = 1, name = "D" }, { id = 2, name = "C" }, { id = 3, name = "A" }, { id = 4, name = "B" }, { id = 5, name = "E" } },
+		{ ["1"] = times(1.34, 6, 3, 9, 0), ["2"] = times(0.62, 5.12, 3.2, 9.4, 14.9), ["4"] = times(0.62, 6, 0, 9, 0),
+			-- saved before the travel times: its ratio alone
+			["5"] = { o = { { 5, 4 } } } })
+	T.eq(b[1].kind, "h"); T.eq(b[1].text, tabs.UI.trips_heading.en); T.eq(b[1].key, "trips")
+	T.eq(#b, 2, "no hint, no explanation")
+	T.eq(order(t), "B,C,E,D,A")
+	T.eq(cols(t), "town,ratio,total,walk,wait,ride,change,bar")
+	local c = t.rows[2]
+	T.eq(table.concat({ c.ratio, c.total, c.walk, c.wait, c.ride, c.change }, " "), "62% 32.6 5.1 3.2 9.4 14.9")
+	T.eq(#c.bar, 4)
+	-- a part of nothing: no value, no piece
+	local r = t.rows[1]
+	T.eq(r.wait, nil); T.eq(r.change, nil); T.eq(#r.bar, 2); T.eq(r.bar[2].key, "ride")
+	T.eq(t.rows[3].ratio, "80%"); T.eq(t.rows[3].total, nil); T.eq(#t.rows[3].bar, 0)
+	local a = t.rows[5]
+	for _, col in ipairs(t.columns) do if col.key ~= "town" and col.key ~= "bar" then T.eq(a[col.key], nil, col.key) end end
+	T.eq(#a.bar, 0)
+	-- in seconds, for the readout: the total is what the ratios divided by
+	T.near(c.secs.total, 32.62 * 60, 0.5 / 8); T.near(c.secs.charged, c.secs.total, 1e-6); T.eq(c.secs.n, 8)
+	-- the player's language's decimal mark, percent sign
+	local de = trips({ { id = 2, name = "C" } }, { ["2"] = times(0.62, 5.12, 3.2, 9.4, 14.9) }, { lang = "de" })
+	T.eq(de.rows[1].total, "32,6"); T.eq(de.rows[1].ratio, "62\194\160%")
+end)
+
+T.test("travel times: \"at least\" from a quarter of the trips without their departure (A5)", function()
+	local list = { { id = 1, name = "A" } }
+	local function total(n, lower, lang) return trips(list, { ["1"] = times(0.5, 10, 0, 20, 2.6, n, lower) }, { lang = lang }).rows[1].total end
+	T.eq(total(100, 24), "32.6"); T.eq(total(100, 25), "32.6+"); T.eq(total(4, 1, "ja"), "32.6以上"); T.eq(total(5, 1, "ja"), "32.6"); T.eq(total(3, 3), "32.6+")
+	T.eq(total(8, 0), "32.6")
+end)
+
+T.test("travel times: ten towns, the rest behind the button; the bars by the longest of all (A5)", function()
+	for _, n in ipairs({ 1, 10, 11, 25 }) do
+		local list, hist = {}, {}
+		for i = 1, n do list[i], hist[tostring(i)] = { id = i, name = string.format("T%02d", i) }, times(i / 100, 2, 2, 2, i == n and 54 or 0) end
+		local t = trips(list, hist)
+		T.eq(#t.rows, n)
+		T.eq(t.more, n > 10 and ("More towns: " .. (n - 10)) or nil)
+		-- the longest stands under the fold; the others are measured by it
+		if n > 1 then T.eq(t.rows[1].bar[1].w, 6, "2 of 60 minutes") end
+		T.eq(t.rows[n].bar[4].w, 166)
+		for _, open in ipairs({ false, true }) do
+			local tree = ui.tabContent(mockBuiltin(), { tabs = {} }, { key = "speed", blocks = { t } }, {}, { open = { trips = open } })
+			T.eq(count(tree, "aom-tt-town") - 1, open and n or math.min(n, 10), n .. " " .. tostring(open))
+			T.eq(count(tree, "aom-more"), n > 10 and 1 or 0)
+		end
+	end
+end)
+
+T.test("travel times: a bar's pieces in steps of 2, none lost, the longest within its place (A5)", function()
+	T.eq(values.tripPiece(60, 60), 184); T.eq(values.tripPiece(0.1, 6000), 2); T.eq(values.tripPiece(30, 184), 30); T.eq(values.tripPiece(30.9, 184), 30)
+	T.eq(values.tripPiece(31.1, 184), 32)
+	for _, m in ipairs({ { 1, 1, 1, 1 }, { 0.06, 0.06, 0.06, 60 }, { 20.1, 20.1, 0.06, 20.1 }, { 3, 5, 7, 11 } }) do
+		local bar = trips({ { id = 1, name = "A" } }, { ["1"] = times(1, m[1], m[2], m[3], m[4]) }).rows[1].bar
+		local w = 0
+		for _, p in ipairs(bar) do w = w + p.w; T.eq(p.w % 2, 0); T.truthy(p.w >= 2 and p.w <= 184) end
+		T.eq(#bar, 4); T.truthy(w + 4 * 2 <= css()["Window!aom-window !aom-tt-bars"].maxSize[1], w)
+	end
+end)
+
+T.test("travel times: a part that would read 0.0 is a dash without a piece, and still in the total", function()
+	-- seconds of waiting in a trip of 10 minutes on foot
+	local function row(sec, lang)
+		return trips({ { id = 1, name = "A" } }, { ["1"] = times(1, 10, sec / 60, 0, 0) }, { lang = lang }).rows[1]
+	end
+	for _, lang in ipairs({ "en", "de" }) do
+		local r = row(2.9, lang)
+		T.eq(r.wait, nil); T.eq(#r.bar, 1); T.near(r.secs.total, 602.9, 0.5 / 8)
+		r = row(3.1, lang)
+		T.eq(r.wait, lang == "de" and "0,1" or "0.1"); T.eq(#r.bar, 2); T.eq(r.bar[2].w, 2)
+	end
+	-- the total as before: 10.04 + 0.04 minutes
+	local r = trips({ { id = 1, name = "A" } }, { ["1"] = times(1, 10.04, 0.04, 0, 0) }).rows[1]
+	T.eq(r.walk, "10.0"); T.eq(r.wait, nil); T.eq(r.total, "10.1")
+end)
+
+T.test("travel times: nothing with the feature off, without a value or a model (A5)", function()
+	local list, hist = { { id = 1, name = "A" } }, { ["1"] = times(1, 1, 1, 1, 1) }
+	T.eq(#select(2, trips(list, hist, { isOn = function(id) return id ~= "passenger_speed_xp" end })), 0)
+	T.eq(#select(2, trips(list, hist, { models = {} })), 0)
+	for _, h in ipairs({ {}, { ["1"] = {} }, { ["1"] = 7 }, { ["1"] = { o = { { 0, 0 } } } }, { ["1"] = { o = { { 5, 4 } } } }, { ["1"] = { o = { { 5, 4, { 5, 300, 0, 300, 0, 0, 600 } } } } },
+		{ ["1"] = { o = { { 5, 4 } }, ot = "5,300" } }, { ["9"] = times(1, 1, 1, 1, 1) } }) do
+		T.eq(#select(2, trips(list, h)), 0)
+	end
+	T.eq(#select(2, trips({}, hist)), 0)
+	T.eq(#select(2, trips(nil, hist)), 0)
+	T.eq(#select(2, trips(list, nil, { psx = false })), 0)
+end)
+
+T.test("travel times widget: squares over the parts, pieces and stripes in classes that have a rule", function()
+	local t = trips({ { id = 1, name = "A" }, { id = 2, name = "B" }, { id = 3, name = "C" } }, { ["1"] = times(0.5, 10, 5, 20, 0), ["2"] = times(0.6, 1, 1, 1, 9) })
+	local out = {}
+	valuesUi.trips(mockBuiltin(), t, out, {}, false, ui)
+	T.eq(count(out, "aom-tt-key"), 4); T.eq(count(out, "aom-tt-piece"), 3 + 4); T.eq(count(out, "aom-tt-even"), 1)
+	T.eq(count(out, "aom-tt-c-walk"), 1 + 2); T.eq(count(out, "aom-tt-c-change"), 1 + 1)
+	local dashes = 0
+	each(out, function(x) if x.text == tabs.UI.dash.en then dashes = dashes + 1 end end)
+	T.eq(dashes, 1 + 6)
+	local c = css()
+	each(out, function(x)
+		for cls in tostring(x.meta and x.meta.class or ""):gmatch("aom%-tt%-[%w%-]+") do
+			T.truthy(c["Window!aom-window !" .. cls] or c["Window!aom-window TextView!" .. cls], cls)
+		end
+	end)
+	for w = values.TRIP_BAR_STEP, values.TRIP_BAR_W, values.TRIP_BAR_STEP do T.eq(c["Window!aom-window !aom-tt-w-" .. w].maxSize[1], w) end
+end)
+
+T.test("tabs: the speed tab begins with the travel times; the expected speed stays with this game's values (D-20261227-01)", function()
+	local b = tab("speed", { psx = { hist = { ["1"] = times(1, 1, 1, 1, 1) } } })
+	T.eq(b[1].text, tabs.UI.trips_heading.en); T.eq(b[2].kind, "trips"); T.eq(b[3].text, tabs.UI.bg_heading.en)
+	T.truthy(headings(b):find("|In this game now|", 1, true))
+	T.eq(tab("speed")[1].text, tabs.UI.bg_heading.en, "no value yet: as it was")
+	T.eq(#only(tab("growth", { psx = { hist = { ["1"] = times(1, 1, 1, 1, 1) } } }), "trips"), 0)
+	local shown = values.shown({ tabs = { { key = "speed", blocks = b } } })
+	T.eq(shown.trips.rows[1].secs.total, 240)
+	-- the test event's from
+	T.truthy(count(ui.tabContent(mockBuiltin(), { tabs = {} }, { key = "speed", blocks = b }, {}, { from = "trips" }), "aom-tt-town") > 0)
+end)
+
+T.test("css: the travel times' columns fit the frame, the frame the text's width; the parts in base's chart colours", function()
+	local c = css()
+	local function r(s) return c["Window!aom-window " .. s] end
+	local sum = 0
+	for _, col in ipairs(values.TRIP_COLUMNS) do
+		local x = r("TextView!aom-tt-" .. col.key)
+		T.eq(x.minSize[1], x.maxSize[1])
+		sum = sum + x.maxSize[1] + x.margin[2] + x.margin[4]
+		local head = r("!aom-tt-head-" .. col.key)
+		if col.part then T.eq(head.maxSize[1], x.maxSize[1]); T.eq(head.margin[2], x.margin[2]) end
+	end
+	local card = r("!aom-tt-card")
+	T.truthy(sum <= card.maxSize[1] and sum >= card.maxSize[1] - 4, sum)
+	T.eq(card.maxSize[1] + card.padding[2] + card.padding[4], r("!aom-stripe-odd").maxSize[1])
+	T.eq(r("!aom-tt-bars").maxSize[1], r("TextView!aom-tt-bar").maxSize[1])
+	for k, n in pairs({ walk = 0x8ab9f1, wait = 0xffff31, ride = 0xf08080, change = 0x66dd66 }) do
+		local x = r("!aom-tt-c-" .. k).backgroundColor
+		T.near(x[1], math.floor(n / 65536) / 255, 1e-3, k); T.near(x[2], math.floor(n / 256) % 256 / 255, 1e-3, k); T.near(x[3], n % 256 / 255, 1e-3, k)
+	end
+end)
+
+------------------------------------------------------------------------
 -- the readout, the widths
 ------------------------------------------------------------------------
 
@@ -638,18 +812,6 @@ T.test("readout: what the last snapshot drew, from any environment of the Lua st
 	T.truthy(pcall(r and readout.readout), "the source unreadable outside the game: said, not raised")
 	readout.setShown(nil, nil)
 end)
-
-local function css()
-	local out = {}
-	local env = setmetatable({}, { __index = _G })
-	env.require = function(name)
-		if name == "::/gui/main/stylesheetutil.lua" then return { makeAdder = function() return function(sel, p) out[sel] = p end end } end
-		return require(name)
-	end
-	assert(loadfile(T.root .. "/content/features/aom_window/window.css.lua", "t", env))()
-	env.data()
-	return out
-end
 
 T.test("town names: the column's width and the fonts' sizes are those of the css", function()
 	local c = css()

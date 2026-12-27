@@ -1,0 +1,41 @@
+-- The vanilla tree models the woodland maintenance buildings use, from
+-- base/content/assets/vegetation/trees.zip (build 40464,
+-- trees/<id>/<id>.mdl). r: how far the bounding box reaches from the trunk
+-- along x or y; climates: the "<climate>.clima" of its categoryList; every
+-- one has metadata.tree and an idle pollution of -0.1 or none (the game
+-- then fills in -0.1 on loading, base/model_metadata_util.lua).
+return {
+	apple_01 = { r = 2.8738, climates = { subarctic = true, temperate = true } },
+	bn_plt_01 = { r = 1.4041, climates = { tropical = true } },
+	brleaf_02 = { r = 8.5149, climates = { temperate = true } },
+	brleaf_04 = { r = 5.4119, climates = { tropical = true } },
+	brleaf_05 = { r = 8.6157, climates = { subarctic = true, temperate = true } },
+	brleaf_07 = { r = 4.1362, climates = { subarctic = true, temperate = true, tropical = true } },
+	brleaf_08 = { r = 4.5632, climates = { subarctic = true, temperate = true } },
+	bsh_01 = { r = 2.2391, climates = { tropical = true } },
+	bsh_02 = { r = 2.7938, climates = { dry = true, temperate = true } },
+	bsh_03 = { r = 1.8397, climates = { dry = true, subarctic = true } },
+	bsh_04 = { r = 1.3751, climates = { subarctic = true } },
+	bshgr_01 = { r = 1.7601, climates = { dry = true, temperate = true } },
+	ch_f_plm_01 = { r = 2.4781, climates = { tropical = true } },
+	confr_02 = { r = 5.4020, climates = { subarctic = true, temperate = true } },
+	confr_03 = { r = 9.4022, climates = { dry = true } },
+	confr_04 = { r = 2.8001, climates = { dry = true } },
+	confr_05 = { r = 5.7951, climates = { dry = true } },
+	confr_06 = { r = 2.7733, climates = { dry = true } },
+	crl_plm_01 = { r = 1.7518, climates = { tropical = true } },
+	cts_01 = { r = 1.4449, climates = { dry = true } },
+	cts_02 = { r = 1.2358, climates = { dry = true } },
+	dt_plm_01 = { r = 5.7866, climates = { tropical = true } },
+	eu_lnd_01 = { r = 5.6925, climates = { temperate = true } },
+	hdg_01 = { r = 1.9163, climates = { dry = true, subarctic = true, temperate = true, tropical = true } },
+	hzl_01 = { r = 2.4234, climates = { subarctic = true, temperate = true } },
+	krn_stwt_01 = { r = 5.8551, climates = { tropical = true } },
+	pc_tr_01 = { r = 3.3673, climates = { tropical = true } },
+	plmt_01 = { r = 4.5109, climates = { tropical = true } },
+	sbrsh_01 = { r = 1.3022, climates = { dry = true } },
+	sct_pn_01 = { r = 4.9127, climates = { temperate = true } },
+	sgr_mpl_01 = { r = 6.9183, climates = { temperate = true } },
+	shgl_oak_01 = { r = 3.4025, climates = {} },
+	smpl_plm_01 = { r = 4.1202, climates = { tropical = true } },
+}

@@ -167,6 +167,7 @@ local function merge(into, from)
 			local x = t[c] or { 0, 0, 0 }
 			t[c] = x
 			x[1], x[2], x[3] = x[1] + a[1], x[2] + a[2], (x[3] or 0) + (a[3] or 0)
+			if type(a[4]) == "table" then x[4] = model.addTimes(x[4], a[4]) end
 		end
 	end
 	for k, v in pairs(from.stats) do addStat(into.stats, k, v) end
@@ -304,13 +305,14 @@ end
 -- counter of each model.trip reason
 local NO_TRIP = { empty = "noTripEmpty", atBuilding = "noTripAtBuilding", noTime = "noTripNoTime" }
 
--- ratio of one sampled arrival, nil when it cannot be measured
+-- ratio of one sampled arrival and its travel times (model.tripTimes), nil
+-- when it cannot be measured
 local function measure(st, person, from, target, now, class)
 	local a, b = from and posOf(st, from), posOf(st, target)
 	if not (a and b) then addStat(st, "noDistance") return nil end
 	local recs, err = records(st, person)
 	if not recs then addStat(st, "noLog") return nil end
-	local secs, rides, lower = model.trip(recs, now)
+	local secs, rides, lower, parts = model.trip(recs, now)
 	-- only the reads that point at a wrong read: a log ending at a building
 	-- is a normal shape (P4 saw it in game) and would fill the dumps every
 	-- month
@@ -330,8 +332,9 @@ local function measure(st, person, from, target, now, class)
 	if rides > 1 then addStat(st, "changes", rides - 1) end
 	local dist = math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
 	local r, raw = model.ratio(dist, secs, rides, model.expected(buf.year, class, buf.region))
-	if r then addRatio(buf.cur, class, raw) end
-	return r
+	if not r then return nil end
+	addRatio(buf.cur, class, raw)
+	return r, model.tripTimes(secs, rides, lower, parts)
 end
 
 ------------------------------------------------------------------------
@@ -372,7 +375,7 @@ local function arrival(ctx, person, now, full)
 	-- into the state through the month, not only at its end.
 	if not model.rated(class) then return true end
 	addStat(st, "sampled")
-	local r = measure(st, person, distanceOrigin(sp, from, target), target, now, class)
+	local r, times = measure(st, person, distanceOrigin(sp, from, target), target, now, class)
 	if r then
 		local t = buf.cur.samples[key] or {}
 		buf.cur.samples[key] = t
@@ -381,6 +384,9 @@ local function arrival(ctx, person, now, full)
 		-- [3]: trips at or above the expected speed, for the summary
 		-- (s.last); the multiplier uses the mean ratio only
 		x[1], x[2], x[3] = x[1] + 1, x[2] + r, (x[3] or 0) + (r >= 1 and 1 or 0)
+		-- [4]: where the time of these trips went, for the AoM window. A
+		-- list while the month is open: it is added to at every sample
+		x[4] = model.addTimes(x[4], times)
 	end
 	-- true for a failed sample too: its reasons belong in the monthly line
 	return true
@@ -467,8 +473,12 @@ local function closeMonth(ctx, s, month)
 			for _, c in ipairs(model.RATED) do
 				local a = smp[c] or { 0, 0 }
 				totalSamples = totalSamples + a[1]
+				local had = type(h[c]) == "table" and #h[c] or 0
 				h[c] = model.push(h[c], a[1], a[2])
 				for _ = 1, gap do h[c] = model.push(h[c], 0, 0) end
+				-- the same months' travel times, one text beside the list
+				-- ("ot"; why a text: model.pushTimes)
+				h[c .. "t"] = model.pushTimes(h[c .. "t"], had, a[4], gap)
 				mean[c], n[c] = model.mean(h[c])
 				if n[c] > 0 then any = true end
 				mult[c] = model.multiplier(mean[c], n[c])

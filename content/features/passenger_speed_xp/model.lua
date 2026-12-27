@@ -160,17 +160,21 @@ M.LOGS = { "happiness_walk", "happiness_car", "happiness_residential", "happines
 M.REFLOGS = { "happiness_station", "happiness_vehicle" }
 M.BUILDING = { happiness_residential = true, happiness_commercial = true, happiness_industrial = true }
 
--- Trip that just ended, from records {t = game ms, n = log name} sorted by
--- t. A record is stamped when its state ends (mechanics probe P4), so the
+-- Trip that just ended, from records {t = game ms, n = log name, r = the
+-- station / vehicle of a ref log} sorted by t. A record is stamped when its state ends (mechanics probe P4), so the
 -- trip starts at the last building record followed by a trip record.
--- Returns secs, rides, lowerBound; nil + reason when there is no trip:
+-- Returns secs, rides, lowerBound, parts (M.parts); nil + reason when there
+-- is no trip:
 --   "empty"       no records
 --   "atBuilding"  the log ends at a building (would be the trip before)
 -- No departure in the log (it keeps ~1500 s): the trip is longer than the
 -- log, counted from the oldest record as "at least" (lowerBound = true),
 -- its rides too. Leaving those out would bias towns fast (1-2 in 10
 -- transit trips in game).
-function M.trip(recs, now)
+-- One vehicle's ride now and then comes in two records (9 of 464 rides,
+-- 2026-12-27), which counted as a change: records of the same vehicle with
+-- nothing between them are one ride.
+function M.trip(recs, now, tuning)
 	if type(recs) ~= "table" or #recs == 0 then return nil, "empty" end
 	if M.BUILDING[recs[#recs].n] then return nil, "atBuilding" end
 	local dep, lower = nil, false
@@ -178,14 +182,61 @@ function M.trip(recs, now)
 		if M.BUILDING[recs[i].n] and not M.BUILDING[recs[i + 1].n] then dep = recs[i].t break end
 	end
 	if not dep then dep, lower = recs[1].t, true end
-	local rides = 0
-	for _, r in ipairs(recs) do
+	-- first, last: the records of the first and the last ride
+	local rides, first, last = 0, nil, nil
+	for i, r in ipairs(recs) do
 		-- the oldest record itself may be a ride when the log starts mid-trip
-		if r.n == "happiness_vehicle" and (r.t > dep or (lower and r.t >= dep)) then rides = rides + 1 end
+		if r.n == "happiness_vehicle" and (r.t > dep or (lower and r.t >= dep)) then
+			local before = last == i - 1 and recs[last].r or nil
+			if before == nil or before ~= r.r then rides = rides + 1 end
+			first, last = first or i, i
+		end
 	end
-	local secs = ((tonumber(now) or 0) - dep) / 1000
+	now = tonumber(now) or 0
+	local secs = (now - dep) / 1000
 	if secs <= 0 then return nil, "noTime" end
-	return secs, rides, lower
+	return secs, rides, lower, M.parts(recs, now, dep, first, last, rides, tuning)
+end
+
+-- the seconds the changes add to a trip
+function M.penalty(rides, tuning)
+	return math.max(0, (tonumber(rides) or 0) - 1) * (tuning or M.TUNING).transferPenalty
+end
+
+-- Where a trip's time went, for the AoM window's table: seconds { walk,
+-- wait, ride, change }, together the time M.ratio divides by (the trip and
+-- its changes' penalty).
+--   walk    before the first ride and after the last one, to the arrival
+--   wait    at a station before the first ride
+--   ride    in a vehicle (a car's record too)
+--   change  from the first ride's end to the last one's start, but for the
+--           rides between, and the penalty
+-- A record's state lasted from the record before it. With no departure in
+-- the log the oldest record's own length is not known and counts nothing,
+-- as in secs. No ride in the log: all of it is walk.
+-- dep: the departure's time; first, last: the records of the first and the
+-- last ride.
+function M.parts(recs, now, dep, first, last, rides, tuning)
+	local p = { walk = 0, wait = 0, ride = 0, change = M.penalty(rides, tuning) }
+	if not first then
+		p.walk = (now - dep) / 1000
+		return p
+	end
+	local at = dep
+	for i, r in ipairs(recs) do
+		local t = math.min(r.t, now)
+		if t > at then
+			local k
+			if r.n == "happiness_vehicle" or r.n == "happiness_car" then k = "ride"
+			elseif i > last then k = "walk"
+			elseif i > first then k = "change"
+			else k = r.n == "happiness_station" and "wait" or "walk" end
+			p[k] = p[k] + (t - at) / 1000
+			at = t
+		end
+	end
+	p.walk = p.walk + (now - at) / 1000
+	return p
 end
 
 -- effective speed / expected speed of one trip, nil when it cannot be told
@@ -193,8 +244,7 @@ function M.ratio(dist, secs, rides, expected, tuning)
 	tuning = tuning or M.TUNING
 	dist, secs, expected = tonumber(dist), tonumber(secs), tonumber(expected)
 	if not dist or not secs or not expected or dist <= 0 or secs <= 0 or expected <= 0 then return nil end
-	local changes = math.max(0, (tonumber(rides) or 0) - 1)
-	local r = dist / (secs + changes * tuning.transferPenalty) / expected
+	local r = dist / (secs + M.penalty(rides, tuning)) / expected
 	-- second value: the ratio before the cap, for the month's histogram only
 	return math.min(r, tuning.ratioCap), r
 end
@@ -256,10 +306,16 @@ end
 -- history, multiplier, experience
 ------------------------------------------------------------------------
 
--- hist: list of {n, r} (count, sum of ratios) per month, newest last
+-- hist: list of {n, r} (count, sum of ratios) per month, newest last (the
+-- same months' travel times: M.pushTimes)
 function M.push(hist, n, r, tuning)
 	tuning = tuning or M.TUNING
 	hist = type(hist) == "table" and hist or {}
+	-- a build that was never released kept the travel times as a third value,
+	-- a table a month: dropped, or it would weigh on the state for a year
+	for _, m in ipairs(hist) do
+		if type(m) == "table" then m[3] = nil end
+	end
 	hist[#hist + 1] = { n or 0, r or 0 }
 	while #hist > tuning.months do table.remove(hist, 1) end
 	return hist
@@ -273,6 +329,103 @@ function M.mean(hist)
 	end
 	if n <= 0 then return nil, 0 end
 	return r / n, n
+end
+
+-- Travel times of rated trips as sums: a plain list, so the saved state
+-- stays small. Its own count: samples saved before it have no times.
+--   { trips, walk, wait, ride, change, trips without their departure, the
+--     time the ratio was divided by }  (seconds)
+M.TIMES = 7
+function M.addTimes(sum, times)
+	sum = type(sum) == "table" and sum or {}
+	for i = 1, M.TIMES do sum[i] = (tonumber(sum[i]) or 0) + (tonumber(times[i]) or 0) end
+	return sum
+end
+
+-- A month's sums in whole seconds, for the history: a fraction would take
+-- several times the room of a whole number. The four parts are cut at their running total's rounding, so
+-- that they still add up to the rounded total: rounded each by itself, they
+-- could leave the ratio's time by two seconds.
+function M.wholeTimes(times)
+	local function v(i) return tonumber(times[i]) or 0 end
+	local out, sum, done = { v(1) }, 0, 0
+	for i = 2, 5 do
+		sum = sum + v(i)
+		local upTo = math.floor(sum + 0.5)
+		out[i], done = upTo - done, upTo
+	end
+	out[6], out[7] = v(6), math.floor(v(7) + 0.5)
+	return out
+end
+
+-- The history of travel times: one text a town, the months M.push keeps,
+-- oldest first, each its sums (M.wholeTimes) with commas between and a ";"
+-- after; a month without any is only its ";".
+-- A text, not a list a month: the state is one table for the whole mod,
+-- copied whole at every sampled arrival, and that costs by the number of
+-- its tables and values. The lists more than doubled this feature's share
+-- (12 months x 8 a town) and showed in the arrival event's time in game
+-- (21 towns, 2026-12-27). So the text is opened at the month's close and
+-- by the window only, never on the arrival's path.
+local MONTH_TIMES = "^" .. ("(%d+),"):rep(M.TIMES - 1) .. "(%d+)$"
+
+-- the text's months, each still a text; nil when it is broken or none
+function M.timeMonths(text)
+	if type(text) ~= "string" or (text ~= "" and text:sub(-1) ~= ";") then return nil end
+	local out = {}
+	for m in text:gmatch("([^;]*);") do
+		if m ~= "" and not m:match(MONTH_TIMES) then return nil end
+		out[#out + 1] = m
+	end
+	return out
+end
+
+-- The text with one more month (times: M.addTimes' sums, nil for none) and
+-- gap empty ones after it, as M.push for the ratios. had: the months the
+-- ratios' history held before this one. A text that is broken, or holds
+-- another number of months (none at all in a save from before the travel
+-- times), starts over with that many empty ones, so the two histories
+-- always lose a month together.
+function M.pushTimes(text, had, times, gap, tuning)
+	tuning = tuning or M.TUNING
+	local months = M.timeMonths(text)
+	if not months or #months ~= had then
+		months = {}
+		for i = 1, had do months[i] = "" end
+	end
+	local month = ""
+	if type(times) == "table" then
+		local t = M.wholeTimes(times)
+		-- (not %d: the game's Lua raises there on a sum that is no number)
+		for i = 1, M.TIMES do t[i] = string.format("%.0f", t[i]) end
+		month = table.concat(t, ",")
+		-- a month that could not be read back would take the others with it
+		if not month:match(MONTH_TIMES) then month = "" end
+	end
+	months[#months + 1] = month
+	for _ = 1, gap or 0 do months[#months + 1] = "" end
+	return table.concat(months, ";", math.max(1, #months - tuning.months + 1)) .. ";"
+end
+
+-- one trip's M.addTimes list
+function M.tripTimes(secs, rides, lower, parts, tuning)
+	return { 1, parts.walk, parts.wait, parts.ride, parts.change, lower and 1 or 0, secs + M.penalty(rides, tuning) }
+end
+
+-- The mean trip over the history (M.pushTimes' text): { n, walk, wait, ride, change, total
+-- (their sum), charged (the mean of what the ratios were divided by: the
+-- same as total but for the months' rounding), lower (the share of trips without their departure) };
+-- nil without any
+function M.timeMean(text)
+	local s = {}
+	for _, m in ipairs(M.timeMonths(text) or {}) do
+		local t = { m:match(MONTH_TIMES) }
+		if (tonumber(t[1]) or 0) > 0 then M.addTimes(s, t) end
+	end
+	local n = s[1]
+	if not n then return nil end
+	return { n = n, walk = s[2] / n, wait = s[3] / n, ride = s[4] / n, change = s[5] / n,
+		total = (s[2] + s[3] + s[4] + s[5]) / n, lower = s[6] / n, charged = s[7] / n }
 end
 
 -- multiplier from the mean ratio and its sample count

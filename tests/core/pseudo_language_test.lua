@@ -214,7 +214,7 @@ local function windowInput(tr, lang, over)
 			end
 		end,
 		era = { region = "europe", setting = "auto", recordedYear = 1900 },
-		psx = { hist = { ["1"] = { o = { { 40, 80 } } } } },
+		psx = { hist = { ["1"] = { o = { { 40, 80 } }, ot = "40,9000,4000,20000,12000,20,45000;" } } },
 		aging = { last = { total = 9, aged = 2, bill = 1234567, year = 1984 } },
 		prosperity = { towns = { ["1"] = { need = 6, have = 4, mult = 1.1 } } },
 		inflation = { level = 3, price = 0.015, wage = 0.025 },

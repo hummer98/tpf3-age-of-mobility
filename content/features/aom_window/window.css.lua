@@ -199,6 +199,11 @@ local FALLBACK = {
 	Warning = { 0xda / 255, 0xa5 / 255, 0x20 / 255, 1.0 },
 	NeutralLightest = { 1.0, 1.0, 1.0, 1.0 },
 }
+-- base's chart colours 1 to 4 (gui/main/chart_colors.gres): the travel
+-- times' parts
+local CHART_COLORS = {
+	{ 0x8a / 255, 0xb9 / 255, 0xf1 / 255, 1.0 }, { 1.0, 1.0, 0x31 / 255, 1.0 }, { 0xf0 / 255, 0x80 / 255, 0x80 / 255, 1.0 }, { 0.4, 0xdd / 255, 0.4, 1.0 },
+}
 -- a rating's colours (gui/entity_window/gameplay_colors.gres Satisfaction)
 local SATISFACTION = {
 	Sad = { 0xee / 255, 0x20 / 255, 0x4e / 255, 1.0 }, Aloof = { 1.0, 0xd7 / 255, 0.0, 1.0 }, Happy = { 0.0, 0x9e / 255, 0x60 / 255, 1.0 },
@@ -232,6 +237,15 @@ local function satisfaction()
 	end)
 	local out = {}
 	for k, v in pairs(SATISFACTION) do out[k] = (ok and type(c) == "table" and type(c[k]) == "table") and c[k] or v end
+	return out
+end
+
+local function chartColors()
+	local ok, c = pcall(function()
+		return api.gui.genericRep.get(api.gui.genericRep.find("::/gui/main/chart_colors.gres")).data
+	end)
+	local out = {}
+	for i, v in ipairs(CHART_COLORS) do out[i] = (ok and type(c) == "table" and type(c[i]) == "table") and c[i] or v end
 	return out
 end
 
@@ -290,6 +304,16 @@ local VAL = { PAD_Y = 10, PAD_X = 18, CHART_H = 266, STEP_H = 14, STEP_GAP = 2, 
 		wage = { 1.0, 1.0, 0x31 / 255, 1.0 }, price = { 0x8a / 255, 0xb9 / 255, 0xf1 / 255, 1.0 } } }
 VAL.CARD_W = TEXT_W - 2 * VAL.PAD_X
 VAL.INNER_W = VAL.CARD_W - 2
+-- The travel times' table (the mock of D-20261227-01, its px / 1.5): a 1
+-- frame as wide as the text, rows across it, every other one on
+-- BaseMedium. The columns: their widths, GAP to the right of each, PAD_L
+-- before the first and BAR_L more before the bars. Each holds its
+-- heading, its colour's square with it, in two lines at the large font in
+-- every language, no word cut (the bars gave the room, D-20261227-01). BARS:
+-- the longest bar with the gaps between its four pieces and what rounding
+-- to the step may add
+VAL.TT = { FRAME = 1, PAD_L = 8, GAP = 4, BAR_L = 20, BARS = 198, BAR_W = 184, STEP = 2, BAR_H = 12, PIECE_GAP = 2, KEY = 10, KEY_GAP = 6,
+	COLS = { town = 188, ratio = 112, total = 100, walk = 84, wait = 96, ride = 84, change = 116 }, PARTS = { "walk", "wait", "ride", "change" } }
 
 local function valueRules(a, colors)
 	local W = "Window!aom-window "
@@ -362,6 +386,31 @@ local function valueRules(a, colors)
 	a(W .. "ProgressBar!aom-tv-bar", fixed(40, 12, ground))
 	for step, c in pairs({ [0] = sad.Sad, sad.Sad, sad.Aloof, sad.Aloof, sad.Happy, sad.Happy }) do a(W .. "ProgressBar!aom-tv-bar-" .. step, { color = c }) end
 	a(W .. "ProgressBar!aom-tv-bar!aom-tv-bar-0", empty)
+	-- the travel times
+	local tt = VAL.TT
+	local rowW = TEXT_W - 2 * tt.FRAME
+	a(W .. "!aom-tt-card", { minSize = { rowW, -1 }, maxSize = { rowW, -1 }, margin = { 2, 0, 8, 0 }, padding = { 6, tt.FRAME, 6, tt.FRAME },
+		borderImage = CARD_CONTOUR, borderColor = colors.BaseVeryLight })
+	a(W .. "!aom-tt-row", { minSize = { rowW, -1 }, maxSize = { rowW, -1 } })
+	a(W .. "!aom-tt-even", { backgroundColor = colors.BaseMedium })
+	for k, w in pairs(tt.COLS) do
+		local town = k == "town"
+		a(W .. "TextView!aom-tt-" .. k, wrapping(w, { minSize = { w, -1 }, margin = { 3, tt.GAP, 3, town and tt.PAD_L or 0 }, gravity = { 0, 0.5 },
+			textAlignment = { town and 0 or 1, 0.5 } }))
+	end
+	a(W .. "TextView!aom-tt-bar", wrapping(tt.BARS, { minSize = { tt.BARS, -1 }, margin = { 3, 0, 3, tt.BAR_L }, gravity = { 0, 0.5 } }))
+	a(W .. "!aom-tt-bars", { minSize = { tt.BARS, tt.BAR_H }, maxSize = { tt.BARS, tt.BAR_H }, margin = { 3, 0, 3, tt.BAR_L }, gravity = { 0, 0.5 } })
+	a(W .. "!aom-tt-key", fixed(tt.KEY, tt.KEY, { gravity = { 0, 0.5 }, margin = { 0, tt.KEY_GAP, 0, 0 } }))
+	a(W .. "!aom-tt-piece", { margin = { 0, tt.PIECE_GAP, 0, 0 }, gravity = { 0, 0.5 } })
+	for w = tt.STEP, tt.BAR_W, tt.STEP do a(W .. "!aom-tt-w-" .. w, fixed(w, tt.BAR_H)) end
+	local chart = chartColors()
+	for i, k in ipairs(tt.PARTS) do
+		local w = tt.COLS[k]
+		a(W .. "!aom-tt-head-" .. k, { minSize = { w, -1 }, maxSize = { w, -1 }, margin = { 3, tt.GAP, 3, 0 }, gravity = { 0, 0.5 } })
+		-- a maximum, not a size: the square stands beside a short word
+		a(W .. "TextView!aom-tt-label-" .. k, { textAutoWrap = true, maxSize = { w - tt.KEY - tt.KEY_GAP, -1 }, gravity = { 0, 0.5 }, textAlignment = { 1, 0.5 } })
+		a(W .. "!aom-tt-c-" .. k, { backgroundColor = chart[i] })
+	end
 end
 
 function data()

@@ -7442,7 +7442,7 @@ end)
 -- the pollution tab's rules in the reader's order (D-20261225-12)
 ------------------------------------------------------------------------
 
-T.test("pollution rules: seven groups in the reader's order, 28 rows, the rating and pollution control open at first, each levels table in its own group", function()
+T.test("pollution rules: seven groups in the reader's order, 29 rows, the rating and pollution control open at first, each levels table in its own group", function()
 	local tab = tabByKey(cargoSnap(), "pollution")
 	local groups = ruleGroups(tab)
 	T.eq(groupOutline(groups), table.concat({
@@ -7451,10 +7451,10 @@ T.test("pollution rules: seven groups in the reader's order, 28 rows, the rating
 		"#増産: 加工産業の増産 / 原料産業の増産 / 原料産業の食料 / 原料産業の労働者の定員 / 増産と公害 / 増産の費用 / 加工産業の増産のレベルと取引量",
 		"#在庫の増強: 在庫の増強",
 		"#車両と駅の公害: 車両の駆動方式と年式 / 道路の内燃機関の車両 / 道路・トラム・鉄道の車両の騒音 / バラ積みの貨車とダンプの粉じん / PCC 型のトラム（ピッツバーグ鉄道 1643形・Toronto PCC A-7・タトラ T4） / 駅・停留所・ターミナル",
-		"#低公害型の設備: 低公害型のメンテナンス設備 / 低公害型の車庫",
+		"#低公害型の設備: 低公害型のメンテナンス設備（道路・鉄道） / 低公害型のメンテナンス設備（船） / 低公害型の車庫",
 		"#産業の拡張・閉鎖・誘致: 産業の自動拡張 / 産業の閉鎖 / 産業の誘致 / 誘致できる産業 / 次の誘致 / バニラの資源調査",
 	}, "\n"))
-	T.eq(#blocks(tab, "rule"), 28)
+	T.eq(#blocks(tab, "rule"), 29)
 	local open, titleOf = {}, {}
 	for i, g in ipairs(groups) do open[i] = tostring(g.open); titleOf[g.key] = g.title end
 	T.eq(table.concat(open, " "), "true true false false false false false")
@@ -7474,18 +7474,18 @@ T.test("pollution rules: every row's numbers filled, from the settings' labels a
 		end
 	end
 	local want = {
-		ja = { ["車両の駆動方式と年式"] = "（全体の倍率 ×1%.0）$", ["駅・停留所・ターミナル"] = "バニラの ×0%.25 で", ["低公害型のメンテナンス設備"] = "標準型の ×0%.3 で",
+		ja = { ["車両の駆動方式と年式"] = "（全体の倍率 ×1%.0）$", ["駅・停留所・ターミナル"] = "バニラの ×0%.25 で", ["低公害型のメンテナンス設備（道路・鉄道）"] = "標準型の ×0%.2 です", ["低公害型のメンテナンス設備（船）"] = "標準型の ×0%.3 で",
 			["低公害型の車庫"] = "標準型の ×0%.3 で", ["PCC 型のトラム（ピッツバーグ鉄道 1643形・Toronto PCC A-7・タトラ T4）"] = "さらに ×0%.75 になります$",
 			["増産と公害"] = "レベル1で ×1%.75、レベル7で ×12 です", ["産業の自動拡張"] = "（今は「バニラと同じ（0%.5年ごと）」）", ["産業の誘致"] = "30〜45 日ほどで",
 			["次の誘致"] = "建ってから 5 年たつと.*生産能力の 4 年分", ["原料産業の食料"] = "年 15・30・45・60・90・120・195 です", ["原料産業の労働者の定員"] = "30・40・50・60・80・100・150人（バニラは 20人）" },
-		en = { ["Vehicles' drive and year"] = "%(overall x1%.0%)$", ["Stations, stops and terminals"] = "is x0%.25 compared with", ["Clean maintenance buildings"] = "are x0%.3 compared with",
+		en = { ["Vehicles' drive and year"] = "%(overall x1%.0%)$", ["Stations, stops and terminals"] = "is x0%.25 compared with", ["Clean maintenance buildings (road, rail)"] = "are x0%.2 compared with", ["Clean maintenance building (ships)"] = "are x0%.3 compared with",
 			["Clean depots"] = "are x0%.3 compared with", ["Attracting an industry"] = "in about 30–45 days", ["The next attraction"] = "attracted 5 years after.*once 4 years of" },
 		de = { ["The next attraction"] = "5 years after" },
 	}
 	for _, lang in ipairs({ "ja", "en", "de" }) do
 		local snap = cargoSnap({ lang = lang, optionLabel = label(lang), tr = function(id, key, fb) return tr(id, key, fb, lang) end })
 		local rows, seen, n = blocks(tabByKey(snap, "pollution"), "rule"), 0, 0
-		T.eq(#rows, 28, lang)
+		T.eq(#rows, 29, lang)
 		for _, r in ipairs(rows) do
 			T.eq(r.text:find("[{}?]"), nil, lang .. ": " .. r.text)
 			local w = want[lang][r.cond]
@@ -7507,7 +7507,7 @@ T.test("pollution rules: a feature out of the mod takes only its own rows; switc
 	local all, full = groupOutline(ruleGroups(allTab)), conds(allTab)
 	-- feature -> how many rows are its own (the names: the outline's test)
 	local own = { exposure_pollution_rating = 2, industry_upgrades = 11, greenify_off = 1, vehicle_emissions = 5, station_emissions = 1,
-		clean_maintenance = 1, clean_depot = 1, industry_auto_extend_off = 1, industry_closure = 4, prospecting_off = 1,
+		clean_maintenance = 2, clean_depot = 1, industry_auto_extend_off = 1, industry_closure = 4, prospecting_off = 1,
 		-- listed with their state, without a row
 		cleaning_plant_off = 0, emission_factors = 0 }
 	local total = 0
@@ -7532,7 +7532,7 @@ T.test("pollution rules: a feature out of the mod takes only its own rows; switc
 end)
 
 T.test("pollution hints: pollution control first, then the lines, the clean buildings (whatever is on) and the closure, each with its own feature", function()
-	local STARTS = { "産業ウィンドウの「公害対策」のセクションで、1910年から", "町の中を通る路線は、電化すると", "町の中の車庫とメンテナンス設備は、1970年から", "要らなくなった産業は、産業ウィンドウから" }
+	local STARTS = { "産業ウィンドウの「公害対策」のセクションで、1910年から", "町の中を通る路線は、電化すると", "町の中の車庫は、1970年から", "要らなくなった産業は、産業ウィンドウから" }
 	local function shown(isOn)
 		local t = {}
 		for _, h in ipairs(blocks(tabByKey(cargoSnap({ isOn = isOn }), "pollution"), "hint")) do
@@ -11667,6 +11667,42 @@ T.test("growth and economy pictures: every text fits its place at the large font
 	sums = {}
 	for _, k in ipairs({ "legend_now", "legend_short", "legend_above" }) do add(k, 38) end
 	for lang, px in pairs(sums) do T.truthy(px <= inner, lang .. ": the pyramid's legend " .. px) end
+end)
+
+T.test("travel times: every heading and value fits its column at the large font, in all 13 languages", function()
+	local css = windowCss()
+	local P = "hummer_age_of_mobility_aom_window__s__"
+	local values = require "hummer_age_of_mobility::/features/aom_window/values_view.lua"
+	local function rule(s) return css["Window!aom-window " .. s] end
+	for _, c in ipairs(values.TRIP_COLUMNS) do
+		local place = rule("TextView!aom-tt-" .. (c.part and "label-" or "") .. c.key).maxSize[1]
+		local all, n = stringsOf(P .. c.head), 0
+		for lang, s in pairs(all) do
+			n = n + 1
+			T.truthy(linesIn(s, lang, place) <= 2, lang .. ": " .. s)
+		end
+		T.eq(n, 13, c.head)
+		-- in Japanese one line. 4: the game may wrap a line that much short
+		-- (values_view.lua NAME_WRAP)
+		T.eq(linesIn(all.ja, "ja", place - 4), 1, "ja: " .. c.head)
+		if not c.part and c.key ~= "town" and c.key ~= "bar" then T.truthy(place >= textPx("188%", "de")) end
+	end
+	local n = 0
+	for lang, s in pairs(stringsOf(P .. "trip_at_least")) do
+		n = n + 1
+		-- 3.3: the most the game was seen to wrap short of (window.css.lua VAL)
+		T.eq(linesIn(view.fill(s, "132.6"), lang, rule("TextView!aom-tt-total").maxSize[1] - 3.3), 1, lang .. ": " .. s)
+	end
+	T.eq(n, 13)
+	-- the languages' own words, not the English in their place
+	local l10n = require "hummer_age_of_mobility::/core/l10n.lua"
+	local keys = { "trips_heading", "trip_at_least" }
+	for _, c in ipairs(values.TRIP_COLUMNS) do keys[#keys + 1] = c.head end
+	for _, lang in ipairs(l10n.LANGS) do
+		if not l10n.SOURCE[lang] then
+			for _, k in ipairs(keys) do T.truthy(l10n.lookup(lang, P .. k, tabs.UI[k].en), lang .. ": " .. k) end
+		end
+	end
 end)
 
 -- the column classes of a rendered table: the width class of each cell of

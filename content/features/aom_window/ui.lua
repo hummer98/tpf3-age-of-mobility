@@ -543,7 +543,7 @@ function M.tabContent(b, snap, tab, cb, sel)
 	-- scroll limit). So from may name a fold instead (a group's key or a
 	-- folded table's), and the page starts at that fold's button, whatever
 	-- the blocks before it, or a keyed heading (the growth tab's "pyramid"
-	-- and "towns", values_view.lua); an unknown key leaves the page whole
+	-- and "towns", the speed tab's "trips", values_view.lua); an unknown key leaves the page whole
 	local from = type(sel) == "table" and (tonumber(sel.from) or sel.from) or nil
 	if type(from) == "string" then
 		local at = nil
@@ -622,6 +622,8 @@ function M.tabContent(b, snap, tab, cb, sel)
 			valuesUi.unlock(b, blk, out, M)
 		elseif blk.kind == "towns" then
 			valuesUi.towns(b, blk, out, cb, isOpen(blk.key, false), M)
+		elseif blk.kind == "trips" then
+			valuesUi.trips(b, blk, out, cb, isOpen(blk.key, false), M)
 		elseif blk.kind == "table" and blk.fold and not chartFailed then
 			local open = isOpen(blk.fold, false)
 			local key = blk.fold

@@ -1291,6 +1291,10 @@ end
 -- what stands above a tab's background (tab.top)
 local top = {}
 
+function top.speed(input, ui, blocks)
+	valuesView.trips(input, ui, blocks)
+end
+
 function top.growth(input, ui, blocks)
 	valuesView.unlock(input, ui, blocks, function(c) return chip(input, c) end)
 	valuesView.towns(input, ui, blocks)

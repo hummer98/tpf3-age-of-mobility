@@ -57,6 +57,9 @@ Games and are included only so that the mod works in the game:
   (from the base game's british_columbia ship)
 - content/stations/water/aom_container_yard.module.lua
   (from the base game's medium pier module)
+- content/features/clean_maintenance/woodland_con.lua
+  (the values and tables of the base game's road and rail maintenance
+  buildings)
 - content/stations/water/aom_container_yard@2x.tga
   (the container yard icon: the anchor of the base game's medium pier
   icon, made smaller, beside a container stack)

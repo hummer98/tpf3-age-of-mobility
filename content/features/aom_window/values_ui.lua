@@ -3,7 +3,7 @@
 -- chart's colours, base's rating bar) comes from window.script.lua. A
 -- widget made and not put in the tree warns every frame, so each is made
 -- only where it goes. The sizes are window.css.lua's aom-val-, aom-ix-,
--- aom-pyr- and aom-tv- classes.
+-- aom-pyr-, aom-tv- and aom-tt- classes.
 local M = {}
 
 local BODY, SMALL = ", font-scale-body", ", font-scale-annotation"
@@ -144,6 +144,21 @@ local function lowest(b, U, low, cb)
 	}) }
 end
 
+-- the button for the towns past blk.limit, as the window's other folds
+-- (ui.lua kind "more")
+local function moreTowns(b, blk, out, cb, open, U)
+	if not blk.more then return end
+	out[#out + 1] = b.Button{
+		meta = { class = "aom-more" },
+		content = b.Component{ meta = { class = "aom-more-row" }, layout = U.row(b, {
+			b.ImageView{ meta = { class = "aom-more-arrow" }, path = open and U.ARROW_UP or U.ARROW_DOWN },
+			U.text(b, open and blk.less or blk.more, "aom-more-text, font-scale-annotation"),
+			box(b, "aom-spacer"),
+		}) },
+		onClick = function() if cb.onFold then cb.onFold(blk.key, open) end end,
+	}
+end
+
 -- open: the towns past blk.limit too
 function M.towns(b, blk, out, cb, open, U)
 	local head = {}
@@ -159,18 +174,44 @@ function M.towns(b, blk, out, cb, open, U)
 		end
 		out[#out + 1] = U.striped(b, i, U.row(b, cells))
 	end
-	if blk.more then
-		-- as the window's other folds (ui.lua kind "more")
-		out[#out + 1] = b.Button{
-			meta = { class = "aom-more" },
-			content = b.Component{ meta = { class = "aom-more-row" }, layout = U.row(b, {
-				b.ImageView{ meta = { class = "aom-more-arrow" }, path = open and U.ARROW_UP or U.ARROW_DOWN },
-				U.text(b, open and blk.less or blk.more, "aom-more-text, font-scale-annotation"),
-				box(b, "aom-spacer"),
-			}) },
-			onClick = function() if cb.onFold then cb.onFold(blk.key, open) end end,
-		}
+	moreTowns(b, blk, out, cb, open, U)
+end
+
+------------------------------------------------------------------------
+-- where the travel time goes
+------------------------------------------------------------------------
+
+-- a table in a frame: the names left, the numbers right under their
+-- headings, a part's heading with its colour before it; the bar in pieces of
+-- set widths
+function M.trips(b, blk, out, cb, open, U)
+	local head = {}
+	for i, c in ipairs(blk.columns) do
+		if c.part then
+			-- the spacer puts the two at the right, over the numbers
+			head[i] = b.Component{ meta = { class = "aom-tt-head-" .. c.key }, layout = U.row(b, {
+				box(b, "aom-spacer"), box(b, "aom-tt-key, aom-tt-c-" .. c.key), U.text(b, c.head, "aom-tt-label-" .. c.key .. ", aom-cell-header") }) }
+		else
+			head[i] = U.text(b, c.head, "aom-tt-" .. c.key .. ", aom-cell-header")
+		end
 	end
+	local rows = { b.Component{ meta = { class = "aom-tt-row" }, layout = U.row(b, head) } }
+	for i, r in ipairs(blk.rows) do
+		if i > blk.limit and not open then break end
+		local cells = {}
+		for j, c in ipairs(blk.columns) do
+			if c.key == "bar" then
+				local pieces = {}
+				for k, p in ipairs(r.bar) do pieces[k] = box(b, "aom-tt-piece, aom-tt-w-" .. p.w .. ", aom-tt-c-" .. p.key) end
+				cells[j] = b.Component{ meta = { class = "aom-tt-bars" }, layout = #pieces > 0 and U.row(b, pieces) or nil }
+			else
+				cells[j] = U.text(b, r[c.key] or blk.dash, "aom-tt-" .. c.key)
+			end
+		end
+		rows[#rows + 1] = b.Component{ meta = { class = i % 2 == 0 and "aom-tt-row, aom-tt-even" or "aom-tt-row" }, layout = U.row(b, cells) }
+	end
+	out[#out + 1] = b.Component{ meta = { class = "aom-tt-card" }, layout = U.column(b, rows) }
+	moreTowns(b, blk, out, cb, open, U)
 end
 
 return M

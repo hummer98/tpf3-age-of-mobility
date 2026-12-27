@@ -1,7 +1,8 @@
 -- The AoM window's values of this game as pictures, as plain data (no api,
 -- no react; docs/aom_window_values_ingame.md): the economy tab's graph of
 -- prices and wages (M.index), the growth tab's industry unlock (M.unlock)
--- and its town table (M.towns). view.lua puts them in the tabs,
+-- and its town table (M.towns), the speed tab's table of travel times
+-- (M.trips). view.lua puts them in the tabs,
 -- values_ui.lua lays them out, M.shown gives the readout what they said.
 -- Values only: the rules are the tabs' own rows (D-20261126-22).
 local priceIndex = require "hummer_age_of_mobility::/core/price_index.lua"
@@ -367,14 +368,93 @@ function M.towns(input, ui, blocks)
 end
 
 ------------------------------------------------------------------------
+-- where the travel time goes
+------------------------------------------------------------------------
+
+-- the columns in order: the rows' field, the heading; part: one of the
+-- four the bar is made of (its colour's class too)
+M.TRIP_COLUMNS = {
+	{ key = "town", head = "col_town" }, { key = "ratio", head = "col_trip_ratio" }, { key = "total", head = "col_trip_total" },
+	{ key = "walk", head = "col_trip_walk", part = true }, { key = "wait", head = "col_trip_wait", part = true },
+	{ key = "ride", head = "col_trip_ride", part = true }, { key = "change", head = "col_trip_change", part = true },
+	{ key = "bar", head = "col_trip_bar" },
+}
+-- the longest bar of the table, and the step its pieces' widths go by (a
+-- class each: window.css.lua)
+M.TRIP_BAR_W, M.TRIP_BAR_STEP = 184, 2
+-- from this share of trips whose departure the log had already dropped, the
+-- total is given as "at least": what is missing is each trip's beginning
+M.TRIP_LOWER_SHARE = 0.25
+
+-- a piece's width for sec seconds where the longest bar is top seconds; at
+-- least a step, so no part with a value is missing from the bar
+function M.tripPiece(sec, top)
+	local step = M.TRIP_BAR_STEP
+	return math.max(step, math.floor(sec / top * M.TRIP_BAR_W / step + 0.5) * step)
+end
+
+-- Every town by its passengers' speed, the slowest first: { kind = "trips",
+-- key, columns = { { key, head, part } }, rows = { { id, town, ratio, total,
+-- walk, wait, ride, change (texts, minutes), bar = { { key, w } }, secs } },
+-- limit, more, less, dash }. secs: the same in seconds, for the readout
+-- (passenger_speed_xp/model.lua timeMean). A value a town lacks, or that
+-- would read 0.0, is nil (drawn as dash) and has no piece; the total counts it. None with the feature off or before any
+-- town has travel times.
+function M.trips(input, ui, blocks)
+	local model = input.isOn("passenger_speed_xp") == true and input.models and input.models.speed or nil
+	if not model then return end
+	local hist = type(input.psx) == "table" and type(input.psx.hist) == "table" and input.psx.hist or {}
+	local rows, top = {}, 0
+	for _, t in ipairs(type(input.towns) == "table" and input.towns or {}) do
+		local id = tostring(t.id)
+		local h = type(hist[id]) == "table" and hist[id] or {}
+		local times = model.timeMean(h.ot)
+		if times and not (num(times.total) and times.total > 0) then times = nil end
+		if times then top = math.max(top, times.total) end
+		rows[#rows + 1] = { ratio = num((model.mean(h.o))), times = times, id = t.id, town = tostring(t.name or id) }
+	end
+	-- (the longest is of every town, those under the fold too: opening it
+	-- leaves the bars as they are)
+	if top <= 0 then return end
+	table.sort(rows, function(a, b)
+		if (a.ratio == nil) ~= (b.ratio == nil) then return a.ratio ~= nil end
+		if a.ratio ~= b.ratio then return a.ratio < b.ratio end
+		if a.town ~= b.town then return a.town < b.town end
+		return tostring(a.id) < tostring(b.id)
+	end)
+	local function minutes(sec) return number.decimal(sec / 60, 1, input.lang) end
+	local b = { kind = "trips", key = "trips", columns = {}, rows = {}, limit = M.TOWNS_SHOWN, dash = ui("dash") }
+	for i, c in ipairs(M.TRIP_COLUMNS) do b.columns[i] = { key = c.key, head = ui(c.head), part = c.part } end
+	for i, r in ipairs(rows) do
+		local row = { id = r.id, town = r.town, ratio = r.ratio and number.percent(percent(r.ratio), input.lang) or nil, secs = r.times, bar = {} }
+		if r.times then
+			row.total = minutes(r.times.total)
+			if r.times.lower >= M.TRIP_LOWER_SHARE then row.total = fill(ui("trip_at_least"), row.total) end
+			for _, c in ipairs(M.TRIP_COLUMNS) do
+				local sec = c.part and r.times[c.key] or 0
+				-- as it would be written, not in the player's decimal mark
+				if tonumber(number.decimal(sec / 60, 1)) > 0 then
+					row[c.key] = minutes(sec)
+					row.bar[#row.bar + 1] = { key = c.key, w = M.tripPiece(sec, top) }
+				end
+			end
+		end
+		b.rows[i] = row
+	end
+	if #b.rows > b.limit then b.more, b.less = fill(ui("more_towns"), #b.rows - b.limit), ui("show_less") end
+	blocks[#blocks + 1] = { kind = "h", text = ui("trips_heading"), key = "trips" }
+	blocks[#blocks + 1] = b
+end
+
+------------------------------------------------------------------------
 -- for the readout
 ------------------------------------------------------------------------
 
--- The three blocks of a view.snapshot as the window lays them out, nil for
--- one that is not on its tab: { index, unlock, towns }
+-- The four blocks of a view.snapshot as the window lays them out, nil for
+-- one that is not on its tab: { index, unlock, towns, trips }
 function M.shown(snap)
 	local out = {}
-	local as = { indexchart = "index", unlock = "unlock", towns = "towns" }
+	local as = { indexchart = "index", unlock = "unlock", towns = "towns", trips = "trips" }
 	for _, t in ipairs(type(snap) == "table" and type(snap.tabs) == "table" and snap.tabs or {}) do
 		for _, b in ipairs(type(t.blocks) == "table" and t.blocks or {}) do
 			if as[b.kind] then out[as[b.kind]] = b end

@@ -47,7 +47,7 @@ local function source()
 	return out
 end
 
--- { shown = { index, unlock, towns } (each nil when its tab lacks it),
+-- { shown = { index, unlock, towns, trips } (each nil when its tab lacks it),
 --   shownAt, source, why (the source could not be read) }
 function M.readout(arg)
 	local s = shared()

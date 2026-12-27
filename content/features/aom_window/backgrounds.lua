@@ -78,8 +78,8 @@ M.TEXTS = {
 		en = "A transport game should let you feel traction change. Run steam engines through a town and it gets dirty; electrify the line and it is clean. Yet in vanilla the drive made little difference to pollution, which never felt right. So this mod sets each vehicle's pollution and noise by its drive and year, keeps the stations' own pollution low, and is designed so that a vehicle's drive is what makes the pollution.",
 	},
 	["P-B6"] = {
-		ja = "バニラのメンテナンスの仕組み自体は悪くないと思います。ただ、公害や騒音を避けて町の外縁に建て、町が育つたびに移設する手間がかかり、その調整作業が面白いとは思えませんでした。そこでこの MOD では、1970年からは、高い維持費を払えばメンテナンス設備と車庫を低公害型にして、気にせず町の中に設置できるようにしました。",
-		en = "Vanilla's maintenance system is not a bad one in itself. But it meant building on the edge of town, away from the pollution and noise, and moving the buildings each time the town grew, an adjustment that never felt like fun. So in this mod, from 1970 a higher upkeep makes maintenance buildings and depots the clean type, and they can stand inside a town without a worry.",
+		ja = "バニラのメンテナンスの仕組み自体は悪くないと思います。ただ、公害や騒音を避けて町の外縁に建て、町が育つたびに移設する手間がかかり、その調整作業が面白いとは思えませんでした。そこでこの MOD では、1970年からは、高い維持費を払えばメンテナンス設備と車庫を低公害型にできるようにしました。道路と鉄道のメンテナンス設備は、公害と騒音を大きく抑えたうえで森で囲み、町のすぐそばにも設置しやすい施設にしました。",
+		en = "Vanilla's maintenance system is not a bad one in itself. But it meant building on the edge of town, away from the pollution and noise, and moving the buildings each time the town grew, an adjustment that never felt like fun. So in this mod, from 1970 a higher upkeep makes maintenance buildings and depots the clean type. The road and rail maintenance buildings make far less pollution and noise and stand in a small wood of their own, so they are easier to build right beside a town.",
 	},
 	["P-B7"] = {
 		ja = "許可1つで公害が永久に減るバニラの緑化は、貨物を使い続けている間だけ効くこの MOD の産業のアップグレードと相性が悪いため、なくしました。",

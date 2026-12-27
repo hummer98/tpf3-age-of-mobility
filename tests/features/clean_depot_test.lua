@@ -182,11 +182,11 @@ T.test("options: on by default, clean = pollution / noise x0.3, upkeep x3 (as cl
 	T.eq(o.clean_depot.maintenance, 3)
 	T.eq(T.options({ f }, { clean_depot__emissions = 4 }).clean_depot.emissions, 0.1)
 	T.eq(T.options({ f }, { clean_depot__maintenance = 3 }).clean_depot.maintenance, 5)
-	-- the same choices and defaults as the maintenance buildings
+	-- the same choices as the maintenance buildings' (whose defaults are
+	-- the woodland type's)
 	local cm = T.feature("clean_maintenance")
 	for i, p in ipairs(f.params) do
 		T.eq(p.key, cm.params[i].key)
-		T.eq(p.default, cm.params[i].default, p.key)
 		T.eq(#p.values, #cm.params[i].values, p.key)
 		for j, v in ipairs(p.values) do T.eq(v.value, cm.params[i].values[j].value, p.key .. " " .. j) end
 	end

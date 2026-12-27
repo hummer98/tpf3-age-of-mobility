@@ -11,6 +11,35 @@ copies of the same version taken between releases.
 
 ## [Unreleased]
 
+### Added
+- The AoM window's "Expected speed" tab: a table of the passengers' travel
+  time, town by town. For those who came from other towns over the last 12
+  months, it shows their average speed as a percentage of the expected
+  speed (the lowest first) and splits the average trip into walking,
+  waiting, riding and changing (5 minutes added per change), in minutes
+  and as a bar.
+
+### Changed
+- The clean type of the road and rail maintenance buildings is now a larger
+  facility: the building stands in the middle of a 75 m by 75 m site,
+  surrounded by trees that suit the map's climate and reduce nearby
+  pollution a little. It makes 80% less pollution and noise than the
+  standard type for 2 times the upkeep (until now 70% less for 3 times).
+  It takes the place of the earlier clean type in the build menu.
+- Clean road and rail maintenance buildings already built stay as they are.
+  The feature's two settings now apply to the new buildings only: those
+  already built and the clean ship maintenance building stay at 0.3 times
+  the pollution and noise and 3 times the upkeep. The clean depots are
+  unchanged.
+- A save continued from 0.11 keeps its settings, so the new buildings get
+  0.3 times and 3 times there; choose x0.2 and x2 in the mod settings for
+  the new values. Its travel times are recorded from the months played with
+  0.12.0.
+
+### Fixed
+- Town XP by trip speed: a ride the game recorded in two parts no longer
+  counts as a change of vehicles, which had added 5 minutes to the trip.
+
 ## [0.11.0] - 2026-12-26
 
 ### Added

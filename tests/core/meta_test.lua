@@ -447,7 +447,13 @@ T.test("wording: a new game only, no mid-game install or restart notes in what p
 end)
 
 -- the texts once said Japanese and English only, "in English for now" in
--- the other languages; the number is the languages the mod tells apart
+-- the other languages; the number is the languages the mod tells apart.
+-- The mod.io page says it at its start, in its own words
+local function pageLanguages(lang)
+	local n = #dofile(T.root .. "/content/core/l10n.lua").LANGS
+	return lang == "ja" and "ゲームの " .. n .. " 言語すべてで読めます。日本語以外は、作者の日本語から AI で訳しています。"
+		or "All texts are available in the game's " .. n .. " languages. The author writes in Japanese; the rest are AI translations."
+end
 T.test("wording: the languages note, all of the game's languages", function()
 	local n = #dofile(T.root .. "/content/core/l10n.lua").LANGS
 	local note = {
@@ -458,7 +464,8 @@ T.test("wording: the languages note, all of the game's languages", function()
 	local readme = { en = "README.md", ja = "README.ja.md" }
 	for _, lang in ipairs({ "en", "ja" }) do
 		T.truthy(G.description(index(), lang):find("\n- " .. note[lang] .. "\n", 1, true), lang .. " mod description")
-		T.truthy(section(docs, lang):find("\n- " .. note[lang] .. "\n", 1, true), lang .. " docs")
+		T.eq(G.META[lang].notes[#G.META[lang].notes], note[lang], lang .. " last note")
+		T.truthy(section(docs, lang):find("\n- " .. pageLanguages(lang) .. "\n", 1, true), lang .. " docs")
 		T.truthy(G.readFile(T.root .. "/" .. readme[lang]):find(":** " .. note[lang] .. "\n", 1, true), readme[lang])
 	end
 end)
@@ -552,7 +559,9 @@ end)
 
 -- the mod list's description and the mod.io page say the same (2026-12-24):
 -- the feature lines, what changes, the recommended mods and the notes, but
--- for the page's ** and ` marks
+-- for the page's ** and ` marks. The page's start has more than the mod
+-- list's (2026-12-26): an example, and four points a reader decides by, two
+-- of them the first and the last note, which the page's notes then leave out
 T.test("docs/modio_description.md: the texts are M.META's, word for word", function()
 	local text = assert(G.readFile(T.root .. "/docs/modio_description.md"))
 	local list = index()
@@ -569,13 +578,14 @@ T.test("docs/modio_description.md: the texts are M.META's, word for word", funct
 		local inTable = 0
 		for _ in s:gmatch("\n| ") do inTable = inTable + 1 end
 		T.eq(inTable, rows + 1, lang .. ": the head and a row per feature, no more")
+		local function unmarked(l) return (l:gsub("%*%*", ""):gsub("`", "")) end
 		-- the bullets of a part, unmarked; a bold heading "**A.** b" is "A: b"
 		local function bullets(head)
 			local part = assert(s:match("\n### " .. head .. "\n(.-)\n\n[^%-\n]") or s:match("\n### " .. head .. "\n(.-)\n### "), lang .. " " .. head)
 			local out = {}
 			for l in part:gmatch("\n%- ([^\n]+)") do
 				l = l:gsub("^%*%*(.-)%.%*%* ", "%1: "):gsub("^%*%*(.-)。%*%* ", "%1：")
-				out[#out + 1] = (l:gsub("%*%*", ""):gsub("`", ""))
+				out[#out + 1] = unmarked(l)
 			end
 			return table.concat(out, "\n")
 		end
@@ -583,7 +593,9 @@ T.test("docs/modio_description.md: the texts are M.META's, word for word", funct
 		T.eq(bullets(lang == "ja" and "何が変わるか" or "What changes"), table.concat(t.pillars, "\n"), lang .. " what changes")
 		T.eq(bullets(t.recommendedHeading), table.concat(t.recommended, "\n"), lang .. " recommended")
 		local notes = bullets(t.notesHeading)
-		local shared = table.concat(t.notes, "\n") .. "\n"
+		-- without the first (a new game) and the last (the languages), which
+		-- the page says at its start
+		local shared = table.concat(t.notes, "\n", 2, #t.notes - 1) .. "\n"
 		T.eq(notes:sub(1, #shared), shared, lang .. " notes")
 		T.eq(notes:sub(#shared + 1):find("\n", 1, true), nil, lang .. " notes: one line more, the development settings")
 		-- the page opens with the motivation; the mod list has no room for it
@@ -596,9 +608,37 @@ T.test("docs/modio_description.md: the texts are M.META's, word for word", funct
 			paragraphs = paragraphs + 1
 		end
 		T.eq(paragraphs, 5, lang .. " motivation paragraphs")
-		-- the page breaks the introduction into two lines
-		local intro = assert(s:match("^\n%*%*[^\n]+%*%*\n\n([^\n]+\n[^\n]+)\n\n"), lang .. " introduction")
-		T.eq((intro:gsub("\n", lang == "ja" and "" or " ")), t.intro, lang .. " introduction")
+		-- the page's start, whole: the title, what the mod is, the example,
+		-- the four points and the link to the guide
+		local parts = {}
+		for p in s:sub(2, motivation):gmatch("(.-)\n\n") do parts[#parts + 1] = p end
+		T.eq(#parts, 5, lang .. " parts of the start")
+		T.truthy(parts[1]:find("^%*%*[^\n]+%*%*$"), lang .. " title")
+		local points = {}
+		for l in (parts[4] .. "\n"):gmatch("([^\n]*)\n") do
+			points[#points + 1] = unmarked(assert(l:match("^%- (.+)$"), lang .. " point: " .. l))
+		end
+		T.eq(#points, 4, lang .. " points")
+		-- the introduction is cut in two: its last sentence is the last point
+		T.eq(parts[2] .. (lang == "ja" and "" or " ") .. points[4], t.intro, lang .. " introduction")
+		T.eq(points[1], t.notes[1], lang .. " point: a new game")
+		T.eq(points[2], lang == "ja" and "バニラに慣れた人に向けた MOD です。難易度はハードをおすすめします。"
+			or "It is made for players who already know the vanilla game, and is best played on Hard.", lang .. " point: for whom")
+		T.eq(points[3], pageLanguages(lang), lang .. " point: the languages")
+		-- the example's numbers are the ratings' own: tuning them makes it wrong
+		local efm = require "hummer_age_of_mobility::/features/express_fare/model.lua"
+		local then_, later = efm.thresholds(1950), efm.thresholds(1980)
+		local kmh = then_.limited
+		T.truthy(kmh >= later.express and kmh < later.limited, "the example's speed is only an express in the 1980s")
+		local more, less = efm.round((then_.limitedMult - 1) * 100), efm.round((efm.EXPRESS_MULT - 1) * 100)
+		T.eq(parts[3], lang == "ja"
+			and ("たとえば1950年代に、駅の間を平均時速%dkmで走る鉄道の路線は「特急」に認定され、旅客の運賃が%d%%上がります。1980年代には、同じ速さでは「急行」にしかならず、割増は%d%%です。"):format(kmh, more, less)
+			or ('For example, a railway line averaging %d km/h between stops in the 1950s is rated a "limited express", and its passengers pay %d%% more. In the 1980s, the same speed only makes it an "express", and the surcharge is %d%%.'):format(kmh, more, less),
+			lang .. " example")
+		-- the whole address: each language's guide is a page of its own
+		T.eq(parts[5]:match("%]%((.-)%)"), "https://mod.io/g/transportfever3/r/"
+			.. (lang == "ja" and "aom-players-guide-ja" or "aom-players-guide-how-to-keep-your-company-going-from-1900-to-2030"),
+			lang .. " the guide's link")
 	end
 end)
 

@@ -38,7 +38,7 @@ A transport game should let you feel traction change. Run steam engines through 
 
 - Features: Vehicle pollution and noise, Modest station emissions
 
-Vanilla's maintenance system is not a bad one in itself. But it meant building on the edge of town, away from the pollution and noise, and moving the buildings each time the town grew, an adjustment that never felt like fun. So in this mod, from 1970 a higher upkeep makes maintenance buildings and depots the clean type, and they can stand inside a town without a worry.
+Vanilla's maintenance system is not a bad one in itself. But it meant building on the edge of town, away from the pollution and noise, and moving the buildings each time the town grew, an adjustment that never felt like fun. So in this mod, from 1970 a higher upkeep makes maintenance buildings and depots the clean type. The road and rail maintenance buildings make far less pollution and noise and stand in a small wood of their own, so they are easier to build right beside a town.
 
 - Features: Clean maintenance buildings, Clean depots
 
@@ -142,7 +142,7 @@ Transport Fever 3 は、住民一人ひとりが家から目的地まで移動�
 
 - 機能: 車両の公害と騒音、駅の公害・騒音を控えめに
 
-バニラのメンテナンスの仕組み自体は悪くないと思います。ただ、公害や騒音を避けて町の外縁に建て、町が育つたびに移設する手間がかかり、その調整作業が面白いとは思えませんでした。そこでこの MOD では、1970年からは、高い維持費を払えばメンテナンス設備と車庫を低公害型にでき、気にせず町の中に置けるようにしました。
+バニラのメンテナンスの仕組み自体は悪くないと思います。ただ、公害や騒音を避けて町の外縁に建て、町が育つたびに移設する手間がかかり、その調整作業が面白いとは思えませんでした。そこでこの MOD では、1970年からは、高い維持費を払えばメンテナンス設備と車庫を低公害型にできるようにしました。道路と鉄道のメンテナンス設備は、公害と騒音を大きく抑えたうえで森で囲み、町のすぐそばにも設置しやすい施設にしました。
 
 - 機能: 低公害型のメンテナンス設備、低公害型の車庫
 

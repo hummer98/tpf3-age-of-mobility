@@ -100,6 +100,16 @@ local function pccNoise(lang)
 	return { f ~= nil and number.write(f, lang) or "?" }
 end
 
+-- the clean ship maintenance building's pollution and noise factor, which no
+-- setting reaches (clean_maintenance/logic.lua CLEAN_FACTORS), for its row
+local function cleanShipFactor(lang)
+	local ok, cm = pcall(require, "hummer_age_of_mobility::/features/clean_maintenance/logic.lua")
+	local f = ok and type(cm) == "table" and cm.CLEAN_FACTORS.emissions or nil
+	-- the mark as in the settings' labels beside it: x in English only
+	local mark = (lang == nil or lang == "en") and "x" or "×"
+	return { f ~= nil and mark .. number.short(f, 2, lang) or "?" }
+end
+
 -- A raw industry's meat a year at each boost level (raw_boost.foodPerYear,
 -- D-20261126-26): the industry table's food row takes its numbers from
 -- here, so they follow the provisional factor as the section's do.
@@ -140,6 +150,8 @@ M.TABS = {
 	{
 		key = "speed",
 		title = { ja = "期待速度と速達性", en = "Expected speed" },
+		-- where each town's travel times go (values_view.trips)
+		top = "speed",
 		-- The table is designed (passenger_speed_xp/expected_speed.lua): car
 		-- speeds and road limits were a reference when it was drawn up, not
 		-- its source (D-20261116-30), so the text says what shaped it (when
@@ -305,10 +317,14 @@ M.TABS = {
 					{ ja = "建物とホームの公害はバニラの {1} で、騒音も小さくなります", en = "The pollution of their buildings and platforms is {1} compared with vanilla, and their noise is lower too" }, { "station_emissions", "pollution" }),
 			} },
 			{ title = { ja = "低公害型の設備", en = "Clean buildings" }, rows = {
-				row({ "clean_maintenance" }, { ja = "低公害型のメンテナンス設備", en = "Clean maintenance buildings" },
-					{ ja = "1970年から、建設メニューで標準型の隣にある低公害型（緑の葉のバッジ）を建てられます。公害と騒音は標準型の {1} で、維持費は高くなります", en = "From 1970, a clean type, marked with a green leaf, can be built next to the standard one in the build menu. Its pollution and noise are {1} compared with the standard type, and its upkeep is higher" }, { "clean_maintenance", "emissions" }),
+				-- road and rail stand in a wood and follow the setting; the
+				-- ship's keeps its factor (D-20261227-06)
+				row({ "clean_maintenance" }, { ja = "低公害型のメンテナンス設備（道路・鉄道）", en = "Clean maintenance buildings (road, rail)" },
+					{ ja = "1970年から、建設メニューで標準型の隣にある低公害型（緑の葉のバッジ）を建てられます。75m四方の敷地を森が囲み、公害と騒音は標準型の {1} です。森は周りの公害も少し減らします。維持費は高くなります", en = "From 1970, a clean type, marked with a green leaf, can be built next to the standard one in the build menu. It stands in the middle of a 75 m by 75 m site, surrounded by trees. Its pollution and noise are {1} compared with the standard type, and the trees also reduce nearby pollution a little. Its upkeep is higher" }, { "clean_maintenance", "emissions" }),
+				values(row({ "clean_maintenance" }, { ja = "低公害型のメンテナンス設備（船）", en = "Clean maintenance building (ships)" },
+					{ ja = "1970年から低公害型（緑の葉のバッジ）を建てられます。公害と騒音は標準型の {1} で、維持費は高くなります", en = "From 1970, a clean type, marked with a green leaf, can be built. Its pollution and noise are {1} compared with the standard type, and its upkeep is higher" }), cleanShipFactor),
 				row({ "clean_depot" }, { ja = "低公害型の車庫", en = "Clean depots" },
-					{ ja = "メンテナンス設備と同じく、1970年から低公害型を建てられます。公害と騒音は標準型の {1} で、維持費は高くなります", en = "Like maintenance buildings, a clean type can be built from 1970. Its pollution and noise are {1} compared with the standard type, and its upkeep is higher" }, { "clean_depot", "emissions" }),
+					{ ja = "1970年から、低公害型を建てられます。公害と騒音は標準型の {1} で、維持費は高くなります", en = "From 1970, a clean type can be built. Its pollution and noise are {1} compared with the standard type, and its upkeep is higher" }, { "clean_depot", "emissions" }),
 			} },
 			{ title = { ja = "産業の拡張・閉鎖・誘致", en = "Growing, closing and attracting industries" }, rows = {
 				-- the speed as chosen ({1}); "Stop" (value 0) has a line of its
@@ -341,7 +357,7 @@ M.TABS = {
 			-- D-20261126, 「ヒントなんで出しちゃってOKです」)
 			{ needs = { "industry_upgrades" }, ja = "産業ウィンドウの「公害対策」のセクションで、1910年からその産業の公害を減らせます。増産すると公害も増えるので、町の近くの産業では、公害対策も一緒に進めましょう。", en = "The industry window's \"Pollution control\" section cuts that industry's pollution, from 1910 on. A boost raises pollution too, so at industries near a town, raise pollution control along with it." },
 			{ needs = { "vehicle_emissions" }, ja = "町の中を通る路線は、電化すると公害が減ります。古いバラ積みの貨車は粉じんを出すので、積み下ろしは町から離れた駅でしましょう。", en = "Lines through town pollute less once electrified. Old open bulk wagons raise dust, so load and unload them at stations away from town." },
-			{ ja = "町の中の車庫とメンテナンス設備は、1970年から建てられる低公害型にすると、公害と騒音が減ります。", en = "Depots and maintenance buildings in town make less pollution and noise as the clean type, available from 1970." },
+			{ ja = "町の中の車庫は、1970年から建てられる低公害型にすると、公害と騒音が減ります。道路と鉄道のメンテナンス設備の低公害型は75m四方の敷地が要るので、町の近くに場所を空けておきましょう。", en = "Depots in town make less pollution and noise as the clean type, available from 1970. The clean type of the road and rail maintenance buildings needs a 75 m by 75 m site, so keep some room for it near the town." },
 			{ needs = { "industry_closure" }, ja = "要らなくなった産業は、産業ウィンドウから閉鎖できます。誘致した産業から産物を運び出すと、次の誘致が早まります。", en = "An industry you no longer need can be closed from its industry window. Ship the output of the industry you attracted, and the next attraction comes sooner." },
 		},
 		-- trade_record is not listed: it only records, and this window shows
@@ -725,6 +741,17 @@ M.UI = {
 	col_rating_lowers = { ja = "下げるもの（バニラ）", en = "Lowered by (vanilla)" },
 	more_towns = { ja = "ほか {1} 町", en = "More towns: {1}" },
 	no_towns = { ja = "まだ値のある町はありません。", en = "No town has values yet." },
+	-- the speed tab's table of travel times (values_view.lua trips)
+	trips_heading = { ja = "旅客がかけた時間（ほかの町から着いた人の平均、直近12か月、遅い町の順）", en = "Travel time of passengers from other towns (average over the last 12 months, slowest town first)" },
+	col_trip_ratio = { ja = "期待速度比", en = "Speed (% of expected)" },
+	col_trip_total = { ja = "合計（分）", en = "Total (min)" },
+	col_trip_walk = { ja = "歩く", en = "Walk" },
+	col_trip_wait = { ja = "待つ", en = "Wait" },
+	col_trip_ride = { ja = "乗る", en = "Ride" },
+	col_trip_change = { ja = "乗り換え", en = "Change" },
+	col_trip_bar = { ja = "内訳", en = "Breakdown" },
+	-- the total where many of the trips' beginnings are not recorded
+	trip_at_least = { ja = "{1}以上", en = "{1}+" },
 	-- the growth tab's industry unlock (values_view.lua unlock; the wording
 	-- is aom-text's)
 	unlock_heading = { ja = "産業の解禁", en = "Industry unlocks" },

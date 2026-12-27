@@ -3,25 +3,36 @@
 Name and description for the mod.io page, English first, then Japanese.
 The in-game mod list text (_metadata/modinfo.json, and mod_name / mod_desc
 in strings.json) is generated from tools/generate.lua (M.META); this page is
-the same text formatted for the web, with the link to the Player's Guide,
-the motivation and the picture licences added.
-The page starts with the news of the latest version, one line in each
-language, replaced at every release. Tests keep the introduction, what
-changes, the feature lines, the recommended mods and the notes the same
-word for word, with a table row in both sections for every feature but
-the hidden ones and the development settings.
+the same text formatted for the web, with the motivation and the picture
+licences added and a start of its own.
+The page opens with the news of the latest version, one line in each
+language, replaced at every release. Each language then starts with the
+introduction, an example, four points and the link to the Player's Guide.
+The first and the last of M.META's notes (a new game, the languages) are
+among the points, not in the page's notes; the languages point has the
+page's own words. The last point is the introduction's last sentence.
+Tests keep the introduction, what changes, the feature lines, the
+recommended mods and the other notes the same word for word, with a table
+row in both sections for every feature but the hidden ones and the
+development settings.
 Feature names are the ones the settings screen shows (strings.json).
 
-**v0.11.0 (2026-12-26)**: A newspaper's extra edition now opens at your company's milestones, such as its first express or its first train to reach 100 km/h. The AoM window's "Statistics" tab now also shows the company's records.
+**v0.12.0 (2026-12-27)**: The clean road and rail maintenance buildings, available from 1970, now stand in a small wood of their own and make 80% less pollution and noise than the standard type. The AoM window now also shows how long passengers from other towns take to reach each town, from walking and waiting to riding and changing.
 
-**v0.11.0（2026-12-26）**: 会社の路線が初めて急行に認定されたときや、列車が初めて時速100kmに達したときなどに、新聞の号外が開くようになりました。AoM ウィンドウの「統計」タブには、会社の最高記録も出ます。
+**v0.12.0（2026-12-27）**: 1970年から建てられる道路と鉄道の低公害型のメンテナンス設備が、森に囲まれた施設に変わりました。公害と騒音は、標準型より80%少なくなっています。AoM ウィンドウでは、ほかの町から来た旅客が、歩く・待つ・乗る・乗り換えにどれだけ時間をかけたかを、町ごとに見られます。
 
 ## en
 
 **Age of Mobility Rework**
 
 A large rework that makes speed matter again in Transport Fever 3. It redoes the rules for transport, towns and pollution from 1900 to the 2030s.
-The numbers are tuned through test play and may change between versions.
+
+For example, a railway line averaging 88 km/h between stops in the 1950s is rated a "limited express", and its passengers pay 40% more. In the 1980s, the same speed only makes it an "express", and the surcharge is 15%.
+
+- Start a **new game** with this mod. Adding it to a game in progress is not recommended.
+- It is made for players who already know the vanilla game, and is best played on **Hard**.
+- All texts are available in the game's 13 languages. The author writes in Japanese; the rest are AI translations.
+- The numbers are tuned through test play and may change between versions.
 
 New to AoM? The [Player's Guide](https://mod.io/g/transportfever3/r/aom-players-guide-how-to-keep-your-company-going-from-1900-to-2030) covers what happens when, from 1900 to 2030, and what to do about it.
 
@@ -65,12 +76,12 @@ Each can be switched on or off in the mod settings; on by default, except the de
 | Era and cultural region | Sets the cultural region to Europe, North America or Japan, and introduces the era every ten years. |
 | Pollution sensitivity by era and cultural region | Residents' pollution sensitivity rises with the era from a low level in 1900. It reaches vanilla's level in the 2010s in Europe and in the 2000s in North America and Japan. |
 | Town XP by trip speed | The more public transport from other towns beats the era's expected speed, the more town experience a town gains, up to 1.5 times. |
-| AoM window | The AoM button at the top left opens a window with the rules, the era introductions so far, statistics of the last 12 months and the company's records. A newspaper's extra edition opens at the company's milestones, such as its first express or its first train to reach 100 km/h. |
+| AoM window | The AoM button at the top left opens a window with the rules, the era introductions so far, statistics of the last 12 months, passengers' travel times by town and the company's records. A newspaper's extra edition opens at the company's milestones, such as its first express or its first train to reach 100 km/h. |
 | Minimum-distance fare | Rides up to the minimum distance pay a flat fare; longer rides pay by distance as in vanilla. |
 | Cargo base charge | Adds a base charge per item to cargo fares. Each item earns more, so short hauls pay off more easily. |
 | Price and wage indices | Prices and wages rise over the years and affect fares, freight income, construction costs, upkeep, vehicle prices and running costs. Every vehicle also pays a fixed crew cost each month. The bank's loan offers rise with prices too, and further for a company with a large income. The gameplay setting "Inflation" sets how fast prices and wages rise. |
 | Pollution factors (no greenify effect) | Industries' pollution and noise are lowered by the pollution control fitted to each industry, not by greenify. |
-| Clean maintenance buildings | From 1970, road, rail and water maintenance buildings also come in a clean version with less pollution and noise and higher upkeep. |
+| Clean maintenance buildings | From 1970, road, rail and water maintenance buildings also come in a clean version with less pollution and noise and higher upkeep. The clean road and rail buildings stand in the middle of a 75 m by 75 m site, surrounded by trees. |
 | Clean depots | From 1970, bus, truck, tram, rail and water depots also come in a clean version with less pollution and noise and higher upkeep. |
 | Industry trade record | Records each industry's shipping rating every month. It only keeps the record and changes nothing in the game. |
 | Closing and attracting industries | Close an industry from its window, or attract one from "Perks" in the build menu by choosing a town. Both cost money. An attracted industry is built at the edge of the town in about 30 to 45 days. You can attract the next one after 5 years, or sooner by shipping enough from the last one. |
@@ -97,12 +108,10 @@ Each can be switched on or off in the mod settings; on by default, except the de
 
 ### Notes
 
-- Start a **new game** with this mod. Adding it to a game in progress is not recommended.
 - It is not meant to be used together with other mods that greatly change the economy or industries.
 - A save that has passed 1910 with **Strawberries** switched on is not expected to load once the mod is removed. Switching the feature off later leaves the strawberries and the farm in place.
-- **Before removing the mod** from any other save, switch its features off in the mod settings, play on a little and save. Maintenance buildings and depots of the clean type stay, and their pollution, noise and upkeep may go back to the standard values.
+- **Before removing the mod** from any other save, demolish the clean road and rail maintenance buildings and save. Then load that save with the mod's features switched off in the mod settings, play on a little, save again and remove the mod. The pollution, noise and upkeep of clean ship maintenance buildings and clean depots may go back to the standard values.
 - When reporting a problem, include the lines starting with `[AgeOfMobility]` from the game log, stdout.txt.
-- Texts are in all 13 languages of the game: the author writes in Japanese, and the other languages are AI translations from it.
 - The settings "Development test tools" and "Processing time meter" are for development. Leave them off for normal play.
 
 License: MIT © 2026 hummer
@@ -114,9 +123,15 @@ The pictures of the era introductions and the events are not under MIT: each kee
 **Age of Mobility Rework（モビリティの時代）**
 
 Transport Fever 3 に、「早く運ぶこと」の意味を取り戻す大型改修 MOD です。1900年から2030年代までの、交通・町・公害のルールを作り直しています。
-数値はテストプレイで調整を続けており、版によって変わることがあります。
 
-はじめて遊ぶ方へ: 1900年から2030年まで、いつ何が起きて、何をすればよいかは、[プレイガイド](https://mod.io/g/transportfever3/r/aom-players-guide-ja)にあります。
+たとえば1950年代に、駅の間を平均時速88kmで走る鉄道の路線は「特急」に認定され、旅客の運賃が40%上がります。1980年代には、同じ速さでは「急行」にしかならず、割増は15%です。
+
+- **新しいゲーム**で始めてください。途中での導入はおすすめしません。
+- バニラに慣れた人に向けた MOD です。難易度は**ハード**をおすすめします。
+- ゲームの 13 言語すべてで読めます。日本語以外は、作者の日本語から AI で訳しています。
+- 数値はテストプレイで調整を続けており、版によって変わることがあります。
+
+この MOD をはじめて遊ぶ方へ: 1900年から2030年まで、いつ何が起きて、何をすればよいかは、[プレイガイド](https://mod.io/g/transportfever3/r/aom-players-guide-ja)にあります。
 
 ### Motivation
 
@@ -158,12 +173,12 @@ Transport Fever 3 は、住民一人ひとりの移動と車両の動きから�
 | 時代と文化圏 | 欧州・北米・日本から文化圏を決め、10年ごとに時代を紹介します。 |
 | 公害の感度を時代と文化圏で | 住民の公害の感度が、1900年の低い水準から時代とともに上がります。欧州は2010年代、北米・日本は2000年代に、バニラと同じ水準に届きます。 |
 | 速達性で町の経験値を増やす | ほかの町からの公共交通での速さが時代の期待を上回る町ほど、町の経験値が増えます。最大で1.5倍です。 |
-| AoM ウィンドウ | 左上の AoM ボタンで、ルールの説明、これまでの時代紹介、直近12か月の統計、会社の最高記録を見られるウィンドウを開きます。会社の路線が初めて急行に認定されたときや、列車が初めて時速100kmに達したときなどには、新聞の号外が開きます。 |
+| AoM ウィンドウ | 左上の AoM ボタンで、ルールの説明、これまでの時代紹介、直近12か月の統計、町ごとの旅客の移動時間、会社の最高記録を見られるウィンドウを開きます。会社の路線が初めて急行に認定されたときや、列車が初めて時速100kmに達したときなどには、新聞の号外が開きます。 |
 | 最低距離運賃（短い乗車は一律） | 最低距離までの短い乗車は一律の運賃、それより長い乗車はバニラと同じ距離比例の運賃です。 |
 | 貨物の基本料金 | 貨物の運賃に、1個ごとの基本料金を追加します。1個あたりの収入が増えるので、短い距離の輸送でも割に合いやすくなります。 |
 | 物価指数と人件費指数 | 物価と人件費が年とともに上がり、運賃と貨物の収入、建設費、維持費、車両の価格と運行費に効きます。車両1台ごとに、乗務員の固定費も毎月かかります。銀行の融資の額も物価とともに上がり、収入の多い会社ではさらに増えます。上がる速さは、ゲームプレイ設定の「インフレ」で選べます。 |
 | 公害の係数（緑化の効果を無効化） | 産業の公害と騒音が、緑化ではなく、産業ごとに付けた公害対策で下がるようになります。 |
-| 低公害型のメンテナンス設備 | 1970年から、道路・鉄道・船のメンテナンス設備に、公害と騒音が少なく維持費が高い低公害型が加わります。 |
+| 低公害型のメンテナンス設備 | 1970年から、道路・鉄道・船のメンテナンス設備に、公害と騒音が少なく維持費が高い低公害型が加わります。道路と鉄道の低公害型は、75m四方の敷地の中央に建物があり、周りを森が囲みます。 |
 | 低公害型の車庫 | 1970年から、バス・トラック・トラム・鉄道・船の車庫に、公害と騒音が少なく維持費が高い低公害型が加わります。 |
 | 産業の取引実績 | 産業ごとの出荷の評価を、毎月記録します。記録するだけで、ゲームの動きは変えません。 |
 | 産業の閉鎖と誘致 | 産業ウィンドウから産業を閉鎖でき、建設メニューのパークから、町を選んで産業を誘致できます。どちらも費用がかかります。誘致した産業は、30〜45 日ほどで町の外れに建ちます。次の誘致は、5年待つか、誘致した産業から十分な量を運び出すとできるようになります。 |
@@ -190,12 +205,10 @@ Transport Fever 3 は、住民一人ひとりの移動と車両の動きから�
 
 ### 注意
 
-- **新しいゲーム**で始めてください。途中での導入はおすすめしません。
 - 経済や産業を大きく変えるほかの MOD との併用は、想定していません。
 - 「**いちご**」がオンのまま1910年を過ぎたセーブは、MOD を外すと読み込めなくなる見込みです。後から機能をオフにしても、いちごと農園は残ります。
-- それ以外のセーブで **MOD を外すとき**は、先に MOD の設定で機能をオフにし、少し進めてセーブしてから外してください。低公害型の設備と車庫は残り、公害・騒音・維持費は標準型の値に戻ることがあります。
+- それ以外のセーブで **MOD を外すとき**は、先に道路と鉄道の低公害型のメンテナンス設備を撤去してセーブしてください。次に、MOD の設定で機能をオフにしてそのセーブを読み込み、少し進めてセーブしてから外します。船のメンテナンス設備と車庫の低公害型は、公害・騒音・維持費が標準型の値に戻ることがあります。
 - 不具合の報告には、ゲームのログ stdout.txt の `[AgeOfMobility]` で始まる行を添えてください。
-- 文はゲームの 13 言語すべてにあります。作者は日本語で書き、ほかの言語は日本語から AI で訳しています。
 - 設定の「開発用の試験の機能」「処理時間の計測」は開発用です。ふだんのプレイではオフのままにしてください。
 
 ライセンス：MIT © 2026 hummer

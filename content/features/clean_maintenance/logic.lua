@@ -2,8 +2,16 @@
 -- building gets a clean variant (less pollution and noise, higher upkeep)
 -- as a build menu item of its own, next to the standard one, with the
 -- vanilla icon plus a green leaf badge, as clean_depot's depots. Decision
--- 2026-11-16: no new construction, no cargo input, no change to how
--- pollution is computed; a town-centre site simply costs more upkeep.
+-- 2026-11-16: no cargo input, no change to how pollution is computed.
+--
+-- The road and rail items are the woodland type (decision D-20261227-06):
+-- constructions of this mod (woodland_con.lua, woodland.script.lua), the
+-- vanilla building in the middle of a 75 m square of trees. The clean type
+-- they had until then, the vanilla building with scaled numbers, is what
+-- the ship building's still is; for road and rail its templates stay on
+-- the .con but are never shown, and the wrapper stays, so that those built
+-- before load and stay clean. The settings are the woodland type's; the
+-- others keep CLEAN_FACTORS.
 --
 -- From 1970 only (decision D-20261119-10). Until then the type was a build
 -- option ("type": standard / clean) on the one menu item. A param's single
@@ -63,6 +71,13 @@ M.WRAPPER = "hummer_age_of_mobility::/features/clean_maintenance/maint.script@up
 
 M.KINDS = { "road", "rail", "water" }
 
+-- the clean type without a wood (ship; road and rail built before the
+-- woodland type): fixed, the settings do not reach it
+M.CLEAN_FACTORS = { emissions = 0.3, maintenance = 3 }
+
+-- the kinds the woodland type took the clean type's place for
+M.WOODLAND = { road = true, rail = true }
+
 -- the badged icons beside this file (the game loads <name>@2x.tga for
 -- <name>.tga, as for the vanilla icons); made by tools/clean_depot_icons.sh
 function M.icon(kind)
@@ -107,6 +122,14 @@ function M.kindOf(fileName)
 		if k == kind then return kind end
 	end
 	return nil
+end
+
+-- "road" / "rail" for this mod's own woodland .con, nil for anything else
+function M.woodlandKindOf(fileName)
+	if type(fileName) ~= "string" then return nil end
+	local kind, rest = fileName:match("^hummer_age_of_mobility::/features/clean_maintenance/(%a+)_maint_woodland%.con(.*)$")
+	if not kind or not M.WOODLAND[kind] or (rest ~= "" and rest ~= ".lua") then return nil end
+	return kind
 end
 
 -- Script references: "::/dir/x.script@fn" or "mod::/dir/x.script@fn" stay,
@@ -199,8 +222,9 @@ local function isOurs(template)
 end
 M.isOurs = isOurs
 
--- Adds the clean templates and points updateScript at the wrapper. factors:
--- { emissions = 0.3, maintenance = 3 }. Returns kind, original ref and the
+-- Adds the clean templates and points updateScript at the wrapper; the
+-- templates of a kind the woodland type took over are never shown (an
+-- empty window, as M.availability's). factors: CLEAN_FACTORS. Returns kind, original ref and the
 -- number of clean templates added, or nil (and a reason) when the .con is
 -- not one of ours or cannot take them. Run again on the same table
 -- (another load, another mod), it rebuilds the clean templates from the
@@ -226,7 +250,11 @@ function M.patchCon(fileName, data, factors, texts)
 	if #standard == 0 then return nil, "no standard templates" end
 	local list = {}
 	for i, t in ipairs(standard) do list[i] = t end
-	for _, t in ipairs(standard) do list[#list + 1] = M.cleanTemplate(t, kind, factors, texts, data.availability) end
+	for _, t in ipairs(standard) do
+		local clean = M.cleanTemplate(t, kind, factors, texts, data.availability)
+		if M.WOODLAND[kind] then clean.availability = { yearFrom = M.YEAR_FROM, yearTo = M.YEAR_FROM } end
+		list[#list + 1] = clean
+	end
 	data.constructionTemplates = list
 	local original
 	if script.fileName == M.WRAPPER then
@@ -247,6 +275,24 @@ function M.patchCon(fileName, data, factors, texts)
 		}
 	end
 	return kind, original, #standard
+end
+
+-- Puts a woodland .con into the build menu and hands its script the
+-- factors as set and the climate (a name of woodland_layout.climateOf), as
+-- the script runs in Lua states that get neither.
+-- standard: woodland_con.templates(kind, description).
+-- Returns kind and the number of templates, or nil (and a reason). Run
+-- again on the same table, it writes both anew.
+function M.patchWoodland(fileName, data, factors, texts, standard, climate)
+	local kind = M.woodlandKindOf(fileName)
+	if not kind or type(data) ~= "table" then return nil end
+	local script = data.updateScript
+	if type(script) ~= "table" or type(script.params) ~= "table" then return nil, "no updateScript" end
+	local list = {}
+	for i, t in ipairs(standard) do list[i] = M.cleanTemplate(t, kind, factors, texts, data.availability) end
+	data.constructionTemplates = list
+	script.params[M.MARKER] = { emissions = factors.emissions, maintenance = factors.maintenance, climate = climate }
+	return kind, #list
 end
 
 return M

@@ -1638,6 +1638,402 @@ T.test("ratio histogram: a state saved before it (no rh / rc) merges and closes"
 	end)
 end)
 
+------------------------------------------------------------------------
+-- where a trip's time goes (the AoM window's table of travel times)
+------------------------------------------------------------------------
+
+-- "201w 312s 494v 639w": seconds after the departure and the state that
+-- ended then, as the measurement of 2026-12-27 wrote them (w walk, s
+-- station, v vehicle, c car, b a building); an entity after the letter.
+-- With the building the trip left at 0 unless noDep
+local LOG_OF = { w = "happiness_walk", s = "happiness_station", v = "happiness_vehicle", c = "happiness_car", b = "happiness_residential" }
+local function trace(spec, noDep)
+	local out = {}
+	if not noDep then out[1] = { t = 0, n = LOG_OF.b } end
+	for t, k, r in spec:gmatch("(%d+)(%a)(%d*)") do out[#out + 1] = { t = tonumber(t) * 1000, n = LOG_OF[k], r = tonumber(r) } end
+	return out
+end
+
+local function split(spec, noDep, now)
+	local recs = trace(spec, noDep)
+	local secs, rides, lower, parts = model.trip(recs, now and now * 1000 or recs[#recs].t)
+	-- in every trace: the four are what the ratio divides by
+	T.near(parts.walk + parts.wait + parts.ride + parts.change, secs + 300 * math.max(0, rides - 1), 1e-9, spec)
+	return string.format("%g/%g/%g/%g", parts.walk, parts.wait, parts.ride, parts.change), rides, lower, secs
+end
+
+T.test("trip time: walk, wait, ride and change of the measured trips (A1)", function()
+	local s, rides = split("201w 312s 494v 639w")
+	T.eq(s, (201 + 145) .. "/111/182/0"); T.eq(rides, 1)
+	s, rides = split("175w 403s 406s 580v 696w 845s 1021v 1195w")
+	T.eq(s, (175 + 174) .. "/231/" .. (174 + 176) .. "/" .. (265 + 300)); T.eq(rides, 2)
+	-- two changes, each its walk and wait and five minutes
+	T.eq((split("10w 20s 50v 55s 60v2 70w 90s 100v3 130w")), "40/10/" .. (30 + 5 + 10) .. "/" .. (5 + 30 + 600))
+	-- the records end before the arrival: the rest is the last walk
+	T.eq((split("10w 20s 50v", false, 80)), "40/10/30/0")
+	-- a car's record is a ride, but no change
+	T.eq((split("10w 40c 60s 90v 100w")), "20/20/60/0")
+end)
+
+T.test("trip: one vehicle's ride in two records is one ride, only with nothing between and the vehicle known (A2)", function()
+	local function rides(spec) return select(2, split(spec)) end
+	T.eq(rides("10w 20s 50v7 80v7 90w"), 1)
+	T.eq(rides("10w 20s 50v7 60v7 80v7 90w"), 1, "three records")
+	T.eq(rides("10w 20s 50v7 80v8 90w"), 2, "another vehicle")
+	T.eq(rides("10w 20s 50v7 60s 80v7 90w"), 2, "a station between")
+	T.eq(rides("10w 20s 50v 80v 90w"), 2, "vehicle unknown: as before")
+	T.eq(rides("10w 20s 50v7 80v 90w"), 2)
+	-- the whole of it is the ride
+	T.eq((split("10w 20s 50v7 80v7 90w")), "20/10/60/0")
+	T.eq((split("10w 20s 50v7 80v8 90w")), "20/10/60/300")
+end)
+
+T.test("trip time: a trip without its departure, or without a ride (A3)", function()
+	-- the oldest record's own length is not known: nothing for it
+	local s, rides, lower, secs = split("1000s 1200v 1300w 1400s 1600v2 1700w", true)
+	T.eq(s, "100/0/" .. (200 + 200) .. "/" .. (200 + 300)); T.eq(rides, 2); T.eq(lower, true); T.eq(secs, 700)
+	s, rides, lower, secs = split("1000v 1100w 1200s 1500v2 1600w", true)
+	T.eq(s, "100/0/300/" .. (200 + 300)); T.eq(rides, 2); T.eq(lower, true); T.eq(secs, 600)
+	-- no ride left: all of it on foot
+	s, rides, lower = split("1000s 1100w", true)
+	T.eq(s, "100/0/0/0"); T.eq(rides, 0); T.eq(lower, true)
+	T.eq((split("50w 80s 100w")), "100/0/0/0")
+	T.eq((split("50w 80c 100w")), "100/0/0/0")
+	-- no trip: no parts
+	T.eq(select(4, model.trip({}, 3)), nil)
+end)
+
+-- a town's sums a month, as passenger_speed_xp.lua closes one: the ratio's
+-- history, and the times' text beside it
+local function close(h, n, r, times, gap)
+	h = h or {}
+	local had = h.o and #h.o or 0
+	h.o = model.push(h.o, n, r)
+	for _ = 1, gap or 0 do h.o = model.push(h.o, 0, 0) end
+	h.ot = model.pushTimes(h.ot, had, times, gap)
+	T.eq(select(2, h.ot:gsub(";", "")), #h.o, "a place in the text for every month of the ratio's")
+	return h
+end
+
+local function monthTimes(n, walk, lower) return { n, walk * n, 0, 60 * n, 0, lower, (walk + 60) * n } end
+
+T.test("history of travel times: 12 months, months without them left out of the mean (A4)", function()
+	local month = monthTimes
+	-- months 1..3 as saved before the travel times, all of them fall out
+	local h = { o = { { 5, 10 }, { 5, 10 }, { 5, 10 } } }
+	h = close(h, 2, 3, month(2, 100, 1))
+	local b = model.timeMean(h.ot)
+	T.eq(b.n, 2); T.near(b.walk, 100, 1e-9); T.near(b.ride, 60, 1e-9); T.eq(b.wait, 0); T.eq(b.change, 0)
+	T.near(b.total, 160, 1e-9); T.near(b.charged, 160, 1e-9); T.eq(b.lower, 0.5)
+	T.eq(select(2, model.mean(h.o)), 17, "the ratio still counts them")
+	h = close(h, 6, 3, month(6, 200, 0))
+	T.near(model.timeMean(h.ot).walk, (2 * 100 + 6 * 200) / 8, 1e-9, "over the trips, not the months")
+	T.eq(model.timeMean(h.ot).lower, 1 / 8)
+	for _ = 1, 11 do h = close(h, 0, 0) end
+	T.eq(#h.o, 12)
+	T.near(model.timeMean(h.ot).walk, 200, 1e-9, "the older month is gone")
+	h = close(h, 0, 0)
+	T.eq(model.timeMean(h.ot), nil)
+	T.eq(model.timeMean(nil), nil)
+end)
+
+T.test("history of travel times: months missed altogether keep their places (S3)", function()
+	-- a month, two missed, a month: the first leaves nine closes later
+	local h = close(nil, 1, 1, monthTimes(1, 100, 0), 2)
+	h = close(h, 1, 1, monthTimes(1, 300, 0))
+	T.eq(#h.o, 4); T.eq(model.timeMean(h.ot).n, 2)
+	for _ = 1, 8 do h = close(h, 0, 0) end
+	T.near(model.timeMean(h.ot).walk, 200, 1e-9); T.eq(select(2, model.mean(h.o)), 2)
+	h = close(h, 0, 0)
+	T.near(model.timeMean(h.ot).walk, 300, 1e-9); T.eq(select(2, model.mean(h.o)), 1)
+	-- a year missed: nothing left of either
+	h = close(h, 1, 1, monthTimes(1, 100, 0), 12)
+	T.eq(model.timeMean(h.ot), nil); T.eq(select(2, model.mean(h.o)), 0)
+end)
+
+-- what a damaged save may hold in the text's place
+local BROKEN = { "", ";", "x", 7, true, {}, { { 1, 2 } }, "1,2,3;", "1,60,0,60,0,0,120", "1,60,0,60,0,0,120;1,60", "1,60,0,60,0,0,120,5;",
+	"1,60,0,60,0,0,-120;", "1,60,0,60,0,0,nan;", "1,60,0,60.5,0,0,120;", " 1,60,0,60,0,0,120;", "0,60,0,60,0,0,120;", "1,60,0,60,0,0,120;,;" }
+
+T.test("history of travel times: a broken text is a town without times, and the next month starts it anew (S3)", function()
+	T.truthy(model.timeMean("1,60,0,60,0,0,120;"), "the sound one")
+	for i, bad in ipairs(BROKEN) do
+		T.eq(model.timeMean(bad), nil, i)
+		local h = close({ o = { { 3, 4 }, { 3, 4 } }, ot = bad }, 2, 3, monthTimes(2, 100, 0))
+		T.eq(model.timeMean(h.ot).n, 2, i)
+		T.near(model.timeMean(h.ot).walk, 100, 1e-9, i)
+		T.eq(select(2, model.mean(h.o)), 8, i)
+	end
+	-- cut off between two months: its months can no longer be told
+	local h = close({ o = { { 1, 1 }, { 1, 1 } }, ot = "1,60,0,60,0,0,120;" }, 1, 1, monthTimes(1, 100, 0))
+	T.eq(model.timeMean(h.ot).n, 1)
+	-- sums that are no numbers leave their month empty, and the others alone
+	for _, x in ipairs({ 0 / 0, 1 / 0, -1 / 0, -5 }) do
+		h = close({ o = { { 1, 1 } }, ot = "1,60,0,60,0,0,120;" }, 1, 1, { 1, x, 0, 60, 0, 0, 120 })
+		T.eq(h.ot, "1,60,0,60,0,0,120;;")
+	end
+end)
+
+T.test("history of travel times: kept in whole seconds, the parts still the ratio's time", function()
+	local function whole(t, what)
+		for i = 1, model.TIMES do T.eq(t[i] % 1, 0, what); T.truthy(t[i] >= 0, what) end
+		return t
+	end
+	-- each part ends on .5: rounded each by itself they would be 2 too many
+	local src = { 1, 10.5, 20.5, 30.5, 40.5, 1, 102 }
+	local t = whole(model.wholeTimes(src), "halves")
+	T.eq(t[2] + t[3] + t[4] + t[5], 102); T.eq(t[7], 102); T.eq(t[1], 1); T.eq(t[6], 1)
+	T.eq(model.pushTimes(nil, 0, src), table.concat(t, ",") .. ";")
+	T.eq(src[2], 10.5, "the month's own sums are left alone")
+	-- one trip a month is the worst case: a second at most
+	for i = 1, 500 do
+		local p = { (i * 7.131) % 300, (i * 3.777) % 200, (i * 11.013) % 900, i % 3 == 0 and 0 or (i * 5.919) % 400 }
+		local sum = p[1] + p[2] + p[3] + p[4]
+		src = { 1, p[1], p[2], p[3], p[4], 0, sum }
+		t = whole(model.wholeTimes(src), i)
+		for k = 1, 4 do T.truthy(math.abs(t[k + 1] - p[k]) <= 1, i) end
+		if p[4] == 0 then T.eq(t[5], 0, "a part of nothing stays nothing") end
+		local m = model.timeMean(model.pushTimes(nil, 0, src))
+		T.truthy(math.abs(m.total - m.charged) <= 1 and math.abs(m.charged - sum) <= 0.5, i)
+	end
+	-- through the month's close: arrivals at odd milliseconds
+	withTuning({ defaultStep = 1 }, function()
+		local w = world()
+		local gs = worker(w)
+		gs.update(nil, w.state, 1)
+		arrive(gs, w, { gamePerson(w, 202, 102, { { "residential", -700.377 }, { "walk", -600.111 }, { "station", -500.262, 50 }, { "vehicle", -90.618, 60 }, { "walk", 0 } }) })
+		T.truthy(slice(w).cur.samples["1"].o[4][2] % 1 ~= 0, "the open month as measured")
+		nextMonth(w, gs)
+		T.eq(slice(w).hist["1"].ot, "1,191,100,409,0,0,700;")
+	end)
+end)
+
+-- 175w 403s ... 1195w above as a game LOG_BOOK
+local MEASURED = { { "residential", -1195 }, { "walk", -1020 }, { "station", -792, 50 }, { "station", -789, 50 }, { "vehicle", -615, 60 },
+	{ "walk", -499 }, { "station", -350, 51 }, { "vehicle", -174, 61 }, { "walk", 0 } }
+
+T.test("travel times: two workers' trips add up, reach the history with their month, and the old samples stay out (A4)", function()
+	withTuning({ defaultStep = 1 }, function()
+		local w = world()
+		local a, b = worker(w), worker(w)
+		a.update(nil, w.state, 1)
+		-- samples of a state saved before the travel times
+		slice(w).cur.samples["1"] = { o = { 2, 3, 1 } }
+		arrive(a, w, { gamePerson(w, 202, 102, MEASURED) })
+		arrive(b, w, { gamePerson(w, 202, 102, MEASURED), gamePerson(w, 202, 102, LONG) })
+		local x = slice(w).cur.samples["1"].o
+		T.eq(x[1], 5)
+		T.eq(x[4][1], 3, "the trips with their parts"); T.eq(x[4][6], 1, "LONG has no departure")
+		nextMonth(w, a)
+		local m = model.timeMean(slice(w).hist["1"].ot)
+		T.eq(m.n, 3); T.near(m.lower, 1 / 3, 1e-9)
+		-- LONG: the first record (a station's) has no length; 339 ridden,
+		-- the change to 116523's follower, and so on to the arrival
+		local secs, rides, _, parts = 1127, 3, nil, { walk = 70, wait = 0, ride = 339 + 132 + 119, change = 202 + 57 + 208 + 600 }
+		T.eq(parts.walk + parts.wait + parts.ride + parts.change, secs + 300 * (rides - 1))
+		T.near(m.walk, (2 * 349 + parts.walk) / 3, 1e-6); T.near(m.wait, 2 * 231 / 3, 1e-6)
+		T.near(m.ride, (2 * 350 + parts.ride) / 3, 1e-6); T.near(m.change, (2 * 565 + parts.change) / 3, 1e-6)
+		T.near(m.total, m.charged, 1e-6, "the ratio's own time")
+		-- the month over: the open one starts empty
+		T.eq(next(slice(w).cur.samples), nil)
+	end)
+end)
+
+T.test("travel times: one LOG_BOOK read a sample, as before (A6)", function()
+	withTuning({ defaultStep = 1 }, function()
+		local w = world()
+		local gs = worker(w)
+		gs.update(nil, w.state, 1)
+		local get, books = api.engine.getComponent, 0
+		api.engine.getComponent = function(e, c, ...)
+			if c == api.type.ComponentType.LOG_BOOK then books = books + 1 end
+			return get(e, c, ...)
+		end
+		local list = {}
+		for i = 1, 4 do list[i] = gamePerson(w, 202, 102, MEASURED) end
+		list[5] = gamePerson(w, 101, 102, MEASURED) -- in town: not read
+		arrive(gs, w, list)
+		T.eq(books, 4)
+		nextMonth(w, gs)
+		T.eq(books, 4, "none at the month's close")
+		-- (engine calls: "full method" above holds their number)
+	end)
+end)
+
+-- tables and values of a saved slice: what every copy of the state pays for
+local function elements(v)
+	local n = 1
+	if type(v) == "table" then for _, x in pairs(v) do n = n + elements(x) end end
+	return n
+end
+
+-- the travel times' history as it was first written (2073e015): a list of
+-- sums as the third value of a month
+local LIST = {}
+function LIST.push(hist, n, r, times)
+	hist[#hist + 1] = { n, r, type(times) == "table" and model.wholeTimes(times) or nil }
+	while #hist > 12 do table.remove(hist, 1) end
+	return hist
+end
+function LIST.timeMean(hist)
+	local s = {}
+	for _, m in ipairs(hist or {}) do
+		local t = m[3]
+		if t and t[1] > 0 then for i = 1, 7 do s[i] = (s[i] or 0) + t[i] end end
+	end
+	local n = s[1]
+	if not n then return nil end
+	return { n = n, walk = s[2] / n, wait = s[3] / n, ride = s[4] / n, change = s[5] / n,
+		total = (s[2] + s[3] + s[4] + s[5]) / n, lower = s[6] / n, charged = s[7] / n }
+end
+
+local function same(a, b, what)
+	T.eq(type(a), type(b), what)
+	if type(a) ~= "table" then return T.eq(a, b, what) end
+	for k, x in pairs(a) do same(x, b[k], what .. "." .. tostring(k)) end
+	for k in pairs(b) do T.truthy(a[k] ~= nil, what .. "." .. tostring(k)) end
+end
+
+T.test("travel times: the window shows what the list a month gave, over 40 months of random trips (S2)", function()
+	local view = require "hummer_age_of_mobility::/features/aom_window/values_view.lua"
+	local tabs = require "hummer_age_of_mobility::/features/aom_window/tabs.lua"
+	-- its own generator: the same trips in every Lua
+	local x = 20261227
+	local function rnd(n) x = (x * 16807) % 2147483647; return x % n + 1 end
+	local function trip()
+		local recs, at = {}, -(rnd(1400000) + 100000) / 1000
+		if rnd(4) > 1 then recs[1] = { "residential", at } end
+		for ride = 1, rnd(3) do
+			for _, k in ipairs({ "walk", "station", "vehicle" }) do
+				at = at * (rnd(900) + 50) / 1000
+				recs[#recs + 1] = { k, at, k == "vehicle" and 60 + ride or k == "station" and 50 + ride or nil }
+			end
+		end
+		recs[#recs + 1] = { "walk", 0 }
+		return recs
+	end
+	local function shown(hist, timeMean)
+		local blocks = {}
+		view.trips({ lang = "en", isOn = function() return true end, psx = { hist = hist }, towns = { { id = 1, name = "A" }, { id = 2, name = "B" }, { id = 3, name = "C" } },
+			models = { speed = { mean = model.mean, timeMean = timeMean } } }, function(k) return tabs.UI[k].en end, blocks)
+		return blocks
+	end
+	withTuning({ defaultStep = 1 }, function()
+		local w = world()
+		local gs = worker(w)
+		gs.update(nil, w.state, 1)
+		local lists, seen = {}, { tables = 0, gaps = 0, empty = 0, lower = 0, left = 0 }
+		for month = 1, 40 do
+			-- town 3: no arrivals from month 5 on, so it leaves after a year;
+			-- town 2: every third month without any
+			for town, way in ipairs({ { 202, 102 }, { 102, 202 }, { 102, 301 } }) do
+				local n = rnd(5) - 1
+				if town == 3 and month > 4 or town == 2 and month % 3 == 0 then n = 0 end
+				for _ = 1, n do arrive(gs, w, { gamePerson(w, way[1], way[2], trip()) }) end
+			end
+			local gap = month % 11 == 0 and rnd(3) or 0
+			if gap > 0 then seen.gaps = seen.gaps + 1 end
+			-- the list's own history, from the same open month
+			local samples = slice(w).cur.samples
+			for _, id in ipairs({ "1", "2", "3" }) do
+				local a = samples[id] and samples[id].o or { 0, 0 }
+				if a[1] == 0 then seen.empty = seen.empty + 1 end
+				local h = LIST.push(lists[id] and lists[id].ot or {}, a[1], a[2], a[4])
+				for _ = 1, gap do LIST.push(h, 0, 0) end
+				local had = lists[id] ~= nil
+				lists[id] = model.mean(h) and { o = h, ot = h } or nil
+				if had and not lists[id] then seen.left = seen.left + 1 end
+			end
+			w.gameTime = w.gameTime + (1 + gap) * MONTH
+			gs.update(nil, w.state, 1)
+			local hist = slice(w).hist
+			for _, id in ipairs({ "1", "2", "3" }) do
+				local want, got = lists[id], hist[id]
+				T.eq(got == nil, want == nil, "town " .. id .. " month " .. month)
+				if want then
+					local mean = LIST.timeMean(want.ot)
+					same(model.timeMean(got.ot), mean, "town " .. id .. " month " .. month)
+					T.eq(model.mean(got.o), (model.mean(want.o)))
+					if mean and mean.lower > 0 then seen.lower = seen.lower + 1 end
+				end
+			end
+			local want = shown(lists, LIST.timeMean)
+			if #want > 0 then seen.tables = seen.tables + 1 end
+			same(shown(hist, model.timeMean), want, "month " .. month)
+		end
+		-- the list held every case it is here for
+		T.truthy(seen.tables > 30 and seen.gaps >= 3 and seen.empty > 40 and seen.lower > 20 and seen.left >= 1)
+	end)
+end)
+
+T.test("travel times: a save with a list a month (never released) goes on without them, its ratios kept (S3)", function()
+	withTuning({ defaultStep = 1 }, function()
+		local w = world()
+		local gs = worker(w)
+		gs.update(nil, w.state, 1)
+		local old = {}
+		for i = 1, 12 do old[i] = { 5, 10, { 5, 500, 0, 300, 0, 0, 800 } } end
+		slice(w).hist["1"] = { o = old }
+		slice(w).hist["2"] = { o = { { 1, 2 }, { 1, 2, 7 } } }
+		arrive(gs, w, { gamePerson(w, 202, 102, MEASURED) })
+		nextMonth(w, gs)
+		local h = slice(w).hist
+		for _, id in ipairs({ "1", "2" }) do
+			for i, m in ipairs(h[id].o) do T.eq(m[3], nil, id .. " " .. i) end
+		end
+		T.eq(select(2, model.mean(h["1"].o)), 11 * 5 + 1); T.eq(select(2, model.mean(h["2"].o)), 2)
+		T.eq(model.timeMean(h["1"].ot).n, 1); T.eq(model.timeMean(h["2"].ot), nil)
+	end)
+end)
+
+T.test("travel times: a broken text neither stops the month nor touches the ratio and the multiplier (S3)", function()
+	withTuning({ defaultStep = 1 }, function()
+		local function run(text)
+			local w = world()
+			local gs = worker(w)
+			gs.update(nil, w.state, 1)
+			slice(w).hist["1"] = { o = { { 40, 70 } }, ot = text }
+			arrive(gs, w, { gamePerson(w, 202, 102, MEASURED) })
+			nextMonth(w, gs)
+			return slice(w), sentXp(w)
+		end
+		local want, sent = run("40,60,0,60,0,0,120;")
+		T.truthy(want.last.towns["1"].m[2] > 1 and sent[1] > 0)
+		for i, bad in ipairs(BROKEN) do
+			local s, xp = run(bad)
+			same(s.hist["1"].o, want.hist["1"].o, "history " .. i); same(s.last, want.last, "summary " .. i); same(xp, sent, "xp " .. i)
+			T.eq(model.timeMean(s.hist["1"].ot).n, 1, i)
+		end
+	end)
+end)
+
+T.test("travel times: one value a town in the saved history, and the arrivals never open it (S1, S4)", function()
+	withTuning({ defaultStep = 1 }, function()
+		local w = world()
+		local gs = worker(w)
+		gs.update(nil, w.state, 1)
+		local parse, opened = model.timeMonths, 0
+		model.timeMonths = function(...) opened = opened + 1; return parse(...) end
+		local ok, err = pcall(function()
+			for month = 1, 14 do
+				opened = 0
+				for _ = 1, 3 do arrive(gs, w, { gamePerson(w, 202, 102, MEASURED), gamePerson(w, 102, 202, LONG) }) end
+				T.eq(opened, 0, "arrivals")
+				nextMonth(w, gs)
+				T.eq(opened, 2, "once a town at the month's close")
+			end
+		end)
+		model.timeMonths = parse
+		if not ok then error(err, 0) end
+		for _, id in ipairs({ "1", "2" }) do
+			local h = slice(w).hist[id]
+			T.eq(type(h.ot), "string"); T.truthy(#h.ot <= 12 * 40, #h.ot)
+			-- the town, its 12 months of two numbers and the text
+			T.eq(elements(h), 1 + (1 + 12 * 3) + 1)
+		end
+	end)
+end)
+
 T.test("texts: the description and the method tooltip speak of arrivals from other towns only (D-20261126-04)", function()
 	local F = f.F or f
 	local d = F.description
