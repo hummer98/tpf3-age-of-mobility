@@ -11,6 +11,8 @@ copies of the same version taken between releases.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-27
+
 ### Added
 - The AoM window's "Expected speed" tab: a table of the passengers' travel
   time, town by town. For those who came from other towns over the last 12
