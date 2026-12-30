@@ -140,8 +140,8 @@ end)
 -- the texts say so (and that switching off makes it act twice)
 T.test("texts: vanilla's inflation setting changes meaning, said in ja and en", function()
 	local ja, en = f.description.ja, f.description.en
-	for _, w in ipairs({ "ゲームプレイ設定「インフレ」", "物価と賃金の上がる速さ", "両方に効きます", "がオンなら" }) do T.truthy(ja:find(w, 1, true), "ja: " .. w) end
-	for _, w in ipairs({ "gameplay setting \"Inflation\"", "prices and wages rise", "drives both", "on, that setting" }) do T.truthy(en:find(w, 1, true), "en: " .. w) end
+	for _, w in ipairs({ "「インフレ」の設定が", "運賃の減額と物価の両方に効きます", "を使うときは、オンにしてください" }) do T.truthy(ja:find(w, 1, true), "ja: " .. w) end
+	for _, w in ipairs({ "\"Inflation\" sets both", "the fare cut and the rise in prices", "Switch this on when you use" }) do T.truthy(en:find(w, 1, true), "en: " .. w) end
 	T.eq(ja:find("無視", 1, true), nil, "no longer ignored")
 	T.eq(en:find("ignored", 1, true), nil, "no longer ignored")
 end)

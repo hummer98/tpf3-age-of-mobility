@@ -47,8 +47,22 @@ local F = {}
 F.id = "express_fare"
 F.name = { ja = "特急料金（速い路線の割増）", en = "Express fares" }
 F.description = {
-	ja = "路線ごとに毎月、走行時の平均速度（停留所間の直線距離の合計 ÷ 1周の走行時間。停車時間は数えません）を測り、急行と特急の基準と比べます。基準と特急の率は年代ごとに決まり、特急の基準と率は時代とともに上がります（どの文化圏も同じ）。急行の基準以上の路線は「急行」で運賃 +15%、特急の基準以上は「特急」でその年代の率の割増、1981年からは 150 km/h 以上の鉄道の路線が「超特急」で +100%。割増は乗客全員の運賃に、最低距離運賃と物価指数の上から掛かります。初期設定（鉄道だけ）では、ライトレールが含まれる路線は対象外です。超特急は、どの設定でもライトレールを除く鉄道の路線だけです。路線ウィンドウに走行時の平均速度・基準・あと何 km/h・割増率と、今の運行での見込みが出ます。車両ウィンドウにも、その車両の路線の認定が出ます。基準と率は時代紹介でも知らせます。",
-	en = "Measures each line's average running speed every month (the straight-line length between its stops over the running time of a lap, time at stops not counted) and compares it with the express and limited express thresholds, set by decade (the limited express's threshold and rate rising with the era; the same in every cultural region). Lines at the express threshold are expresses (fares +15%), at the limited express threshold limited expresses (the decade's rate), and from 1981 railway lines at 150 km/h or more super expresses (+100%), for every passenger, on top of the minimum-distance fare and the price index. Under the default (railways only), lines with light rail vehicles are not rated; the super express is for railway lines without light rail whatever the setting. The line window shows the speed, the thresholds, how far off the next tier is, the surcharge and the estimate as the line runs now, and the vehicle window shows its line's rating; the era introductions announce the thresholds and rates.",
+	ja = table.concat({
+		"鉄道の路線を、走行時の平均速度で「急行」「特急」に認定し、",
+		"運賃を割増にします。",
+		"初期設定では、ライトレールの走る路線は対象外です。",
+		"1981年からは、150 km/h 以上の鉄道の路線が「超特急」になります。",
+		"トラム・バスや船・飛行機は、設定「対象の路線」で対象に加えられます。",
+		"詳しくは、AoM ウィンドウの「期待速度と速達性」タブで見られます。",
+	}, "\n"),
+	en = table.concat({
+		"Rates railway lines as express or limited express by their average running speed,",
+		"and raises their fares.",
+		"By default, lines with light rail vehicles are not rated.",
+		"From 1981, railway lines at 150 km/h or more become super expresses.",
+		"Trams, buses, ships and planes can be included with the \"Lines rated\" setting.",
+		"See the \"Expected speed\" tab of the AoM window for details.",
+	}, "\n"),
 }
 F.defaultEnabled = true
 

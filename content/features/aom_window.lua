@@ -43,6 +43,9 @@ local priceIndex = require "hummer_age_of_mobility::/core/price_index.lua"
 local devTests = require "hummer_age_of_mobility::/features/dev_tests/switch.lua"
 local events = require "hummer_age_of_mobility::/features/aom_window/events.lua"
 local extras = require "hummer_age_of_mobility::/features/aom_window/extras.lua"
+local papers = require "hummer_age_of_mobility::/features/expo/papers.lua"
+local expoReadout = require "hummer_age_of_mobility::/features/expo/readout.lua"
+local expoWorld = require "hummer_age_of_mobility::/features/expo/world.lua"
 local hints = require "hummer_age_of_mobility::/features/aom_window/hints.lua"
 local company = require "hummer_age_of_mobility::/features/aom_window/company.lua"
 local companyWorld = require "hummer_age_of_mobility::/features/aom_window/company_world.lua"
@@ -61,8 +64,16 @@ local F = {}
 F.id = "aom_window"
 F.name = { ja = "AoM ウィンドウ", en = "AoM window" }
 F.description = {
-	ja = "画面左上のボタン群に AoM のボタンを追加する。押すと、この MOD の「はじめに」とルールの説明（なぜそうなっているか、機能ごとのオン／オフ、今のゲームでの値）と、これまでの年代のボタンが並ぶウィンドウが開く。年代のボタンを押すと、その年代の時代紹介が専用のポップアップで開く。新しいゲームでは、最初に1回だけ「はじめに」のページで開く。新しい年代になると、その年代の時代紹介が自動で開く（時代と文化圏の「時代紹介の出し方」）。",
-	en = "Adds an AoM button to the buttons at the top left. It opens a window with a getting-started page, this mod's rules (why they are so, each feature with its on/off state and values of the running game) and buttons for the decades so far, each opening that decade's introduction in a pop-up of its own. In a new game, it opens once on the getting-started page. On a new decade its introduction opens by itself (Era and cultural region, \"Era introductions\").",
+	ja = table.concat({
+		"画面の左上に AoM のボタンを追加します。",
+		"ルールの説明、今のゲームでの値、統計、これまでの時代紹介を見られます。",
+		"オフだと、時代紹介はバニラの通知で出ます。ルールのヒントは出ません。",
+	}, "\n"),
+	en = table.concat({
+		"Adds an AoM button at the top left of the screen.",
+		"It shows the rules, the values in this game, statistics and past era introductions.",
+		"When off, era introductions come as vanilla notifications, and rule hints do not appear.",
+	}, "\n"),
 }
 F.defaultEnabled = true
 
@@ -93,10 +104,8 @@ for k, t in pairs(view.aboutStrings()) do F.strings[k] = t end
 F.runtimeStrings = { ended_line = view.ENDED.line, ended_row = view.ENDED.row, chart_unit = view.CHART_UNIT }
 for k, t in pairs(events.runtimeStrings()) do F.runtimeStrings[k] = t end
 for k, t in pairs(extras.runtimeStrings()) do F.runtimeStrings[k] = t end
--- the names in the sale-end rows, the statistics tab's amounts, vehicle
--- ageing's numbers in the rules
+-- the names in the sale-end rows, vehicle ageing's numbers in the rules
 for k, t in pairs(vehicleNames.runtimeStrings()) do F.runtimeStrings[k] = t end
-for k, t in pairs(stats.moneyStrings()) do F.runtimeStrings[k] = t end
 for k, t in pairs(view.agingStrings()) do F.runtimeStrings[k] = t end
 
 -- seconds between two looks of gui.update (it runs every frame) and
@@ -157,6 +166,7 @@ local function stateLine(ctx, own, gui)
 			for _, order in ipairs({ events.ORDER, extras.ORDER }) do
 				for _, key in ipairs(order) do if own.events[key] then k[#k + 1] = key end end
 			end
+			for key in pairs(own.events) do if papers.valid(key) then k[#k + 1] = key end end
 			return #k > 0 and table.concat(k, ",") or "?"
 		end)()) or "")
 end
@@ -229,16 +239,6 @@ local function ratingName(r, lang)
 	return nil
 end
 
--- the player's text size as "small", "medium" or "large"; nil when it cannot
--- be read (values_view.breakName and extras.popup then take the large one). Builds before
--- 40456 have no getFontScaleClass, only the setting itself
-local FONT_SCALE = { [0] = "small", "medium", "large" }
-local function fontSize()
-	local ok, v = pcall(function() return api.util.getFontScaleClass() end)
-	if not ok or tonumber(v) == nil then ok, v = pcall(function() return api.util.getAppConfig().fontScaleClass end) end
-	return ok and FONT_SCALE[tonumber(v)] or nil
-end
-
 -- reading every town on the main thread: one line when a read takes
 -- longer than this (ms, core/perf.lua's clock: the GUI's clock stays the
 -- same all frame), to see the cost on a big map
@@ -254,8 +254,12 @@ local function due(ctx, withGui)
 	return view.showDue(era and era.pending, own and own.seen, shown)
 end
 
--- a window opened once per save: a one-off event's or an extra edition's
-local function eventKey(key) return (events.valid(key) or extras.valid(key)) and key or nil end
+-- a window opened once per save: a one-off event's, an extra edition's or a
+-- big event's paper (expo/papers.lua)
+local function eventKey(key) return (events.valid(key) or extras.valid(key) or papers.valid(key)) and key or nil end
+
+-- the big events' saved state while they are on
+local function expoOf(ctx) return ctx.isOn("expo") == true and ctx.peek("expo") or nil end
 
 -- the company's table as the GUI reads it from the save
 local function companyOf(ctx)
@@ -264,13 +268,14 @@ local function companyOf(ctx)
 end
 
 -- The one-off event (events.lua) due and not marked seen in the save, or
--- after them the extra edition (extras.lua); withGui: also not yet shown in
--- this GUI session
+-- after them the extra edition (extras.lua), then a big event's paper;
+-- withGui: also not yet shown in this GUI session
 local function eventDue(ctx, withGui)
 	local own = ctx.gameState and ctx.gameState:get() or nil
 	local shown = withGui and ctx.guiState:get().events or nil
 	local seen = type(own) == "table" and own.events or nil
 	return events.due(ctx.isOn, ctx.peek, seen, shown) or extras.due(companyOf(ctx), ctx.isOn("express_fare") == true, seen, shown)
+		or papers.due(expoOf(ctx), seen, shown)
 end
 
 -- whether a one-off event or an extra edition has come in this game, seen
@@ -281,7 +286,7 @@ local function eventCome(ctx, s, key)
 	for _, e in ipairs(company.editions(company.clean(s.company), ctx.isOn("express_fare") == true)) do
 		if extras.MARK[key] == e.key then return true end
 	end
-	return false
+	return papers.come(expoOf(ctx), key)
 end
 
 -- reading the player's depots on the main thread: one line when a read
@@ -455,20 +460,6 @@ local function inflation()
 	return ok and r or nil
 end
 
--- a cargo (resource name or id) as { name, icon } as base's windows show
--- it (cargoTypeRep: its name in the game's language, its icon); nil when
--- it cannot be read
-local function cargoInfo(c)
-	local ok, info = pcall(function()
-		local rep = api.res.cargoTypeRep
-		local id = type(c) == "number" and c or rep.find(c)
-		if id == nil or id < 0 then return nil end
-		local t = rep.get(id)
-		return t and { name = t.name, icon = t.icon } or nil
-	end)
-	return ok and info or nil
-end
-
 -- industry_upgrades' levels for the AoM window's tables (view.stepTables)
 local function upgradeSteps()
 	local pm = model("hummer_age_of_mobility::/features/industry_upgrades/pollution.lua") or {}
@@ -557,7 +548,7 @@ end
 -- an extra edition's window (extras.popup, the era popup's shape)
 local function extraPopup(ctx, param)
 	local input = extraWords(text.language())
-	input.event, input.company, input.font = param.event, companyOf(ctx), fontSize()
+	input.event, input.company, input.font = param.event, companyOf(ctx), live.fontSize()
 	if param.test then
 		local t = type(param.view) == "table" and param.view or {}
 		input.test = { model = type(t.model) == "string" and t.model or companyWorld.someModel(), noPicture = t.picture == false, sample = t.sample == true,
@@ -568,9 +559,21 @@ local function extraPopup(ctx, param)
 	return extras.popup(input)
 end
 
+-- a big event's paper (expo/papers.lua popup, the era popup's shape)
+local function expoPopup(ctx, param)
+	local lang = text.language()
+	local test = param.test and (type(param.view) == "table" and type(param.view.values) == "table" and param.view.values or {}) or nil
+	return papers.popup({
+		lang = lang, event = param.event, slice = expoOf(ctx), live = expoReadout.live, dateText = companyWorld.dateText, test = test,
+		title = text.get(view.ID, "extra_title", tabs.UI.extra_title, lang),
+		pending = not test and welcome(ctx) == nil and eventDue(ctx, false) or nil,
+	})
+end
+
 -- a one-off event's window (events.popup, the era popup's shape)
 local function eventPopup(ctx, param)
 	if extras.valid(param.event) then return extraPopup(ctx, param) end
+	if papers.valid(param.event) then return expoPopup(ctx, param) end
 	local lang = text.language()
 	return events.popup({
 		lang = lang,
@@ -594,7 +597,7 @@ local function snapshot(ctx, param)
 	end
 	if type(param) == "table" and param.popup and eventKey(param.event) then return eventPopup(ctx, param) end
 	if type(param) == "table" and param.popup then return popup(ctx, param) end
-	local snap = windowSnapshot(ctx)
+	local snap = windowSnapshot(ctx, type(param) == "table" and type(param.record) == "table" and param.record or nil)
 	-- what the statistics tab draws, for the readout (stats_live.shown),
 	-- while it is on screen
 	if statsLive.isOpen() then
@@ -610,8 +613,9 @@ local function snapshot(ctx, param)
 	return snap
 end
 
--- the AoM window's snapshot (view.snapshot); main thread only
-windowSnapshot = function(ctx)
+-- the AoM window's snapshot (view.snapshot); main thread only. record: a
+-- test view's names on the company's top speed (extras.records' test)
+windowSnapshot = function(ctx, record)
 	local w = welcome(ctx)
 	local lang = text.language()
 	local function tr(id, key, fallback) return text.get(id, key, fallback, lang) end
@@ -622,6 +626,8 @@ windowSnapshot = function(ctx)
 		ctx.log.over("towns read ms", math.floor((t1 - t0) / 100 + 0.5) / 10, SLOW_READ_MS, #towns .. " towns")
 	end
 	local own, tiersOn, words = companyOf(ctx), ctx.isOn("express_fare") == true, extraWords(lang)
+	words.font, words.test = live.fontSize(), record
+	local expo, gameNow = expoOf(ctx), engine.gameTime()
 	return view.snapshot({
 		lang = lang,
 		tr = tr,
@@ -639,7 +645,7 @@ windowSnapshot = function(ctx)
 		unlock = ctx.isOn("industry_unlock") == true and ctx.peek("industry_unlock") or nil,
 		unlockRules = ctx.isOn("industry_unlock") == true and model("hummer_age_of_mobility::/features/industry_unlock/rules.lua") or nil,
 		towns = towns,
-		font = fontSize(),
+		font = live.fontSize(),
 		ratingName = function(r) return ratingName(r, lang) end,
 		models = {
 			speed = ctx.isOn("passenger_speed_xp") ~= nil and model("hummer_age_of_mobility::/features/passenger_speed_xp/model.lua") or nil,
@@ -656,7 +662,7 @@ windowSnapshot = function(ctx)
 		-- tables, the boost's building materials, the industries' groups)
 		upgradeSteps = ctx.isOn("industry_upgrades") ~= nil and upgradeSteps() or nil,
 		industryName = industryName,
-		cargoInfo = cargoInfo,
+		cargoInfo = engine.cargoInfo,
 		freshCargo = ctx.isOn("cargo_freshness") ~= nil and freshCargo() or nil,
 		-- express_fare's last monthly rating, its thresholds (s.th)
 		express = ctx.peek("express_fare"),
@@ -666,6 +672,9 @@ windowSnapshot = function(ctx)
 		records = extras.records(own, tiersOn, words),
 		-- the era tab's buttons that open a window again
 		again = { events = events.buttons(ctx.isOn, ctx.peek, lang), extras = extras.buttons(own, tiersOn, words) },
+		heritage = ctx.isOn("heritage_train") == true and ctx.peek("heritage_train") or nil,
+		-- the big events: the offer, the hall, the visitors so far
+		expo = expo and papers.rows(expo, expoReadout.live, gameNow and expoWorld.month(gameNow) or nil, lang) or nil,
 		texts = model("hummer_age_of_mobility::/features/era_and_region/texts.lua"),
 		region = model("hummer_age_of_mobility::/features/era_and_region/region.lua"),
 		welcome = w == "show" or w == "open",
@@ -794,7 +803,8 @@ F.gameScript = {
 	-- welcome: nil (not decided yet), "due", "seen" (closed), "skip" (a save
 	-- AoM was in before); a field added to version 1, so no migration
 	-- events: { [event key] = true } for the one-off events closed
-	-- and the extra editions (events.lua, extras.lua), also added to version 1
+	-- and the extra editions (events.lua, extras.lua) and the big events'
+	-- papers (expo/papers.lua), also added to version 1
 	-- hintsOn: the rule hints' switch (the mod setting "hints" copied by
 	-- the first update, then the player's), hints: { [hint key] = true } for
 	-- the rule hints closed (hints.lua); added to version 1 as well: a new

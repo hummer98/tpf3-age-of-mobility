@@ -44,8 +44,21 @@ local F = {}
 F.id = "ship_rework"
 F.name = { ja = "船の見直し", en = "Ship rework" }
 F.description = {
-	ja = text.fill("貨物船とタンカーの積載量を時代に合わせて直し（大きい船ほど運ぶ量あたり安い）、すべての船の運行費を速さと大きさで決め直します。積めるものが変わる船もあります（旅客だけ・貨物だけ・魚だけ・ばら積み貨物だけ・商品貨物だけ）。何でも積める貨物船の多くは港での積み下ろしが遅く、積むものが決まった船は速く済みます。漁場には小型船だけが着けます。{1}年からは、港にコンテナヤード（大型船だけ。商品貨物の積み下ろしが{2}倍速く、ばら積み貨物は遅い）を建てられます。旅客の小型船も2隻（小型連絡船・快速艇）加わります。オフにすると船と漁場はバニラと同じになり、コンテナヤードも出ませんが、時代紹介の船の数字はオンのときの値のままです。", tbl.YARD.yearFrom, tbl.YARD.loadSpeedModifier),
-	en = text.fill("Cargo ships and tankers get the capacity of their era (bigger ships cost less per unit carried), and every ship's running costs follow its speed and size. Some ships change what they carry (passengers only, cargo only, fish only, bulk cargo only or goods cargo only). Most general cargo ships, which take almost anything, are slow to load and unload in port, while ships built for one cargo are quick. Only small ships can use fishing grounds. From {1} a container yard can be added to a port (large ships only; goods cargo loads and unloads {2} times as fast, bulk cargo more slowly), and two small passenger boats (Small Ferry, Motor Launch) are added. Switched off, ships and fishing grounds stay vanilla's and the yard does not appear, but the era introductions still show the ship numbers of the rework.", tbl.YARD.yearFrom, tbl.YARD.loadSpeedModifier),
+	ja = table.concat({
+		"貨物船の積載量を時代に合わせ、船の運行費を速さと大きさで決め直します。",
+		"何でも積める貨物船の多くは、港での積み下ろしが遅くなります。",
+		"積むものが決まった船のほうが、速く済みます。",
+		"漁場には小型船だけが着けます。",
+		text.fill("{1}年からは、大型船用のコンテナヤードを港に建てられます。", tbl.YARD.yearFrom),
+	}, "\n"),
+	en = table.concat({
+		"Gives cargo ships the capacity of their era, and sets ships' running costs",
+		"by their speed and size.",
+		"Most cargo ships that take almost any cargo are slow to load and unload in port.",
+		"Ships built for one cargo are quicker.",
+		"Only small ships can use fishing grounds.",
+		text.fill("From {1}, a container yard for large ships can be added to a port.", tbl.YARD.yearFrom),
+	}, "\n"),
 }
 F.defaultEnabled = true
 

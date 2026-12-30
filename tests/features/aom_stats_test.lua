@@ -10,8 +10,6 @@ local billRing = require "hummer_age_of_mobility::/core/bill_ring.lua"
 local perf = require "hummer_age_of_mobility::/core/perf.lua"
 local P = require "hummer_age_of_mobility::/core/price_index.lua"
 
-local MINUS = "\226\136\146"
-
 -- journal enums as numbers; the vehicles' carrier enum another set (the
 -- code maps them by name), as price_index_test.lua has them
 local J = {
@@ -656,72 +654,39 @@ end)
 -- U7 amounts
 ------------------------------------------------------------------------
 
-T.test("U7 money ja: 億 and 万 in three digits, 1,508 万, 0, negative, 999, 1,000, rounding", function()
-	T.eq(stats.money(412000000, "ja"), "4.12 億")
-	T.eq(stats.money(15080000, "ja"), "1,508 万")
-	T.eq(stats.money(966000, "ja"), "96.6 万")
-	T.eq(stats.money(0, "ja"), "0")
-	T.eq(stats.money(-0.3, "ja"), "0", "no minus on a 0")
-	T.eq(stats.money(-412000000, "ja"), MINUS .. "4.12 億")
-	T.eq(stats.money(-15080000, "ja"), MINUS .. "1,508 万")
-	T.eq(stats.money(999, "ja"), "999")
-	T.eq(stats.money(1000, "ja"), "1,000")
-	T.eq(stats.money(9999, "ja"), "9,999")
-	T.eq(stats.money(10000, "ja"), "1.00 万")
-	T.eq(stats.money(999500, "ja"), "100 万", "99.95 万 rounds up to 100")
-	T.eq(stats.money(999400, "ja"), "99.9 万")
-	T.eq(stats.money(99999999, "ja"), "1.00 億", "9,999.99 万 into the unit above")
-	T.eq(stats.money(1500000000, "ja"), "15.0 億", "10 億 and more")
-	T.eq(stats.money(123456789012, "ja"), "1,235 億")
-	T.eq(stats.money(412000000, "ja", true), "+4.12 億")
-	T.eq(stats.money(0, "ja", true), "0")
-	T.eq(stats.money(nil, "ja"), "0")
-end)
-
 T.test("U7 money en: $412M, $15.1M, $966K, 0, negative, 999, 1,000, rounding, billions", function()
 	T.eq(stats.money(412000000, "en"), "$412M")
 	T.eq(stats.money(15080000, "en"), "$15.1M")
 	T.eq(stats.money(966000, "en"), "$966K")
 	T.eq(stats.money(0, "en"), "$0")
-	T.eq(stats.money(-966000, "en"), MINUS .. "$966K")
+	T.eq(stats.money(-966000, "en"), "$-966K", "the minus after the $, as the game's")
 	T.eq(stats.money(999, "en"), "$999")
 	T.eq(stats.money(1000, "en"), "$1.00K")
 	T.eq(stats.money(999500, "en"), "$1.00M", "999.5K into the unit above")
 	T.eq(stats.money(999.6, "en"), "$1.00K")
 	T.eq(stats.money(1500000000, "en"), "$1.50B")
 	T.eq(stats.money(2345000000000, "en"), "$2,345B")
-	T.eq(stats.money(1508000, nil), "$1.51M", "English when the language is not ja")
-	T.eq(stats.money(-1508000, "en", true), MINUS .. "$1.51M")
+	T.eq(stats.money(1508000, nil), "$1.51M", "English without a language")
+	T.eq(stats.money(-0.3, "en"), "$0", "no minus on a 0")
+	T.eq(stats.money(nil, "en"), "$0")
 end)
 
-T.test("U7 line money: a billion marked small in Spanish and Russian, in millions in Spanish; as written, after rounding; all else as money", function()
+T.test("U7 money in every language: the $, a minus, the figure in the language's marks, K / M / B, as the game's screens", function()
 	local NB = "\194\160"
-	local function is(v, lang, plus, want, small)
-		local s, mark = stats.lineMoney(v, lang, plus)
-		T.eq(s, want, lang .. " " .. v); T.eq(mark, small, lang .. " " .. v .. ": small")
-	end
-	is(1420000000, "es", nil, "1.420" .. NB .. "M" .. NB .. "$", true)
-	is(9900000000, "es", true, "+9.900" .. NB .. "M" .. NB .. "$", true)
-	is(-1420000000, "es", true, MINUS .. "1.420" .. NB .. "M" .. NB .. "$", true)
-	is(1420000000, "ru", nil, "1,42" .. NB .. "млрд" .. NB .. "$", true)
-	is(-1420000000, "ru", true, MINUS .. "1,42" .. NB .. "млрд" .. NB .. "$", true)
-	-- rounded up to a billion, and just not
-	is(999600000, "es", nil, "1.000" .. NB .. "M" .. NB .. "$", true)
-	is(999600000, "ru", nil, "1,00" .. NB .. "млрд" .. NB .. "$", true)
-	is(999400000, "es", nil, "999" .. NB .. "M" .. NB .. "$", false)
-	is(999400000, "ru", nil, "999" .. NB .. "млн" .. NB .. "$", false)
+	local mark = { ja = ".", en = ".", ko = ".", zh_CN = ".", zh_TW = ".", de = ",", es = ",", fr = ",", it = ",", nl = ",", pl = ",", pt_BR = ",", ru = "," }
+	local group = { ja = ",", en = ",", ko = ",", zh_CN = ",", zh_TW = ",", de = ".", es = ".", fr = NB, it = ".", nl = ".", pl = NB, pt_BR = ".", ru = NB }
+	local n = 0
 	for _, lang in ipairs(require("hummer_age_of_mobility::/core/l10n.lua").LANGS) do
-		for _, v in ipairs({ 0, 999, 999.6, 12345, 999500, 15080000, 844000000, 999400000, 999600000, 1420000000, 99e9 }) do
-			for _, x in ipairs({ v, -v }) do
-				if not ((lang == "es" or lang == "ru") and v >= 999600000) then
-					is(x, lang, true, stats.money(x, lang, true), false)
-				end
-			end
+		n = n + 1
+		local m, g = mark[lang], group[lang]
+		for v, want in pairs({ [999] = "$999", [1000] = "$1" .. m .. "00K", [966000] = "$966K", [999500] = "$1" .. m .. "00M",
+			[15080000] = "$15" .. m .. "1M", [99999999] = "$100M", [412000000] = "$412M", [1420000000] = "$1" .. m .. "42B",
+			[2345000000000] = "$2" .. g .. "345B" }) do
+			T.eq(stats.money(v, lang), want, lang); T.eq(stats.money(-v, lang), "$-" .. want:sub(2), lang)
 		end
+		T.eq(stats.money(0, lang), "$0", lang)
 	end
-	-- the other figures of the tab keep their billions
-	T.eq(stats.money(1420000000, "es"), "1,42" .. NB .. "mil" .. NB .. "M" .. NB .. "$")
-	T.eq(stats.money(1420000000, "ru"), "1,42" .. NB .. "млрд" .. NB .. "$")
+	T.eq(n, 13)
 end)
 
 ------------------------------------------------------------------------
@@ -1714,34 +1679,4 @@ T.test("crew U6/U8 stats_live and readout: crewYearBy from the core, a line's ro
 	T.near(one.row.crew, byId[4].crew, 1e-6, "readout(line) = table 3's row")
 	T.near(readout.readout(1).row.crew, 2 * 42000 * wage * readout.readout(1).n / 12, 1e-6)
 	T.eq(#w.sent, before, "nothing sent")
-end)
-
-T.test("money in the other languages: their own units, zh and ko in ten thousands and hundred millions, English until translated", function()
-	local l10n = require "hummer_age_of_mobility::/core/l10n.lua"
-	local function key(n) return T.registry.runtimeKey("aom_window", "money_" .. n) end
-	local function with(lang, own, fn)
-		local t = {}
-		for n, s in pairs(own) do t[key(n)] = { text = s, src = l10n.hash(stats.MONEY[n].en) } end
-		package.loaded[l10n.modulePath(lang)] = t
-		l10n.reset()
-		local ok, err = pcall(fn)
-		package.loaded[l10n.modulePath(lang)] = nil
-		l10n.reset()
-		if not ok then error(err, 0) end
-	end
-	with("zh_CN", { e4 = "{1}万", e8 = "{1}亿", plain = "{1}" }, function()
-		T.eq(stats.money(412000000, "zh_CN"), "4.12亿")
-		T.eq(stats.money(-15080000, "zh_CN"), MINUS .. "1,508万")
-		T.eq(stats.money(99999999, "zh_CN"), "1.00亿")
-		T.eq(stats.money(9999, "zh_CN", true), "+9,999")
-	end)
-	with("ko", { e4 = "{1}만" }, function()
-		T.eq(stats.money(412000000, "ko"), "$412M", "one of the two missing: the English, not a mix")
-	end)
-	with("de", { m = "{1} Mio. $", plain = "{1} $" }, function()
-		T.eq(stats.money(412000000, "de"), "412 Mio. $")
-		T.eq(stats.money(966000, "de"), "$966K", "not translated yet")
-		T.eq(stats.money(-12, "de"), MINUS .. "12 $")
-	end)
-	with("fr", {}, function() T.eq(stats.money(412000000, "fr"), "$412M", "no translation at all") end)
 end)

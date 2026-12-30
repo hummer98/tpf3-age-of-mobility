@@ -51,7 +51,11 @@ T.test("generated files are up to date (else: luajit tools/generate.lua)", funct
 	local r = T.registry.loadIndex()
 	T.eq(#r.errors, 0, table.concat(r.errors, "; "))
 	T.eq(G.readFile(T.root .. "/mod.json"), G.modJson(r.list), "mod.json")
-	T.eq(G.readFile(T.root .. "/strings.json"), G.stringsJson(r.list), "strings.json")
+	-- (the texts of a feature still being made go by the build: the file's)
+	local strings
+	local function made() strings = G.stringsJson(r.list) end
+	if require "hummer_age_of_mobility::/core/development.lua" then made() else T.released(made) end
+	T.eq(G.readFile(T.root .. "/strings.json"), strings, "strings.json")
 	local id = G.buildId(T.root)
 	T.eq(G.readFile(T.root .. "/content/core/build.lua"), G.buildLua(id), "content/core/build.lua")
 	local ms = G.readFile(T.root .. "/content/mod.script.lua")

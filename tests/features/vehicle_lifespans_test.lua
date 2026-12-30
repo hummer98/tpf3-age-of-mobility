@@ -307,9 +307,10 @@ T.test("poweredOf (shared with vehicle_aging): true, false, nil and the missing 
 	T.eq(model.poweredOf(cyc), false)
 end)
 
-T.test("texts: the description says unpowered tram cars take the rail lifespan; no 200 anywhere", function()
-	T.truthy(f.description.ja:find("トラムの動力のない車両は鉄道と同じ年数です。", 1, true))
-	T.truthy(f.description.en:find("unpowered tram cars take the rail lifespan.", 1, true))
+T.test("texts: the AoM window says unpowered tram cars take the rail lifespan; no 200 in the settings", function()
+	local rows = require("hummer_age_of_mobility::/features/aom_window/tabs.lua").rowsOf("vehicle_lifespans").rows
+	T.eq(rows[1].cond.ja, "鉄道の車両と、トラムの動力のない車両の耐用年数")
+	T.eq(rows[1].cond.en, "Lifespan of rail vehicles and unpowered tram cars")
 	for _, t in ipairs({ f.description.ja, f.description.en, f.params[1].name.ja, f.params[1].name.en,
 		f.params[1].tooltip.ja, f.params[1].tooltip.en }) do
 		T.eq(t:find("200", 1, true), nil, t)
@@ -317,12 +318,13 @@ T.test("texts: the description says unpowered tram cars take the rail lifespan; 
 	T.eq(f.params[1].name.en, "Rail vehicle lifespan")
 end)
 
-T.test("texts: the 35 the texts name is both the rail setting's initial value and M.YEARS.RAIL", function()
+T.test("texts: the years the description names are the model's; the 35 is both the rail setting's initial value and M.YEARS.RAIL", function()
 	local p = f.params[1]
 	T.eq(p.key, "rail_years")
 	local initial = p.values[p.default].value
 	T.eq(initial, model.YEARS.RAIL)
 	T.eq(T.options({ f }, {}).vehicle_lifespans.rail_years, model.YEARS.RAIL)
-	T.truthy(f.description.ja:find("）" .. initial .. "年（設定）", 1, true))
-	T.truthy(f.description.en:find(") " .. initial .. " (a setting)", 1, true))
+	local y = model.YEARS
+	T.truthy(f.description.ja:find("バス・トラックは" .. y.ROAD .. "年、船は" .. y.WATER .. "年、飛行機は" .. y.AIR .. "年です。", 1, true))
+	T.truthy(f.description.en:find("Buses and trucks last " .. y.ROAD .. " years, ships " .. y.WATER .. " and planes " .. y.AIR .. ".", 1, true))
 end)

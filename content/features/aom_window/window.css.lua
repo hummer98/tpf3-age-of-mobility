@@ -59,11 +59,7 @@ local STATS_W = WIDE_PAGE_W - PAGE_PAD_L - PAGE_PAD_R - SLACK
 -- a fixed width and a ST.CELL_GAP right margin, the names wrapping. The
 -- number columns hold an amount and its header at the large font in every
 -- language (worked out from the texts and the font's advance widths,
--- 2026-12-25). But one: Spanish and Russian write a billion so long that at
--- the large font a signed one (about 116) passes the balance column of
--- table 1; table 3's columns, which leave the room to the lines' names,
--- hold one up to 9.99 billion because it is written smaller there
--- (stats.lua M.lineMoney)
+-- 2026-12-25)
 -- (one table: data() holds no more upvalues than Lua allows)
 local ST = { GAP = 8, ROW_PAD = 8, CELL_GAP = 6, FRAME = 1 }
 local function statInner(w) return w - 2 * ST.FRAME - 2 * ST.ROW_PAD end
@@ -101,8 +97,7 @@ ST.T2_NAME_W, ST.T2_NAME_NARROW_W = ST.t2Name(ST.HALF_W, ST.BAR_W), ST.t2Name(ST
 -- table 3: the mode's icon and the line window's button; the numbers by
 -- language (stats_view.lineSize) and font size (small, medium, large), each
 -- { income and expenses, balance, vehicles }: the widest of the header and
--- an amount below a billion (a longer one in Spanish and Russian is
--- written smaller, stats.lua M.lineMoney). The name takes the rest (T3_GAP apart; more
+-- an amount (stats.lua M.money). The name takes the rest (T3_GAP apart; more
 -- after the vehicles, whose "1" ran into an income of "8,593", 2026-12-25)
 ST.T3_ICON_W, ST.T3_BTN_W, ST.T3_GAP, ST.T3_VEH_GAP = 24, 40, 4, 12
 ST.T3_LANG = {
@@ -168,6 +163,8 @@ local ST_LEVEL_W, ST_YEAR_W, ST_TECH_W, ST_EFFECT_W = 76, 56, 192, 160
 local ST_CARGO_W = TEXT_W - ST_LEVEL_W - ST_YEAR_W - ST_TECH_W - ST_EFFECT_W - 4 * 4
 -- the background paragraphs: at most 860 wide, a long line reads badly
 local WHY_W = math.min(TEXT_W, 860)
+-- the notice card's sides (base's card padding), and its button's room
+local NOTICE_PAD, NOTICE_BUTTON_W = 10, 160
 -- the welcome's banner (view.WELCOME_IMAGE, 2072x400 px): a low band
 -- the text's full width (a narrower picture left wide margins beside
 -- it and cut the train's wheels), in the picture's shape.
@@ -554,6 +551,15 @@ function data()
 	a("Window!aom-window !aom-st-cargo-cell", { minSize = { ST_CARGO_W, -1 }, maxSize = { ST_CARGO_W, -1 }, margin = { 0, 4, 0, 0 } })
 	a("Window!aom-window TextView!aom-st-effect", fixed(ST_EFFECT_W, -1, { margin = { 6, 0, 6, 0 }, textAlignment = { 1, 0 } }))
 	a("Window!aom-window TextView!aom-rule-res", wrapping(RULE_RES_W, { margin = { 6, 0, 6, 0 } }))
+	-- something that waits for the player (ui.lua kind "notice"): base's card
+	-- ground and frame across the page; the words wrap at a maximum, so the
+	-- button keeps its room at the right end
+	a("Window!aom-window !aom-notice", { gravity = { -1, 0 }, margin = { 2, 0, 6, 0 }, padding = { 6, NOTICE_PAD, 6, NOTICE_PAD },
+		backgroundImage1 = CARD_SURFACE, backgroundColor1 = colors.BaseMedium, borderImage = CARD_CONTOUR, borderColor = colors.BaseVeryLight })
+	a("Window!aom-window TextView!aom-notice-text", { gravity = { 0, 0.5 }, textAutoWrap = true, maxSize = { TEXT_W - 2 * NOTICE_PAD - 2 - NOTICE_BUTTON_W, -1 } })
+	a("Window!aom-window TextView!aom-notice-wide", { gravity = { 0, 0.5 }, textAutoWrap = true, maxSize = { TEXT_W - 2 * NOTICE_PAD - 2, -1 } })
+	a("Window!aom-window TextView!aom-notice-warn", { color = colors.Warning })
+	a("Window!aom-window Button!aom-notice-button", { gravity = { 0, 0.5 } })
 	-- a hint: base's info icon in a blue box (the UI review 14)
 	a("Window!aom-window !aom-hint-box", { gravity = { -1, 0 }, margin = { 2, 0, 4, 0 }, padding = { 6, HINT_PAD, 6, HINT_PAD },
 		backgroundImage1 = CARD_SURFACE, backgroundColor1 = HINT_BLUE, borderImage = CARD_CONTOUR, borderColor = colors.BaseVeryLight })
@@ -681,7 +687,7 @@ function data()
 	a("Window!aom-window !aom-stat-filter-cell", { gravity = { 0, 0.5 }, padding = { 0, ST.TOP_PAD, 0, ST.TOP_PAD } })
 	a("Window!aom-window ComboBox!aom-stat-filter", { minSize = { ST.FILTER_W, -1 }, maxSize = { ST.FILTER_W, -1 }, gravity = { 0, 0.5 } })
 	-- the company's records: two halves of the card, the train's picture at
-	-- the shop's shape beside its name
+	-- the shop's shape beside its name (recText: extras.lua REC_LINE_W too)
 	local rec = math.floor((ST.STATS_W - 2 * ST.FRAME) / 2)
 	local recText = rec - 2 * ST.TOP_PAD
 	a("Window!aom-window !aom-stat-rec", { minSize = { recText, -1 }, maxSize = { recText, -1 }, gravity = { 0, 0 }, padding = { 0, ST.TOP_PAD, 0, ST.TOP_PAD } })

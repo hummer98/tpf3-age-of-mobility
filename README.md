@@ -66,6 +66,7 @@ This mod isn't meant to make the game easier. It's my own proposal: wouldn't the
 - **Eras and cultural regions.** Europe, North America and Japan reach the same end at different times; each decade (1900s to 2030s) opens with an introduction to its transport history, and the music follows the era.
 - **The AoM window and rule hints.** The AoM button at the top left opens a getting-started page, the rules, the era introductions so far, statistics of the last 12 months, passengers' travel times by town and the company's records; at your first rail depot, and your first ship depot, a short hint sums up a rule that differs from vanilla.
 - **Extra editions.** A newspaper's front page opens at your company's milestones: its first express, limited express and super express, and its first train to reach 100, 200 and 300 km/h.
+- **Heritage train.** Some trains, it seems, are missed when they go.
 - **Economy over time.** Prices and wages rise with the years, and every vehicle pays a crew cost (less for buses, trucks and trams). Cargo fares get a base charge per item, short rides pay a flat fare, fast rail lines earn express fares, and old vehicles grow costly to run. The bank lends more to a company with a large income.
 - **Ships and ports.** Cargo ships and tankers carry what the real ships of their era did: big ships cost less per unit carried but stay longer in port. Most general cargo ships, which take almost anything, are slow to load and unload; ships built for one cargo, such as fishing boats, tankers and bulk carriers, are quicker. Two small passenger boats join the fleet. From 1966 a container yard lets large ships load and unload goods cargo (books, clothes, tools, food and the like) faster.
 
@@ -77,7 +78,7 @@ The [Player's Guide](docs/play_guide.md) covers what happens when, from 1900 to 
 
 - **mod.io:** subscribe to [Age of Mobility Rework](https://mod.io/g/transportfever3/m/age-of-mobility-rework), here or in the game's mod browser.
 - **By hand:** put this repository in your Transport Fever 3 local mods folder as `hummer_age_of_mobility_1` (the folder name is the mod id; on Steam the folder is `userdata/<your Steam ID>/3493540/local/mods/` under the Steam folder), then enable it in the game's mod list.
-- Start a **new game** with this mod. Adding it to a game in progress is not recommended. It is not meant to be used together with other mods that greatly change the economy or industries. See the notes in [docs/modio_description.md](docs/modio_description.md) before removing it.
+- Start a **new game** with this mod. Adding it to a game in progress is not recommended. It is not meant to be used together with other mods that greatly change the economy or industries.
 - **Recommended with:** Public Roads (mod.io 6460963), Speed Limit Tool (mod.io 6432974) and Industry Pollution Display (mod.io 6536959), which shows the pollution and noise of industries, depots and maintenance buildings as numbers. See [docs/modio_description.md](docs/modio_description.md) for why each.
 - **Languages:** Texts are in all 13 languages of the game: the author writes in Japanese, and the other languages are AI translations from it.
 

@@ -67,8 +67,16 @@ local F = {}
 F.id = "industry_closure"
 F.name = { ja = "産業の閉鎖と誘致", en = "Closing and attracting industries" }
 F.description = {
-	ja = "産業ウィンドウに「閉鎖する」を、建設メニューのパーク（トロフィー）に産業の誘致を追加する。どちらもお金だけ。閉鎖はすぐで、産業を買い取って取り壊し（道路の後片付けはバニラの閉鎖と同じ）、費用は 基準額 × 産業のレベル × 物価指数。誘致は、原料の産業（鉱山・農場など）は「資源調査」のタブ、加工の産業は「産業の誘致」のタブで産業を選び、地図で町をクリックして確認のダイアログで申し込む。費用は 基準額 × 誘致の割合 × 物価指数（閉鎖よりかなり安い）で、申し込んだときに払う。" .. N.lo .. "〜" .. N.hi .. " 日ほどで町の外れに建ち、建たなかったときは費用を返す。誘致中は、ほかの誘致を申し込めない。誘致できるのは、今のマップに需要か使い道がある種類だけ（その産物を町が求めている、マップの産業が原料として使っている、またはその種類がもうマップにある。「町のピラミッドで産業を解禁」がオンなら、解禁された種類だけ。ほかは押せない灰色で、理由が出る）。誘致した産業が建ってから " .. N.cap .. " 年たつと、次を誘致できる。直前に誘致した産業から、生産能力の設定の年数分（初期設定 " .. N.years .. " 年）を運び出せば、それより早く誘致できる。増産やブースターで増えた分も数える。次の誘致の条件は、資源調査と産業の誘致のタブで共通。所持金が足りなければできない。",
-	en = "Adds \"Close\" to the industry window and attracting industries to the build menu's perks (the trophy), both for money alone. A closure is done at once: it buys the works and pulls them down (the roads are cleared as in vanilla's own closure) for the base amount x the industry's level x the price index. Attracting: pick an industry, a raw one (mines, farms, ...) in the \"Prospecting\" tab or a processing works in the \"Industry attraction\" tab, click a town on the map and confirm in the dialog; the cost, the base amount x the attraction share x the price index (much less than a closure), is paid then. The industry is built on the edge of town in about " .. N.lo .. "-" .. N.hi .. " days; if it cannot be built, the cost is refunded. While one is under way, no other can be attracted. Only the types the map has a demand or a use for can be attracted (a town demands their cargo, an industry on the map takes it in, or one of the type is on the map already; with \"Industries unlocked by the town pyramid\" on, unlocked types only; the rest are greyed, with the reason). The next industry can be attracted " .. N.cap .. " years after the last one attracted was built, or sooner once the setting's years of its capacity (" .. N.years .. " by default) have been shipped from it. What boosts and boosters add counts too. This condition is the same in the Prospecting and Industry attraction tabs. Not possible without the money.",
+	ja = table.concat({
+		"お金を払って、産業を閉鎖したり、町に誘致したりできます。",
+		"閉鎖は産業ウィンドウから、誘致は建設メニューのパークから行います。",
+		"詳しくは、AoM ウィンドウの「公害と産業」タブで見られます。",
+	}, "\n"),
+	en = table.concat({
+		"Lets you pay to close an industry or to attract one to a town.",
+		"Close from the industry window; attract from \"Perks\" in the build menu.",
+		"See the \"Pollution and industry\" tab of the AoM window for details.",
+	}, "\n"),
 }
 F.defaultEnabled = true
 

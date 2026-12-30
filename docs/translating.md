@@ -107,6 +107,14 @@ when one breaks them:
   changed places (`5,3` for `3.5`).
 - **Lines**: as many lines (`\n`) as the English. Some lists are matched
   line by line (the new vehicles of a decade, the game lines of an event).
+  The tooltips of the mod's settings (keys ending in `_tip`, without `__s__`)
+  are the exception: the game does not wrap them, and a line wider than 842 px
+  at the large text size runs off the screen. `tools/generate.lua` breaks such
+  a line when it writes `strings.json` (`tools/tip_wrap.lua`: at the end of a
+  sentence, else after a comma, else at a space, or between characters in
+  Japanese and Chinese), so write the text without thinking of its width. To
+  choose the breaks yourself, write `\n`, in as many lines as it takes: a line
+  that fits stays as it is.
 - **Spaces at the edges**: keep the spaces at the start and end of a text
   as the English has them. Some texts are pieces the mod joins (`" and "`,
   a note starting with a space); without them the words run together
@@ -154,12 +162,6 @@ All begin with `hummer_age_of_mobility_`. "All" is every language.
 
 | Key | English | Languages | When it is on the screen |
 |---|---|---|---|
-| `aom_window__r__money_plain` | `${1}` | all | statistics tab: an amount below the smallest unit (`$999`) |
-| `aom_window__r__money_k` | `${1}K` | all but ko, zh_CN, zh_TW | statistics tab: an amount from a thousand (`$966K`) |
-| `aom_window__r__money_m` | `${1}M` | all but ko, zh_CN, zh_TW | statistics tab: an amount from a million (`$15.1M`; German `{1} Mio. $`) |
-| `aom_window__r__money_b` | `${1}B` | all but ko, zh_CN, zh_TW | statistics tab: an amount from a billion, 10⁹ (`$1.50B`; German `Mrd.`, not `Billion`) |
-| `aom_window__r__money_e4` | `${1} ten thousand` | ko, zh_CN, zh_TW only | statistics tab: an amount from ten thousand (`1,508万`) |
-| `aom_window__r__money_e8` | `${1} hundred million` | ko, zh_CN, zh_TW only | statistics tab: an amount from a hundred million (`4.12亿`); with either of the two missing, the English `$412M` is shown |
 | `aom_window__r__aging_times` | `x{1}` | all | economy and pollution tabs, the ageing rows: "doubles" as a figure, put into `tab_economy_r…`'s sentence |
 | `aom_window__r__aging_years_10`, `_5` | `10 years`, `5 years` | all | the same rows: the years, in the form the sentence wants after "over" |
 | `aom_window__r__chart_unit` | `km/h` | all | speed tab: the unit above the chart's scale |

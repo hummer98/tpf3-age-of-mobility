@@ -2819,8 +2819,14 @@ T.test("texts: the inflation setting's meaning in AoM, everywhere the indices ar
 	local P = require "hummer_age_of_mobility::/core/price_index.lua"
 	local f = T.feature("price_index")
 	for _, lang in ipairs({ "ja", "en" }) do
-		T.truthy(f.description[lang]:find(P.EXPLAIN[lang], 1, true), lang .. ": explanation")
-		T.truthy(f.description[lang]:find(P.levelsText(lang), 1, true), lang .. ": levels")
+		-- every level with its rates: the model's, in lines of their own
+		local form = lang == "ja" and "\n・%s: 物価 年%s、人件費 年%s\n" or "\n- %s: prices %s, wages %s a year\n"
+		local none = lang == "ja" and "\n・なし: 上がりません\n" or "\n- None: no rise\n"
+		for i, l in ipairs(P.LEVELS) do
+			local r = P.rates(i)
+			local want = r.price == 0 and none or string.format(form, l[lang], P.percent(r.price, lang), P.percent(r.wage, lang))
+			T.truthy(f.description[lang]:find(want, 1, true), lang .. ": level" .. want)
+		end
 		-- a change mid-game is not supported, so not told (D-20261126-16)
 		T.eq(f.description[lang]:find(P.CHANGE_NOTE[lang], 1, true), nil, lang .. ": no word on a level changed mid-save")
 	end
@@ -2841,29 +2847,10 @@ end)
 -- place that lists what the index applies to names them too; the economy
 -- tab's row gives the value only (the 1900 amount x the index), since
 -- "rises with the index" would read as on top of vanilla's growth by year
-T.test("texts: the bank's loan offers in the description, mod.io, the summary and the economy tab", function()
-	local P = require "hummer_age_of_mobility::/core/price_index.lua"
-	local f = T.feature("price_index")
-	local line = {
-		ja = "銀行の融資のオファーの額（融資総額）も、物価指数に合わせて上がります（1900年の額 × 物価指数）。",
-		en = "The bank's loan offers also rise with the price index (the 1900 amount x the index).",
-	}
-	for _, lang in ipairs({ "ja", "en" }) do
-		local at = f.description[lang]:find(line[lang], 1, true)
-		T.truthy(at, lang .. ": the loan sentence")
-		T.truthy(at < f.description[lang]:find(P.EXPLAIN[lang], 1, true), lang .. ": before the explanation")
-	end
+T.test("texts: the bank's loan offers in mod.io, the summary and the economy tab", function()
 	local G = dofile(T.root .. "/tools/generate.lua")
 	T.truthy(G.META.features.price_index.ja:find("銀行の融資の額も物価とともに上がり、収入の多い会社ではさらに増えます。", 1, true))
 	T.truthy(G.META.features.price_index.en:find("The bank's loan offers rise with prices too, and further for a company with a large income.", 1, true))
-	-- D-20261216-21: the company's income sentence follows the loan one
-	local income = {
-		ja = "収入の多い会社では、4種類のオファーを1つずつ合わせた額が、直近12か月の運賃・貨物の収入のおよそ50%になるまで引き上げます。",
-		en = " For a company with a large income, the offers are raised so that one of each of the four kinds would add up to about 50% of the last 12 months' fare and freight income.",
-	}
-	for _, lang in ipairs({ "ja", "en" }) do
-		T.truthy(f.description[lang]:find(line[lang] .. income[lang], 1, true), lang .. ": the income sentence after the loan one")
-	end
 	-- the economy tab: right after the price index's row, shown as its group's rows are
 	local tabs = require "hummer_age_of_mobility::/features/aom_window/tabs.lua"
 	local rows
@@ -2892,12 +2879,10 @@ end)
 -- U9 (D-20261216-09) / U6 (D-20261216-17): buses and trucks pay x0.4 and
 -- trams x0.7 of the crew, so every place that tells the crew amount says
 -- so (one amount for every vehicle would no longer add up to the bill):
--- the economy tab's row, the setting's tooltip, the description, mod.io
--- and the summary
-T.test("texts: the crew cost's x0.4 for buses and trucks and x0.7 for trams in the economy tab, the setting, the description, mod.io and the summary", function()
+-- the economy tab's row, the setting's tooltip, mod.io and the summary (the
+-- description says only that there is a crew cost, D-20261229-01)
+T.test("texts: the crew cost's x0.4 for buses and trucks and x0.7 for trams in the economy tab, the setting, mod.io and the summary", function()
 	local f = T.feature("price_index")
-	T.truthy(f.description.ja:find("毎月請求します。バス・トラックは0.4倍、トラムは0.7倍です。", 1, true), "description ja")
-	T.truthy(f.description.en:find("; buses and trucks pay x0.4, trams x0.7.", 1, true), "description en")
 	local tip
 	for _, p in ipairs(f.params) do
 		if p.key == "fixed_cost" then tip = p.tooltip end
@@ -2944,10 +2929,8 @@ T.test("texts: the crew cost's x0.4 for buses and trucks and x0.7 for trams in t
 	local function x(v) return (string.format("%g", v)) end
 	local road, tram = x(P.crewFactor("ROAD")), x(P.crewFactor("TRAM"))
 	local function has(t, what, tag) T.truthy(t:find(what, 1, true), tag .. ": " .. what) end
-	has(f.description.ja, "バス・トラックは" .. road .. "倍、トラムは" .. tram .. "倍です。", "description ja")
 	has(tip.ja, "バス・トラックは" .. road .. "倍、トラムは" .. tram .. "倍です。", "tooltip ja")
 	has(r.res.ja, "バス・トラックは" .. road .. "倍、トラムは" .. tram .. "倍です", "economy ja")
-	has(f.description.en, "buses and trucks pay x" .. road .. ", trams x" .. tram .. ".", "description en")
 	has(tip.en, "Buses and trucks pay x" .. road .. ", trams x" .. tram .. ".", "tooltip en")
 	has(r.res.en, "pay x" .. road .. ", trams x" .. tram, "economy en")
 end)
@@ -3372,29 +3355,6 @@ T.test("rail passenger cars: the AoM window's texts as approved; the share's row
 			end
 		end
 	end
-end)
-
-T.test("rail passenger cars: the description's share comes from the model (60, and 50 when the model says 0.5)", function()
-	local d = T.feature("price_index").description
-	T.truthy(d.ja:find("旅客を乗せる客車と動力分散方式車両（ライトレールを除く）では、運行費の60%が、物価指数の代わりに人件費指数で上がります。", 1, true), d.ja)
-	T.truthy(d.en:find("For passenger wagons and multiple-unit cars that carry passengers (not light rail), 60% of the running cost follows the wage index instead of the price index.", 1, true), d.en)
-	-- right after the maintenance sentence (aom-text's place for it)
-	T.truthy(d.ja:find("運行費と一緒に上がります。旅客を乗せる客車", 1, true))
-	T.truthy(d.en:find("from that value. For passenger wagons", 1, true))
-	-- the old provisional words are not there
-	T.eq(d.en:find("with seats", 1, true), nil)
-	-- the description is made at load: read the feature again with 0.5
-	local path = T.registry.modulePath("price_index")
-	VP.RAIL_PASS_WAGE_SHARE = 0.5
-	package.loaded[path] = nil
-	local ok, d2 = pcall(function() return T.feature("price_index").description end)
-	VP.RAIL_PASS_WAGE_SHARE = 0.6
-	package.loaded[path] = nil
-	T.feature("price_index")
-	if not ok then error(d2, 0) end
-	T.truthy(d2.ja:find("運行費の50%が", 1, true), d2.ja)
-	T.truthy(d2.en:find(", 50% of the running cost", 1, true), d2.en)
-	T.eq(d2.ja:find("運行費の60%が", 1, true), nil)
 end)
 
 T.test("rail passenger cars: the other features' tooltips count the wage index's rise too", function()

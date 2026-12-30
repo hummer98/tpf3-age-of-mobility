@@ -23,6 +23,28 @@
 
 公開するリポジトリに入る文なので、内部のツール・手元のパス・人の名前は書かない（`tests/core/publish_refs_test.lua` が release の前のテストで止める）。
 
+## 開発版と公開版の切り替え
+
+`content/core/development.lua` の値 1 つで決まる。リポジトリでは `true`（開発版）。
+
+- `true`: 作りかけの機能（`hidden = true` と `developing = true` の機能）が、設定を触らずに動く。設定の画面には出ない。
+- `false`: 作りかけの機能は、`dev_tests` を含むどの設定でも動かず、設定・AoM ウィンドウ・建設メニューに出ない。公開する木は必ずこちら。
+
+公開のとき（作業用の master で。公開のリポジトリの木は作業用の master と一致させるので、切り替えも作業用でコミットする）:
+
+1. 木を切り出す前に、`content/core/development.lua` を `return false` にし、`luajit tools/generate.lua`、`luajit tests/run.lua --release` を通してコミットする。`--release` は、値が `true` のままなら最初の 1 件で不合格になって止まる（ふだんの `luajit tests/run.lua` は、どちらの値でも通る）。
+2. 下の手順で release する。`tools/package.py`・`tools/release.py`・`tools/stage.py` は、どれも `--release` 付きのテストを通すので（`release.py --github-only` は値だけを見る）、`true` のままでは zip もアップロード用のコピーも作らずに止まる。
+3. release のコミットを作業用へ写し、木の一致を確認したあと、作業用の master で `return true` に戻し、`luajit tools/generate.lua`、テスト、コミット。
+
+作りかけの機能を公開するとき: その機能のファイルから `hidden = true` と `developing = true` の 2 行を一緒に外す（`developing` だけを外すと、開発版でも動かなくなる）。設定に出るので、初期設定（`defaultEnabled`。作りかけの間に、公開してからの値を書いておいてよい）を決め、`M.META.features`（`tools/generate.lua`）と `docs/modio_description.md` に行を足し、`CHANGELOG.md` の Unreleased（要れば README 2 つにも）に書き、`luajit tools/generate.lua`。`M.META.features` に行を足すと、MOD の説明の訳（`mod_desc`）が 11 言語とも古い扱いになり、全文が英語に戻る（テストは通る）。`luajit tools/generate.lua --stale` で見て、訳にも同じ行を足す（設定の説明の訳から改行を外せばよい）。`development.lua` の値は、この作業では変えない。
+
+作りかけの機能がある間の注意:
+
+- 公開するときまで、`CHANGELOG.md` の Unreleased にも、README・`docs/modio_description.md` にも書かない（機能の id と名前が載ると `tests/core/development_test.lua` が落ちる。言い換えた文は見つけられない）。
+- 切り替えが自動で効くのは、機能の表（`content/features/index.lua`）を通って動く部分だけ。表を通らない入口（建設ツールの `.res`、`.con`、`mod.script.lua` からの直の呼び出し、レシピの置き換えなど）には、`registry.withheld(機能)` なら何もしない守りを自分で書き、`T.released` で公開版の動きをテストする。機能を公開するときに、その守りは外す。
+- `F.strings`（`strings.json` に入る文）と、設定の名前・説明は、開発版の `strings.json` にだけ書き出される。値を `false` にして `luajit tools/generate.lua` を通すと消える。訳のファイル（`content/translations/`）と `F.runtimeStrings` は、どちらの版でも同じ。
+- 作りかけの機能が、建物など、セーブに残るものを足すときは、値が `false` の間は、それのあるセーブを開かない（読み込みのときに作るモデルが無く、名前と説明も無い）。公開した機能のものは、どちらの値でも開ける。
+
 ## release の手順
 
 前提: 作業ツリーがコミット済み、release する枝（master。`--branch` で変更）を checkout している、`luajit` がある。ほかの枝では止まる（その枝の名前が公開のリモートに push され、タグもリポジトリ全体に残るため）。
@@ -39,7 +61,7 @@
    python3 tools/release.py patch|minor|major      # 今の版から上げる
    python3 tools/release.py 0.9.0                  # 番号の指定（最初の release はこれ）
    ```
-   すること: 版と CHANGELOG を書く → `luajit tools/generate.lua` → `tools/package.py` と同じ確認（generate --check、Lua のテスト、ツールのテスト）→ 落ちたら書いたファイルを全部戻して止まる → コミット `Release vX.Y.Z` → 注釈付きタグ `vX.Y.Z` → `dist/<modId>-vX.Y.Z.zip`（zip の中身は直下にファイル。手で入れるときは `mods/hummer_age_of_mobility_1/` に展開）。
+   すること: 版と CHANGELOG を書く → `luajit tools/generate.lua` → `tools/package.py` と同じ確認（generate --check、Lua のテスト `--release`、ツールのテスト）→ 落ちたら書いたファイルを全部戻して止まる → コミット `Release vX.Y.Z` → 注釈付きタグ `vX.Y.Z` → `dist/<modId>-vX.Y.Z.zip`（zip の中身は直下にファイル。手で入れるときは `mods/hummer_age_of_mobility_1/` に展開）。
    - 新しい版は、今の版以上で、どのタグ `v*` よりも上でなければならない。今の版と同じ番号は、そのタグが無いときだけ（まだ出していない版 = 最初の release）。
    - `--date YYYY-MM-DD` で日付を指定（既定は今日）。
 3. GitHub: リモート（既定 `origin`、`--remote` で変更）があり `gh` があれば、続けて
@@ -50,6 +72,7 @@
      python3 tools/release.py --github-only [--dry-run]
      ```
      で zip を作り直し、タグの push と release だけをする（枝はふつうの `git push` で）。リモートが無ければ zip を作り直して止まる。
+   - `--github-only` はテストを走らせないが、`content/core/development.lua` が `return false` でなければ、zip を作る前に止まる。
    - リモートがあって `gh` が無いときは、何も書く前に止まる。
    - コミットの前に落ちたとき（generate・テスト・コミット）は、書いたファイルを全部戻す。コミットの後にタグが作れなかったときは、出てくる `git tag -a …` を手で実行し、`--github-only` で続ける。
    - タグがあるかは手元のタグで見る。別の clone で release したなら、先に `git fetch --tags`。
@@ -61,7 +84,7 @@
 
 ### 最初の版（0.9.0 で行った手順）
 
-1. 作業用がコミット済みであること（`git -C <作業用> status --porcelain` が空）と、出す master のハッシュを記録する。
+1. 作業用の `content/core/development.lua` が `false` でコミットされていること（上の「開発版と公開版の切り替え」）、作業用がコミット済みであること（`git -C <作業用> status --porcelain` が空）と、出す master のハッシュを記録する。
 2. 空のフォルダに master の木を出し、1 コミットにする:
    ```sh
    git -C <作業用> archive --format=tar master | tar -x -C <公開のリポジトリ>
@@ -76,13 +99,13 @@
    ```sh
    export GIT_AUTHOR_NAME=<作者> GIT_AUTHOR_EMAIL=<作者のアドレス>
    export GIT_COMMITTER_NAME=<作者> GIT_COMMITTER_EMAIL=<作者のアドレス>
-   luajit tests/run.lua
+   luajit tests/run.lua --release
    python3 tools/release.py <版> --local-only --dry-run
    python3 tools/release.py <版> --local-only
    ```
    注釈付きタグの作者も `GIT_COMMITTER_*` から入る。環境変数を忘れると、Release のコミットとタグが git の設定（`user.name` / `user.email`）の名前になる。`--local-only` は必ず付ける。リモートがあると、付けないときは点検の前に push と GitHub の release まで進む。
 4. 公開の前の点検（下の「公開の前の点検」）。そのあと（最初の版では SSH のリモートを足して）`git push origin master` と `python3 tools/release.py --github-only` で出す。
-5. `Release vX.Y.Z` のコミットが変えたファイルを、作業用の master にも手で写す。公開のリポジトリは別の履歴なので、写さないと次の版で作業用と食い違う。変わったファイルは `git diff --name-only HEAD~1 HEAD` で見て、`git diff HEAD~1 HEAD | git -C <作業用> apply` などで写す。0.9.0 で変わったのは `CHANGELOG.md` の 2 行（`## [0.9.0] - <日付>` の見出しと、その上の空の `## [Unreleased]`）だけだった。版を上げたときは、`content/core/version.lua` と生成されるファイル（`mod.json`・`strings.json`・`content/core/build.lua`・`content/mod.script.lua`・`_metadata/modinfo.json` のうち変わったもの）も入る。写したら、作業用の `master^{tree}` と公開のリポジトリの `HEAD^{tree}` のハッシュが一致することを確認する。
+5. `Release vX.Y.Z` のコミットが変えたファイルを、作業用の master にも手で写す。公開のリポジトリは別の履歴なので、写さないと次の版で作業用と食い違う。変わったファイルは `git diff --name-only HEAD~1 HEAD` で見て、`git diff HEAD~1 HEAD | git -C <作業用> apply` などで写す。0.9.0 で変わったのは `CHANGELOG.md` の 2 行（`## [0.9.0] - <日付>` の見出しと、その上の空の `## [Unreleased]`）だけだった。版を上げたときは、`content/core/version.lua` と生成されるファイル（`mod.json`・`strings.json`・`content/core/build.lua`・`content/mod.script.lua`・`_metadata/modinfo.json` のうち変わったもの）も入る。写したら、作業用の `master^{tree}` と公開のリポジトリの `HEAD^{tree}` のハッシュが一致することを確認する。そのあと、作業用の `content/core/development.lua` を `true` に戻す。
 
 ### 同じ版を切り出し直すとき
 
@@ -107,7 +130,7 @@ push の前に、公開のリポジトリで次を見る:
 
 次の手順は案で、まだ試していない。公開のリポジトリは作り直さない（作り直すと GitHub の履歴・タグと食い違う）:
 
-1. 公開のリポジトリで、作業用の新しい master の木で上書きする:
+1. 作業用の `content/core/development.lua` を `false` にしてコミットしてから（上の「開発版と公開版の切り替え」）、公開のリポジトリで、作業用の新しい master の木で上書きする:
    ```sh
    git rm -rq .
    git -C <作業用> archive --format=tar master | tar -x -C .

@@ -612,7 +612,7 @@ T.test("AoM window: the road and rail row names the chosen factor, the ship's it
 				if b.kind == "rule" and b.needs[1] == "clean_maintenance" then rows[#rows + 1] = b.res end
 			end
 			T.eq(#rows, 2)
-			T.truthy(rows[1]:find("標準型の " .. v.ja .. " です", 1, true), rows[1])
+			T.truthy(rows[1]:find("標準型の " .. v.ja .. " で、", 1, true), rows[1])
 			T.truthy(rows[2]:find("標準型の ×0.3 で", 1, true), rows[2])
 		end
 	end

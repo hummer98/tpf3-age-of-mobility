@@ -114,13 +114,34 @@ local F = {}
 
 F.id = "price_index"
 F.name = { ja = "物価指数と人件費指数", en = "Price and wage indices" }
--- D-20261201-13: the rail passenger cars' share on the wage index
--- (catalogue.RAIL_PASS_WAGE_SHARE) is joined into the description with .., as the levels are, from
--- catalogue.wageSharePercent() (price_index/catalogue_price.lua), so the
--- text follows the model (aom-text's sentence)
+-- short lines, the finer rules in the AoM window's economy tab
+-- (D-20261229-01); the yearly rates are core/price_index.lua's (tests:
+-- price_index_test.lua "texts: the inflation setting's meaning")
 F.description = {
-	ja = "お金の値打ちを年とともに変えます。物価指数（インフレ「普通」で年1.5%、1900年=1、2020年に約6倍）を運賃・貨物の収入、建物の建設費・維持費（バニラの年代係数の表の代わり）、線路・道路・信号の維持費と車両の運行費・整備費にかけます。車両の購入価格と運行費は、車両の型の値を物価指数に合わせて書き換えます（読み込み時と年が変わるたび）。運行費は、購入画面と車両ウィンドウに出る額のとおりに払います（乗務員の固定費と経年劣化の上乗せは別に請求します）。車両の整備費は、バニラが運行費の値から計算するので、運行費と一緒に上がります。旅客を乗せる客車と動力分散方式車両（ライトレールを除く）では、運行費の" .. catalogue.wageSharePercent() .. "%が、物価指数の代わりに人件費指数で上がります。線路・道路・信号の維持費は、毎月、バニラの額との差額を請求します。売却額も今の価格から出るので、古い車両も値上がりした分だけ高く売れます。線路・道路（橋・トンネル・踏切・地形工事を含む）を建設すると、バニラの建設費との差額（建設費 ×（物価指数 − 1））を建設の直後に、バニラの建設費と同じ財務の行へ別の記帳として請求します。建設前のプレビューに出る費用はバニラの額のままです。駅など建物を含む建設（建物を取り壊す建設も）は建物の表で上がるので、差額は請求しません。車両1台ごとに乗務員の固定費（人件費指数、インフレ「普通」で年2.5%）を毎月請求します。バス・トラックは0.4倍、トラムは0.7倍です。銀行の融資のオファーの額（融資総額）も、物価指数に合わせて上がります（1900年の額 × 物価指数）。収入の多い会社では、4種類のオファーを1つずつ合わせた額が、直近12か月の運賃・貨物の収入のおよそ" .. loans.incomeSharePercent() .. "%になるまで引き上げます。" .. priceIndex.EXPLAIN.ja .. "設定の段ごとの年の伸びは " .. priceIndex.levelsText("ja") .. " で、どちらの指数にも同じ割合で効きます。「なし」では物価も賃金も上がりません（建物の年代係数も1のまま）。",
-	en = "Makes money worth less over the years. The price index (1.5% a year at \"Normal\" inflation, 1 in 1900, about 6 in 2020) applies to fares and freight income, construction cost and upkeep of buildings (in place of vanilla's year cost table), and the upkeep of tracks, roads and signals and the running and maintenance costs of vehicles. Vehicle purchase prices and running costs are written into the vehicle models to follow the price index (at load and at each new year), so the running cost shown when buying and in the vehicle window is what is charged (the crew cost and the ageing surcharge come on top). Vehicle maintenance rises along with the running cost, since vanilla works it out from that value. For passenger wagons and multiple-unit cars that carry passengers (not light rail), " .. catalogue.wageSharePercent() .. "% of the running cost follows the wage index instead of the price index. For track, road and signal upkeep, the difference to vanilla's amount is billed monthly. The sale price follows today's price, so an old vehicle also sells for more as prices rise. Building tracks and roads (bridges, tunnels, level crossings and terrain work included) is billed the difference to vanilla's construction cost (the cost x (price index - 1)) right after the build, as an entry of its own in the finance row of vanilla's construction cost. The preview before building shows vanilla's cost. A build with buildings in it, such as a station (or one that pulls buildings down), rises through the building table and gets no difference billed. Each vehicle pays a fixed crew cost every month (wage index, 2.5% a year at \"Normal\" inflation); buses and trucks pay x0.4, trams x0.7. The bank's loan offers also rise with the price index (the 1900 amount x the index). For a company with a large income, the offers are raised so that one of each of the four kinds would add up to about " .. loans.incomeSharePercent() .. "% of the last 12 months' fare and freight income. " .. priceIndex.EXPLAIN.en .. " The yearly growth by level: " .. priceIndex.levelsText("en") .. ", the same factor on both indices. At \"None\" neither prices nor wages rise (the buildings' year table stays at 1 too).",
+	ja = table.concat({
+		"運賃と費用が年とともに上がります。人件費は物価より速く上がります。",
+		"車両1台ごとに、乗務員の固定費も毎月かかります。",
+		"上がる速さは、ゲームプレイ設定の「インフレ」で決まります。",
+		"「インフレ」は、難易度を選ぶと、それに合わせて変わります。",
+		"・なし: 上がりません",
+		"・低い: 物価 年0.75%、人件費 年1.25%",
+		"・普通: 物価 年1.5%、人件費 年2.5%",
+		"・高い: 物価 年1.8%、人件費 年3%",
+		"・とても高い: 物価 年2.1%、人件費 年3.5%",
+		"詳しくは、AoM ウィンドウの「経済」タブで見られます。",
+	}, "\n"),
+	en = table.concat({
+		"Fares and costs rise over the years, and wages rise faster than prices.",
+		"Each vehicle also has a fixed crew cost every month.",
+		"The gameplay setting \"Inflation\" sets how fast they rise.",
+		"Choosing a difficulty changes \"Inflation\" to match.",
+		"- None: no rise",
+		"- Low: prices 0.75%, wages 1.25% a year",
+		"- Normal: prices 1.5%, wages 2.5% a year",
+		"- High: prices 1.8%, wages 3% a year",
+		"- Very High: prices 2.1%, wages 3.5% a year",
+		"See the \"Economy\" tab of the AoM window for details.",
+	}, "\n"),
 }
 F.defaultEnabled = true
 

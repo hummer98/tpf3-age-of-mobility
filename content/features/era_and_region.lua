@@ -18,8 +18,20 @@ local F = {}
 F.id = "era_and_region"
 F.name = { ja = "時代と文化圏", en = "Era and cultural region" }
 F.description = {
-	ja = "欧州・北米・日本（文化圏）を決めてセーブに記録し、10年ごとに時代の紹介を出す（時代紹介の専用のポップアップか通知）。期待速度や住民の公害の感度などの文化圏・時代の値はこの記録を参照する（期待速度は文化圏で上がる時期が違い、1990年代までにどの文化圏も同じ値。公害の感度は2010年代までにどの文化圏も現代の水準）。経済の数値は動かさない。",
-	en = "Picks the cultural region (Europe, North America, Japan), records it in the save and introduces each new decade (in a dedicated era popup or as a notification). Cultural region and era values such as the expected speed and residents' pollution sensitivity read this record (the expected speed rises at different times in each cultural region and is the same everywhere by the 1990s; the pollution sensitivity reaches the modern level everywhere by the 2010s). Changes no economic numbers.",
+	ja = table.concat({
+		"マップの文化圏（欧州・北米・日本）を決めます。",
+		"期待速度や住民の公害の感度が上がる時期は、文化圏で変わります。",
+		"10年ごとに、その時代の交通の出来事を紹介します。",
+		"オフだと、期待速度と公害の感度は、欧州の時期に上がります。",
+		"詳しくは、AoM ウィンドウの「時代と文化圏」タブで見られます。",
+	}, "\n"),
+	en = table.concat({
+		"Sets the map's cultural region: Europe, North America or Japan.",
+		"It decides when the expected speed and residents' pollution sensitivity rise.",
+		"Every ten years, an era introduction presents the transport events of that time.",
+		"When off, both rise at Europe's pace.",
+		"See the \"Era & region\" tab of the AoM window for details.",
+	}, "\n"),
 }
 F.defaultEnabled = true
 

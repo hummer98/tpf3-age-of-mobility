@@ -90,8 +90,17 @@ local F = {}
 F.id = "cargo_freshness"
 F.name = { ja = "生鮮貨物の鮮度のご褒美", en = "Fresh cargo bonus" }
 F.description = {
-	ja = "期限が1286秒以下の生鮮貨物（バニラでは肉・飲料・魚・野菜・穀物。ほかの MOD の貨物も同じ基準。穀物はバニラでは町の需要にならないので、ご褒美は付きません）が町の建物に届いたとき、車両に積まれてからの期限の残りが多いほどその1個の割増運賃と町の経験値を増やします（残り50%以上で最大×1.3、残り0%で×1.0、その間は直線。期限切れは×1.0（割増なし）で、バニラと同じく町の「配達」の評価は下がります）。ご褒美は町・品目ごとに、直近12か月で需要の量までの個数だけです。距離と速さは使わず、バニラの供給の評価は変えません。産業への配送には付きません。期限は作られた時刻ではなく車両に積まれた時刻から数えるので、駅で積み込みを待った時間は数えません。",
-	en = "When perishable cargo (deadline 1286 s or less: meat, beverages, fish, vegetables and grain in vanilla; other mods' cargo by the same rule; vanilla towns never demand grain, so grain earns nothing) reaches a town building, the more of its deadline is left since it was loaded onto a vehicle, the more that item earns: a freight surcharge and extra town experience (up to x1.3 with half the time or more left, x1.0 at none left, in a straight line between; late items x1.0 (no surcharge) and, as in vanilla, they lower the town's delivery rating). Over the last 12 months, only up to the demand per town and cargo type. Distance and speed play no part, and vanilla's supply rating is unchanged. Deliveries to industries get nothing. The deadline is counted from loading, not from when the item was made, so time spent waiting at the station does not count.",
+	ja = table.concat({
+		"肉や魚などの生鮮貨物を町に早く届けるほど、運賃と町の経験値が増えます。",
+		"期限の残りが多いほど大きく増え、期限切れでは増えません。",
+		"詳しくは、AoM ウィンドウの「町の成長」タブで見られます。",
+	}, "\n"),
+	en = table.concat({
+		"The sooner perishable cargo such as meat or fish reaches a town,",
+		"the higher the fare and the more town experience.",
+		"More time left on the deadline means a bigger bonus; late cargo gets none.",
+		"See the \"Town growth\" tab of the AoM window for details.",
+	}, "\n"),
 }
 F.defaultEnabled = true
 
@@ -249,7 +258,8 @@ local function newStats()
 		-- state reads near a cap (sync), and at the close the items paid
 		-- past the cap all the same (workers that judged on stale counts)
 		capReads = 0, overPaid = 0,
-		-- items of a month whose buffer came in after the month closed
+		-- of fresh + industry, the items that arrived before this month
+		-- opened (their buffer came in after their own month had closed)
 		lateItems = 0,
 	}
 end
@@ -467,11 +477,14 @@ local function flush(ctx)
 		end
 		addStats(cur.st, buf.stats)
 	else
-		-- a month already closed: the items are counted so the line shows
-		-- how many came late, and those rewarded join that month in hist,
-		-- where they still cap the next 11 months
+		-- a month already closed, its record written: the counts go into the
+		-- open month's, or they would be in none (D-20261230-03), and
+		-- lateItems says how many of its items are such. used, paid and
+		-- demand stay out of the open month (its cap is judged on them);
+		-- the items rewarded join their own month in hist, where they still
+		-- cap the next 11 months
+		addStats(cur.st, buf.stats)
 		cur.st.lateItems = (tonumber(cur.st.lateItems) or 0) + buf.stats.fresh + buf.stats.industry
-		cur.st.flushes = (tonumber(cur.st.flushes) or 0) + 1
 		local into = nil
 		for _, e in ipairs(type(s.hist) == "table" and s.hist or {}) do
 			if type(e) == "table" and tonumber(e.m) == buf.month and type(e.paid) == "table" then

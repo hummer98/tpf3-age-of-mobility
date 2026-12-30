@@ -7,7 +7,10 @@
 --
 -- The table (all of it saved; nothing in it leans on an entity that may be
 -- sold, but the runs' ids):
---   speed, service  the two records: { kmh, y, m, d, line, model, mu, name }
+--   speed, service  the two records: { kmh, y, m, d, line, model, mu, name };
+--                   speed also from, to: the stations the train was
+--                   between, by their names of then (both or none: they
+--                   could not be told, or the save is from before them)
 --   marks           { [key] = the same fields, n (the order they were
 --                   decided in), skipped (passed over: no edition, no
 --                   button) }
@@ -56,11 +59,20 @@ local function entry(e)
 	return { kmh = e.kmh, y = int(e.y), m = int(e.m), d = int(e.d), line = str(e.line), model = str(e.model), mu = str(e.mu), name = str(e.name) }
 end
 
+-- The top speed's two stations put on e from from (a saved record, or who):
+-- not in entry, as the milestones, runs and the average running speed,
+-- which have the same fields, are not of one place. e may be nil
+local function withEnds(e, from)
+	local a, b = str(from.from), str(from.to)
+	if e and a and b then e.from, e.to = a, b end
+	return e
+end
+
 -- a saved table (nil, half of one, another shape) as one the functions
 -- below can work on; a copy
 function M.clean(c)
 	c = type(c) == "table" and c or {}
-	local out = { speed = entry(c.speed), service = entry(c.service), marks = {}, runs = {},
+	local out = { speed = withEnds(entry(c.speed), type(c.speed) == "table" and c.speed or {}), service = entry(c.service), marks = {}, runs = {},
 		rated = finite(c.rated) and c.rated or nil, n = 0, look = nil }
 	if type(c.look) == "table" then
 		out.look = {}
@@ -91,10 +103,13 @@ local function write(kmh, who, date)
 end
 
 -- The record field ("speed" or "service") raised to kmh when it is higher;
--- it never goes down. who: { line, model, mu, name }. Returns whether it was.
+-- it never goes down. who: { line, model, mu, name; for speed from, to }.
+-- Returns whether it was.
 function M.raise(c, field, kmh, who, date)
 	if not finite(kmh) or kmh <= (c[field] and c[field].kmh or 0) then return false end
 	c[field] = write(kmh, who, date)
+	-- (a new table: the stations of the record before go with it)
+	if field == "speed" then withEnds(c[field], who or {}) end
 	return true
 end
 

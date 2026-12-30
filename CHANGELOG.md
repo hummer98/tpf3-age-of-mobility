@@ -11,6 +11,36 @@ copies of the same version taken between releases.
 
 ## [Unreleased]
 
+### Added
+- The AoM window's "Statistics" tab: the top speed in the company records
+  now names the two stations the train was between when it reached it, as in
+  "East Coast Line (Leeds → York)". A record set before this version shows
+  no stations until a faster one takes its place.
+- Some trains, it seems, are missed when they go.
+
+### Changed
+- The AoM window's "Statistics" tab writes amounts the same way in every
+  language, as the game's screens do: the $ first, then K, M or B ($15.1M,
+  in German $15,1M), instead of each language's own units (15,1 Mio. $,
+  1,508 万). A loss is $-15.1M, and a gain has no + (its colour says it).
+- The mod settings: the 25 longest tooltips are rewritten in short lines.
+  The game does not wrap them, so their beginnings were cut off at the left
+  edge of the screen. The finer rules are in the AoM window.
+- The other settings' tooltips are broken into lines that fit the screen too,
+  in every language; their words are the same.
+- The AoM window also tells the rules for ships' running costs and fishing
+  grounds ("Economy"), the strawberries' deadline ("Town growth"), and that
+  boosted output counts toward the next attraction ("Pollution and
+  industry").
+
+### Fixed
+- The industry window's explanations of pollution control and the output
+  boost said when their cargo changes wrongly: a boost's cargo does change
+  as its level goes up, and a cargo no industry on the map makes any more is
+  replaced when the level is next raised.
+- The AoM window's row on the lifespan of rail vehicles now says that it
+  covers unpowered tram cars too.
+
 ## [0.12.1] - 2026-12-30
 
 ### Fixed

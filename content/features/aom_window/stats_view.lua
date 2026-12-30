@@ -34,11 +34,10 @@ M.MODE_ICON = {
 -- the languages that share a set of table 3's column widths (M.lineSize)
 M.SIZE_SHARED = { zh_CN = "zh", zh_TW = "zh" }
 -- The languages whose line of the 12 months before breaks before its
--- amount: it can pass the card's width there, and the game wraps between
--- a sign and a "$" ("Vorige 12 maanden: −" over "$95,8 mln" read as a
--- profit, 2026-12-25). Elsewhere it fits, or a figure follows the sign and
--- keeps it. Here, not in the texts: a translation has as many lines as the
--- English (tools/locale.lua)
+-- amount: kept so that the line stays as it is in these four. Without it
+-- no amount would be cut in two (the game does not wrap inside "$-95.8M",
+-- by its ICU 61's line rules). Here, not in the texts: a
+-- translation has as many lines as the English (tools/locale.lua)
 M.PREV_BREAK = { en = true, it = true, nl = true, pt_BR = true }
 -- table 2's rows by stats.COST_ROWS key
 M.COST_KEY = {
@@ -97,8 +96,8 @@ function M.periodTag(n, ui)
 	return fill(ui("stats_period"), n)
 end
 
--- a share in whole percent, a negative one (a cost given back) with the
--- tab's minus sign as its amounts (stats.money), in lang
+-- a share in whole percent, a negative one (a cost given back) with a
+-- minus sign (U+2212), in lang
 pctText = function(v, lang)
 	v = num(v) or 0
 	return (v < 0 and "\226\136\146" or "") .. number.percent(math.abs(v), lang)
@@ -141,8 +140,8 @@ function M.crewTip(r, money, ui)
 end
 
 -- the class suffix of table 3's column widths for a language
--- (window.css.lua ST.T3_LANG: a set each, as the headers and the units
--- differ widely)
+-- (window.css.lua ST.T3_LANG: a set each, as the headers differ
+-- widely)
 function M.lineSize(lang)
 	local size = M.SIZE_SHARED[lang] or l10n.KNOWN[lang] and lang or "en"
 	return (size:lower():gsub("_", "-"))
@@ -166,12 +165,10 @@ end
 --     t3 = { [option] = { status ("pending", "none", "empty", "failed",
 --       "ready"), header, class (its columns' widths), lists = { { which = "losing" | "top", title,
 --       message (instead of rows), rows = { { id, name, icon, mode,
---       vehicles, income, cost, balance, balanceCls, small = { income,
---       cost, balance } (true: that amount a font step smaller, or it
---       passes its column: stats.lineMoney) } } } x 2 } } } }
+--       vehicles, income, cost, balance, balanceCls } } } x 2 } } } }
 function M.model(snap, lang, ui)
 	snap = type(snap) == "table" and snap or nil
-	local function money(v, plus) return stats.money(v, lang, plus) end
+	local function money(v) return stats.money(v, lang) end
 	local dash = ui("dash")
 	local n = snap and type(snap.period) == "table" and num(snap.period.n) or 0
 	local tag = M.periodTag(n, ui)
@@ -201,7 +198,7 @@ function M.model(snap, lang, ui)
 		local none = not src or src.none == true or n <= 0
 		for i, c in ipairs(columns) do
 			local v = (not none) and num(src[c.field]) or nil
-			row.cells[i] = v and money(v, c.signed) or dash
+			row.cells[i] = v and money(v) or dash
 			if v and c.signed then row.cls[i] = M.signClass(v) end
 		end
 		return row
@@ -228,11 +225,11 @@ function M.model(snap, lang, ui)
 	local function card(src)
 		if type(src) ~= "table" or src.none == true or n <= 0 then src = {} end
 		local prev = type(src.prev) == "table" and src.prev or {}
-		local function item(key, title, plus)
+		local function item(key, title)
 			local v, p = num(src[key]), num(prev[key])
-			return { key = key, title = title, value = v and money(v, plus) or dash, sub = p and fill(prevText, money(p, plus)) or nil }
+			return { key = key, title = title, value = v and money(v) or dash, sub = p and fill(prevText, money(p)) or nil }
 		end
-		local balance = item("balance", titled(ui("stats_col_balance"), tag, ui), true)
+		local balance = item("balance", titled(ui("stats_col_balance"), tag, ui))
 		balance.cls = M.signClass(src.balance)
 		local income = item("income", ui("stats_col_income"))
 		-- the balance = income - expenses + subsidies: said where there are any
@@ -275,15 +272,9 @@ function M.model(snap, lang, ui)
 			local l = { which = which, title = titled(title, t3tag, ui), rows = {} }
 			for _, r in ipairs(rows) do
 				if type(r) ~= "table" then r = {} end
-				local small = {}
-				local function amount(key, plus)
-					local s
-					s, small[key] = stats.lineMoney(r[key], lang, plus)
-					return s
-				end
 				l.rows[#l.rows + 1] = { id = r.id, name = tostring(r.name or dash), icon = M.MODE_ICON[r.carrier],
 					mode = M.LINE_KEY[r.carrier] and ui(M.LINE_KEY[r.carrier]) or nil, vehicles = whole(num(r.vehicles) or 0),
-					income = amount("income"), cost = amount("cost"), balance = amount("balance", true), balanceCls = M.signClass(r.balance), small = small }
+					income = money(r.income), cost = money(r.cost), balance = money(r.balance), balanceCls = M.signClass(r.balance) }
 			end
 			if #l.rows == 0 then l.message = message end
 			t3.lists[#t3.lists + 1] = l
@@ -311,7 +302,8 @@ function M.model(snap, lang, ui)
 			list("losing", losing, #losing > 0
 				and fill(ui("stats_losing"), whole(num(s3.losingCount) or #losing), whole(num(s3.count) or 0), money(s3.losingTotal))
 				or ui("stats_losing_plain"), ui("stats_losing_none"))
-			list("top", top, #top > 0 and fill(ui("stats_t3_top"), #top) or ui("stats_top_plain"), ui("stats_profit_none"))
+			-- (a single line: no number, "Top 1 lines" is no English)
+			list("top", top, #top > 1 and fill(ui("stats_t3_top"), #top) or ui("stats_top_plain"), ui("stats_profit_none"))
 		end
 		out.t3[key] = t3
 	end

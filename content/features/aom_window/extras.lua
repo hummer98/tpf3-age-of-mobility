@@ -46,6 +46,10 @@ M.NAME_W = {
 	figures = { vehicle = PAGE, line = PAGE },
 }
 local NAME_PX = { small = 12, medium = 15, large = 17 }
+-- the width the statistics tab has for a record's line (window.css.lua
+-- aom-stat-rec-line), and that text's font (body) by the text size
+M.REC_LINE_W = 563
+local BODY_PX = { small = 14, medium = 17, large = 19 }
 -- the figures of a test view in a game that has not reached the milestone
 M.SAMPLE = {
 	express = { kmh = 58.6, y = 1908, m = 4, d = 1 }, limited = { kmh = 84.2, y = 1937, m = 6, d = 1 },
@@ -99,9 +103,14 @@ end
 function M.kmh(v, lang) return number.decimal(v, 1, lang) end
 
 -- The statistics tab's card of the two records: { title, items = { { title,
--- tip, value ("-" without a record), picture, vehicle, line, year } } }; the
--- average running speed's only while express fares measure it (tiersOn).
--- input: lang, ui, nameOf, pictureOf
+-- tip, value ("-" without a record), picture, vehicle, line, leg, year } } };
+-- the average running speed's only while express fares measure it (tiersOn).
+-- line: the line's name, the top speed's with the two stations it was
+-- reached between behind it; leg: these alone, for a row of their own,
+-- when both do not fit in one (names are never cut here: they wrap).
+-- input: lang, font (nil: as the large one), ui, nameOf, pictureOf, test (a
+-- test view: { line, from, to } in place of the top speed's, for pictures of
+-- long names; a company without the record gets M.SAMPLE's figures)
 function M.records(c, tiersOn, input)
 	local ui = input.ui
 	local function item(e, title, tip)
@@ -109,7 +118,23 @@ function M.records(c, tiersOn, input)
 		return { title = title, tip = tip, value = M.kmh(e.kmh, input.lang), unit = ui("unit_kmh"), picture = input.pictureOf(e), vehicle = input.nameOf(e),
 			line = e.line, year = e.y and text.fill(ui("stats_rec_year"), e.y) or nil }
 	end
-	local items = { item(c.speed, ui("extra_top_speed"), ui("stats_rec_speed_tip")) }
+	local speed, test = c.speed, input.test
+	if test then
+		speed = {}
+		for k, v in pairs(c.speed or M.SAMPLE.speed300) do speed[k] = v end
+		speed.line, speed.from, speed.to = test.line or speed.line, test.from, test.to
+	end
+	local items = { item(speed, ui("extra_top_speed"), ui("stats_rec_speed_tip")) }
+	if speed and speed.line and speed.from and speed.to then
+		local leg = speed.from .. " → " .. speed.to
+		-- (the form "name (more)" the tables' group titles have)
+		local whole = text.fill(ui("st_group_with"), speed.line, leg)
+		if width.oneLine(whole, input.lang, BODY_PX[input.font] or BODY_PX.large) <= M.REC_LINE_W then
+			items[1].line = whole
+		else
+			items[1].leg = leg
+		end
+	end
 	if tiersOn then items[2] = item(c.service, ui("stats_rec_service"), ui("stats_rec_service_tip")) end
 	return { title = ui("stats_records"), items = items }
 end

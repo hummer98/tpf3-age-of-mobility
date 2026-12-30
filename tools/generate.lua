@@ -86,8 +86,6 @@ M.META = {
 		notes = {
 			"新しいゲームで始めてください。途中での導入はおすすめしません。",
 			"経済や産業を大きく変えるほかの MOD との併用は、想定していません。",
-			"「いちご」がオンのまま1910年を過ぎたセーブは、MOD を外すと読み込めなくなる見込みです。後から機能をオフにしても、いちごと農園は残ります。",
-			"それ以外のセーブで MOD を外すときは、先に道路と鉄道の低公害型のメンテナンス設備を撤去してセーブしてください。次に、MOD の設定で機能をオフにしてそのセーブを読み込み、少し進めてセーブしてから外します。船のメンテナンス設備と車庫の低公害型は、公害・騒音・維持費が標準型の値に戻ることがあります。",
 			"不具合の報告には、ゲームのログ stdout.txt の [AgeOfMobility] で始まる行を添えてください。",
 			"文はゲームの 13 言語すべてにあります。作者は日本語で書き、ほかの言語は日本語から AI で訳しています。",
 		},
@@ -121,8 +119,6 @@ M.META = {
 		notes = {
 			"Start a new game with this mod. Adding it to a game in progress is not recommended.",
 			"It is not meant to be used together with other mods that greatly change the economy or industries.",
-			"A save that has passed 1910 with Strawberries switched on is not expected to load once the mod is removed. Switching the feature off later leaves the strawberries and the farm in place.",
-			"Before removing the mod from any other save, demolish the clean road and rail maintenance buildings and save. Then load that save with the mod's features switched off in the mod settings, play on a little, save again and remove the mod. The pollution, noise and upkeep of clean ship maintenance buildings and clean depots may go back to the standard values.",
 			"When reporting a problem, include the lines starting with [AgeOfMobility] from the game log, stdout.txt.",
 			"Texts are in all 13 languages of the game: the author writes in Japanese, and the other languages are AI translations from it.",
 		},
@@ -162,6 +158,7 @@ M.META = {
 		aom_window = { ja = "左上の AoM ボタンで、ルールの説明、これまでの時代紹介、直近12か月の統計、町ごとの旅客の移動時間、会社の最高記録を見られるウィンドウを開きます。会社の路線が初めて急行に認定されたときや、列車が初めて時速100kmに達したときなどには、新聞の号外が開きます。", en = "The AoM button at the top left opens a window with the rules, the era introductions so far, statistics of the last 12 months, passengers' travel times by town and the company's records. A newspaper's extra edition opens at the company's milestones, such as its first express or its first train to reach 100 km/h." },
 		industry_unlock = { ja = "町をレベルの高い順に並べた「町のピラミッド」が高くなると、加工の回数の少ない貨物から1つずつ解禁され、その産業が地図に現れます。Lv5 から上の需要には、解禁された貨物だけが入ります。", en = "The \"town pyramid\" ranks towns by level. As it rises, new cargo is unlocked one type at a time, starting with the least processed, and its industries appear on the map. Demands from level 5 up take unlocked cargo only." },
 		ship_rework = { ja = "貨物船とタンカーの積載量と、すべての船の運行費を決め直します。大きい船ほど運ぶ量あたり安くなります。1966年から、港にコンテナヤードを建てられます。貨物船のうち3種類は、商品貨物だけを運ぶコンテナ船になります。旅客の小型船を2種類追加します。", en = "Reworks the capacity of cargo ships and tankers and the running costs of all ships. The bigger the ship, the less it costs per unit carried. From 1966 you can build container yards in ports. Three cargo ships become container ships that carry goods cargo only, and two small passenger ships are added." },
+		heritage_train = { ja = "長く走った列車には、思い入れのある人がいるようです。", en = "Some trains, it seems, are missed when they go." },
 	},
 }
 
@@ -204,13 +201,16 @@ local function keys(paramKey)
 end
 
 -- { {key, name = {ja,en}, tooltip = {ja,en}|nil, uiType, values = {{ja,en}...}, defaultIndex (0-based)} }
-function M.params(features)
+-- made: also the settings a feature still being made (developing) will
+-- have, for their texts; without it, the settings the player is offered
+function M.params(features, made)
 	local registry = require "hummer_age_of_mobility::/core/registry.lua"
 	local out = {}
 	for _, f in ipairs(features) do
 		-- a hidden feature (registry FIELDS) is not offered: no switch, no
-		-- options; the game then hands nothing and it reads as its default (off)
-		if f.hidden == true then goto continue end
+		-- options. What keeps it off is registry.options, whatever the game
+		-- hands over and whatever its default
+		if f.hidden == true and not (made and f.developing == true) then goto continue end
 		out[#out + 1] = {
 			key = registry.paramKey(f.id), name = f.name, tooltip = f.description, uiType = "Button",
 			values = { { ja = "オフ", en = "Off" }, { ja = "オン", en = "On" } },
@@ -431,7 +431,7 @@ end
 -- strings.json's rows of lang ("en" or "ja": the features' own texts):
 -- { {key, text} } in file order
 function M.rows(features, lang)
-	local params = M.params(features)
+	local params = M.params(features, true)
 	local rows = {
 		{ "mod_name", M.META[lang].name },
 		{ "mod_desc", M.description(features, lang) },
@@ -450,15 +450,18 @@ function M.rows(features, lang)
 	return rows
 end
 
--- the translation module (tools/locale.lua), next to this file
-local function localeTool()
-	if not M.locale then
+-- another tool of this folder (name.lua), loaded once
+local function tool(name)
+	if not M[name] then
 		local src = debug.getinfo(1, "S").source
 		local dir = src:match("^@(.-)/?generate%.lua$")
-		M.locale = dofile((dir and dir ~= "" and dir or ".") .. "/locale.lua")
+		M[name] = dofile((dir and dir ~= "" and dir or ".") .. "/" .. name .. ".lua")
 	end
-	return M.locale
+	return M[name]
 end
+-- the translation module, and the line breaks of the settings' tooltips
+local function localeTool() return tool("locale") end
+local function tipWrap() return tool("tip_wrap") end
 
 -- this repository's translation files ({ lang = table }) and the errors of
 -- those that cannot be read
@@ -472,9 +475,12 @@ end
 function M.checkLocales(features, locales)
 	local L = localeTool()
 	-- a hidden feature is never on (registry.options), so its run-time
-	-- texts are never shown: not asked of the translators (--stale, --json)
+	-- texts are never shown: not asked of the translators (--stale, --json).
+	-- One still being made (developing) runs in a development build: its
+	-- are, in either build, as the translation files are the same in both
+	-- (its settings' names and tooltips too: M.rows)
 	local shown = {}
-	for _, f in ipairs(features) do if f.hidden ~= true then shown[#shown + 1] = f end end
+	for _, f in ipairs(features) do if f.hidden ~= true or f.developing == true then shown[#shown + 1] = f end end
 	local byKey, order = L.catalog(M.rows(features, "en"), M.rows(features, "ja"), shown)
 	local checks = {}
 	local with = L.loadChecks(M.ownRoot())
@@ -486,16 +492,27 @@ end
 -- {} for none). Every language of core/l10n.lua, en and ja first (as
 -- they were before the others came), each key in every block: a key
 -- without a translation gets the English, so the game never shows the
--- bare key.
+-- bare key. A released build's file has nothing of a feature still being
+-- made (registry.withheld): what is published does not tell of it.
 function M.stringsJson(features, locales)
 	if locales == nil then locales = M.locales() end
 	local l10n = require "hummer_age_of_mobility::/core/l10n.lua"
+	local registry = require "hummer_age_of_mobility::/core/registry.lua"
 	local L = localeTool()
+	local there = {}
+	for _, f in ipairs(features) do if not registry.withheld(f) then there[#there + 1] = f end end
+	features = there
+	local wrap = tipWrap().wrap
 	local en = M.rows(features, "en")
 	local blocks = {}
 	local function block(lang, rows)
 		local lines = {}
-		for i, r in ipairs(rows) do lines[i] = "\t\t" .. str(r[1]) .. ": " .. str(r[2]) .. (i < #rows and "," or "") end
+		for i, r in ipairs(rows) do
+			-- only here, on the way out: the translations are held to the
+			-- features' texts, whose lines stay as written
+			local s = L.isSettingTip(r[1]) and wrap(r[2], lang) or r[2]
+			lines[i] = "\t\t" .. str(r[1]) .. ": " .. str(s) .. (i < #rows and "," or "")
+		end
 		blocks[#blocks + 1] = "\t" .. str(lang) .. ": {\n" .. table.concat(lines, "\n") .. "\n\t}"
 	end
 	block("en", en)
@@ -590,12 +607,7 @@ if root then
 		if dir then os.execute('mkdir -p "' .. dir .. '"') end
 		for _, lang in ipairs(langs) do
 			local c = checks[lang]
-			-- (the texts this language needs: some are other languages' alone)
-			local total = 0
-			for _, k in ipairs(order) do
-				local langs = byKey[k].langs
-				if type(langs) ~= "table" or langs[lang] then total = total + 1 end
-			end
+			local total = #order
 			print(string.format("%s: %d of %d translated, %d missing, %d stale", lang,
 				total - #c.missing - #c.stale, total, #c.missing, #c.stale))
 			for _, k in ipairs(c.stale) do

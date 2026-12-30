@@ -21,8 +21,16 @@ local F = {}
 F.id = "rank_fare_off"
 F.name = { ja = "ランクによる運賃補正をなくす", en = "No rank fare correction" }
 F.description = {
-	ja = "会社ランクに応じて運賃が変わる補正（company_growth_config の ticketPriceMultiplierAtMaxLevel）を 1 にし、どのランクでも同じ運賃にします。バニラはこの減額の強さをゲームプレイ設定「インフレ」で決めますが、「物価指数と人件費指数」がオンなら、AoM ではこの設定の意味が変わり、物価と賃金の上がる速さになります。この機能をオフにすると、設定はバニラのランクによる減額と AoM の伸びの両方に効きます。",
-	en = "Sets the company-rank fare correction (company_growth_config ticketPriceMultiplierAtMaxLevel) to 1, so fares are the same at every rank. Vanilla sets the strength of this cut with the gameplay setting \"Inflation\"; with \"Price and wage indices\" on, that setting means something else in AoM: the speed at which prices and wages rise. With this feature off, the setting drives both vanilla's rank-based cut and AoM's growth.",
+	ja = table.concat({
+		"会社のランクが上がっても、運賃が下がらないようにします。",
+		"「物価指数と人件費指数」を使うときは、オンにしてください。",
+		"オフだと、「インフレ」の設定が、運賃の減額と物価の両方に効きます。",
+	}, "\n"),
+	en = table.concat({
+		"Keeps fares from falling as the company rank rises.",
+		"Switch this on when you use \"Price and wage indices\".",
+		"When off, \"Inflation\" sets both the fare cut and the rise in prices.",
+	}, "\n"),
 }
 F.defaultEnabled = true
 

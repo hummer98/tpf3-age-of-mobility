@@ -721,6 +721,25 @@ function M.tabContent(b, snap, tab, cb, sel)
 			tableBlock(b, blk, out)
 		elseif blk.kind == "eras" then
 			eras(b, snap, cb, out)
+		elseif blk.kind == "notice" then
+			-- something of the player's own that waits (the heritage train's
+			-- choice, its display, a big event): a card across the page, its
+			-- button at the right end
+			local class = blk.button and "aom-notice-text" or "aom-notice-wide"
+			local line = { text(b, blk.text, class) }
+			-- (a big event's: more lines, and what to do about its hall)
+			if blk.lines or blk.warn then
+				local all = { line[1] }
+				for _, l in ipairs(blk.lines or {}) do all[#all + 1] = text(b, l, class) end
+				if blk.warn then all[#all + 1] = text(b, blk.warn, class .. ", aom-notice-warn") end
+				line[1] = column(b, all)
+			end
+			if blk.button then
+				line[2] = b.Component{ meta = { class = "aom-spacer" } }
+				line[3] = b.Button{ meta = { class = "aom-notice-button, " .. M.PRIMARY }, content = text(b, blk.button, "font-scale-body"),
+					onClick = function() if cb.onChoose then cb.onChoose(blk.choose) end end }
+			end
+			out[#out + 1] = b.Component{ meta = { class = "aom-notice" }, layout = row(b, line) }
 		elseif blk.kind == "again" then
 			again(b, blk, cb, out)
 		elseif blk.kind == "check" then
@@ -1032,6 +1051,25 @@ local function eraScroll(b, page)
 	}
 end
 
+-- A big event's paper (expo/papers.lua): a paragraph or two under a page of
+-- words. In the fixed scroll area half the window was empty, so it is as high
+-- as what is on it, laid out as the offers' (heritage_train/petition_ui.lua,
+-- whose aom-pt-* classes these are). Its window is read before it is added
+-- (window.script.lua openPopup), as it is placed by its first size
+local function wordsPaper(b, pop, onClose)
+	local lines = {}
+	for _, sec in ipairs(pop.sections or {}) do
+		for _, l in ipairs(sec.lines or {}) do lines[#lines + 1] = text(b, l, "aom-era-text") end
+	end
+	return {
+		b.Component{ meta = { class = "aom-era-head" }, layout = row(b, { logo.badge(b, "aom-era-badge"), text(b, pop.heading, "aom-pt-heading, font-scale-title-4") }) },
+		b.Component{ meta = { class = "aom-pt-page" }, layout = column(b, {
+			paperUi.paper(b, pop.paper), b.Component{ meta = { class = "aom-xt-story" }, layout = column(b, lines) } }) },
+		b.Component{ meta = { class = "aom-era-sep" } },
+		okRow(b, pop.button or "Close", pop.buttonTip, onClose),
+	}
+end
+
 -- The era popup's content (its own window, window.script.lua AoMEraPopup),
 -- the UI design's canvas 5 (D-20261117-12, -20): the sepia window
 -- (era_popup.css.lua): the heading on top, fixed; under it one fixed
@@ -1064,6 +1102,7 @@ function M.eraPopup(b, pop, cb, sel)
 			okRow(b, "Close", nil, cb.onClose),
 		})
 	end
+	if pop.paper and pop.paper.form == "words" then return ground(wordsPaper(b, pop, cb.onClose)) end
 	local parts = {}
 	local function add(fn) parts[#parts + 1] = fn end
 	-- an extra edition's front page in the picture's place

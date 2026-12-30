@@ -220,6 +220,16 @@ T.test("options: a hidden feature stays off even when the game hands it 2 (on)",
 	T.eq(T.registry.options(fs, { h = "2" }).h.enabled, false, "a numeric string too")
 end)
 
+T.test("validate: a feature still being made has to be hidden (what it does: development_test.lua)", function()
+	local f = { id = "h", name = { ja = "h", en = "h" }, defaultEnabled = false, hidden = true, developing = true }
+	T.eq(#R.validate(f, "h"), 0)
+	-- the default it will have once it is out
+	f.defaultEnabled = true
+	T.eq(#R.validate(f, "h"), 0)
+	f.hidden = nil
+	T.truthy(table.concat(R.validate(f, "h")):find("developing: needs hidden", 1, true), "never in front of players")
+end)
+
 -- alwaysModifiers (D-20261211-08 addendum 1: emission_factors keeps the
 -- town pollution rating formula whether it is on or off)
 T.test("alwaysModifiers: installed on or off, after the feature's own, in index order; not for a hidden feature; checked", function()

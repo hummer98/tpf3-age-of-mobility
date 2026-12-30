@@ -88,7 +88,7 @@ T.test("view card: balance (with the period, signed, coloured), income, expenses
 	T.eq(#c, 4)
 	T.eq(c[1].title, "収支（直近 12 か月）"); T.eq(c[2].title, "収入"); T.eq(c[3].title, "費用")
 	T.eq(c[4].title, "の費用"); T.eq(c[4].badge, true, "the AoM tag before the words")
-	T.eq(c[1].value, stats.money(s.t1.total.balance, "ja", true)); T.eq(c[1].cls, "pos")
+	T.eq(c[1].value, stats.money(s.t1.total.balance, "ja")); T.eq(c[1].cls, "pos")
 	T.eq(c[2].value, stats.money(s.t1.total.income, "ja")); T.eq(c[2].cls, nil)
 	T.eq(c[3].value, stats.money(s.t1.total.cost, "ja"))
 	T.eq(c[4].value, stats.money(s.card.all.aom, "ja"))
@@ -97,17 +97,17 @@ T.test("view card: balance (with the period, signed, coloured), income, expenses
 	for i = 1, 3 do T.eq(c[i].sub, nil); T.eq(c[i].extra, nil) end
 	-- a filter: that mode's row, its loss in the negative colour
 	T.eq(m.card.WATER[1].value, rowByCarrier(m.t1, "WATER").cells[3]); T.eq(m.card.WATER[1].cls, "neg")
-	T.eq(m.card.WATER[4].value, "0")
+	T.eq(m.card.WATER[4].value, "$0")
 	-- the 12 months before under the first three, the balance with its sign
 	s.card.all.prev = { income = 30000, cost = 50000, subsidy = 0, balance = -20000 }
 	s.card.all.subsidy = 70000
 	c = statsView.model(s, "ja", uiOf("ja")).card.all
-	T.eq(c[1].sub, "前の 12 か月 " .. stats.money(-20000, "ja", true))
+	T.eq(c[1].sub, "前の 12 か月 " .. stats.money(-20000, "ja"))
 	T.eq(c[2].sub, "前の 12 か月 " .. stats.money(30000, "ja")); T.eq(c[3].sub, "前の 12 か月 " .. stats.money(50000, "ja"))
 	T.eq(c[2].extra, "ほかに助成金 " .. stats.money(70000, "ja"), "with subsidies: why balance is not income - expenses")
 	T.eq(c[1].extra, nil)
 	c = statsView.model(s, "en", uiOf("en")).card.all
-	T.eq(c[1].sub, "Previous 12 months:\n" .. stats.money(-20000, "en", true)); T.eq(c[2].extra, "Plus subsidies: " .. stats.money(70000, "en"))
+	T.eq(c[1].sub, "Previous 12 months:\n" .. stats.money(-20000, "en")); T.eq(c[2].extra, "Plus subsidies: " .. stats.money(70000, "en"))
 end)
 
 T.test("view table 1: the modes with a value, what has no carrier, the interest, the total; signed coloured balance, two bars a row", function()
@@ -123,15 +123,15 @@ T.test("view table 1: the modes with a value, what has no carrier, the interest,
 	T.eq(road.cls[3], "pos")
 	T.eq(road.cls[1], nil, "income and cost uncoloured")
 	T.eq(water.cls[3], "neg")
-	T.truthy(road.cells[3]:find("^%+"), "a gain with its sign: " .. road.cells[3])
-	T.truthy(water.cells[3]:find("^\226\136\146"), "a loss with the minus sign: " .. water.cells[3])
+	T.truthy(road.cells[3]:find("^%$%d"), "a gain without a sign: " .. road.cells[3])
+	T.truthy(water.cells[3]:find("^%$%-%d"), "a loss with the minus sign: " .. water.cells[3])
 	T.eq(other.cells[1], "—", "no income"); T.eq(other.cells[2], stats.money(48, "ja")); T.eq(other.cls[3], "neg")
 	T.eq(rowByCarrier(m.t1, "RAIL").incomeBar, 1, "the largest")
 	T.truthy(water.costBar > water.incomeBar and water.incomeBar > 0)
 	T.eq(other.incomeBar, 0)
 	T.eq(m.t1.total.name, "合計")
 	T.eq(m.t1.total.carrier, nil); T.eq(m.t1.total.incomeBar, nil)
-	T.eq(m.t1.total.cells[3], stats.money(s.t1.total.balance, "ja", true))
+	T.eq(m.t1.total.cells[3], stats.money(s.t1.total.balance, "ja"))
 end)
 
 T.test("view table 2: filter options (all + modes with a value), AoM rows flagged, share as text and bar, crew tooltip, the counts under two names", function()
@@ -170,7 +170,7 @@ T.test("view table 3: the losing lines and the best, titled with the counts, row
 	local losing, top = t3.lists[1], t3.lists[2]
 	T.eq(losing.which, "losing"); T.eq(top.which, "top")
 	-- by balance after the AoM part (Bus 1's crew of 2 vehicles a year)
-	T.truthy(losing.title:find("^赤字の路線（%d / 3 本、計 \226\136\146"), losing.title)
+	T.truthy(losing.title:find("^赤字の路線（%d / 3 本、計 %$%-"), losing.title)
 	T.eq(losing.rows[1].id, 103, "the worst first")
 	T.eq(losing.rows[1].balanceCls, "neg")
 	local modes = {}
@@ -197,7 +197,7 @@ T.test("view table 3: the losing lines and the best, titled with the counts, row
 	T.eq(statsView.model(snap({ lines = many, crewYear = 0 }), "ja", uiOf("ja")).t3.all.lists[2].rows[1].icon, nil)
 end)
 
-T.test("A3 view table 3: 0 losing, 0 profitable, 3 profitable; calculating, no lines, failed: plain titles and one message", function()
+T.test("A3 view table 3: 0 losing; 0, 1, 2 and 3 profitable; calculating, no lines, failed: plain titles and one message", function()
 	local function lists(lines, lang)
 		lang = lang or "ja"
 		local t3 = statsView.model(snap({ lines = lines, crewYear = 0 }), lang, uiOf(lang)).t3.all
@@ -211,6 +211,13 @@ T.test("A3 view table 3: 0 losing, 0 profitable, 3 profitable; calculating, no l
 	local losing, top = lists(of(3, 2, 1))
 	T.eq(losing.title, "赤字の路線"); T.eq(losing.message, "赤字の路線はありません"); T.eq(#losing.rows, 0)
 	T.eq(top.title, "収支の高い路線（上位 3）"); T.eq(top.message, nil); T.eq(#top.rows, 3)
+	-- a single one: the title without the number ("Top 1 lines" is no English)
+	for _, lang in ipairs({ "ja", "en" }) do
+		local one, two, none = select(2, lists(of(3, -1), lang)), select(2, lists(of(3, 2, -1), lang)), select(2, lists(of(-1), lang))
+		T.eq(one.title, lang == "ja" and "収支の高い路線" or "Top lines by balance"); T.eq(one.message, nil); T.eq(#one.rows, 1)
+		T.eq(two.title, lang == "ja" and "収支の高い路線（上位 2）" or "Top 2 lines by balance"); T.eq(#two.rows, 2)
+		T.eq(none.title, one.title); T.eq(#none.rows, 0)
+	end
 	losing, top = lists(of(-3, -2))
 	T.eq(losing.title, "赤字の路線（2 / 2 本、計 " .. stats.money(-5, "ja") .. "）"); T.eq(losing.message, nil)
 	T.eq(top.title, "収支の高い路線"); T.eq(top.message, "黒字の路線はありません")
@@ -300,7 +307,7 @@ T.test("view filterOf / shown: an option not in the model falls back to all; sho
 	T.eq(statsView.shown(nil, "RAIL"), nil)
 end)
 
-T.test("view table 2: a negative share (a cost given back) with the tab's minus sign, as its amounts", function()
+T.test("view table 2: a negative share (a cost given back) with a minus sign (U+2212)", function()
 	local s = { period = { n = 12 }, options = { "all" }, t2 = { all = { total = 100, rows = {
 		{ key = "running", amount = 120, share = 1.2, pct = 120, bar = 1 }, { key = "upgrades", amount = -20, share = -0.2, pct = -20 } } } } }
 	local m = statsView.model(s, "ja", uiOf("ja"))
@@ -406,40 +413,27 @@ T.test("view card: the percent under AoM's costs = the tagged rows' percents of 
 	T.eq(m.card.all[4].sub, nil)
 end)
 
-T.test("table 3 in Spanish and Russian: a cell of a billion a font step smaller, its column and colour kept; the title's sum, the card and tables 1 and 2 as before", function()
+T.test("a billion in the size of the others, in its column and colour, in tables 1 to 3, the card and the title's sum", function()
 	local function months(v) local t = cols(0, 12); t[12], t[13] = v, 0; return t end
 	local s = snap({ crewYear = 0, fin = { columns = 13, by = { RAIL = { income = months(1.42e9), vehicle = months(-2e9) } } }, ring = false, lines = {
 		{ id = 1, name = "A", carrier = "RAIL", vehicles = 1, all = 5.76e8, running = -8.44e8 },
 		{ id = 2, name = "B", carrier = "RAIL", vehicles = 1, all = -1.5e9, running = -1.9e9 },
 	} })
-	for lang, want in pairs({ es = { small = "1.420 M $", loss = "\226\136\1461.500 M $", other = "1,42 mil M $", sum = "1,50 mil M $" },
-		ru = { small = "1,42 млрд $", loss = "\226\136\1461,50 млрд $", other = "1,42 млрд $", sum = "1,50 млрд $" }, de = { small = false } }) do
+	for _, lang in ipairs({ "es", "ru", "de" }) do
 		local m = statsView.model(s, lang, uiOf("en"))
 		local best, worst = m.t3.all.lists[2].rows[1], m.t3.all.lists[1].rows[1]
-		local tree = statsUi.content(mockBuiltin(), m, {}, {}, ui)
-		local function plain(x) return (x:gsub("\194\160", " ")) end
-		-- every number cell of table 3: its size by its text
+		T.eq(best.income, "$1,42B"); T.eq(best.cost, "$844M"); T.eq(best.balance, "$576M"); T.eq(worst.balance, "$-1,50B")
+		T.truthy(m.t3.all.lists[1].title:find("$-1,50B", 1, true), "the title's sum")
+		T.eq(m.card.all[2].value, "$1,42B"); T.eq(m.card.all[1].value, "$-580M")
+		T.eq(m.t1.rows[1].cells[1], "$1,42B"); T.eq(m.t2.all.rows[1].amount, "$2,00B")
 		local seen = {}
 		for _, name in ipairs({ "num", "signed" }) do
-			for _, c in ipairs(find(tree, function(x) return x.w == "TextView" and hasClass(x, "aom-stat-t3-" .. name .. "-" .. lang) and not hasClass(x, "aom-cell-header") end)) do
-				local small = hasClass(c, "font-scale-annotation")
-				T.eq(hasClass(c, "font-scale-body"), not small, "one size")
-				seen[plain(c.text)] = { small, hasClass(c, "aom-stat-neg"), hasClass(c, "aom-stat-pos") }
+			for _, c in ipairs(find(statsUi.content(mockBuiltin(), m, {}, {}, ui), function(x) return x.w == "TextView" and hasClass(x, "aom-stat-t3-" .. name .. "-" .. lang) and not hasClass(x, "aom-cell-header") end)) do
+				T.truthy(hasClass(c, "font-scale-body"), lang .. " " .. c.text)
+				seen[c.text] = { hasClass(c, "aom-stat-neg"), hasClass(c, "aom-stat-pos") }
 			end
 		end
-		T.eq(plain(m.card.all[2].value), want.other or plain(stats.money(1.42e9, lang)))
-		T.eq(m.t1.rows[1].cells[1], stats.money(1.42e9, lang))
-		T.eq(m.t2.all.rows[1].amount, stats.money(2e9, lang))
-		T.truthy(m.t3.all.lists[1].title:find(stats.money(-1.5e9, lang), 1, true), "the title's sum")
-		T.eq(statsView.shown(m, "all").t3.lists[2].rows[1].income, best.income)
-		if want.small then
-			T.eq(plain(best.income), want.small); T.eq(plain(worst.balance), want.loss)
-			T.eq(seen[want.small][1], true); T.eq(seen[want.loss][1], true); T.eq(seen[want.loss][2], true, "red")
-			T.eq(seen[plain(best.cost)][1], false); T.eq(seen[plain(best.balance)][1], false); T.eq(seen[plain(best.balance)][3], true, "blue")
-		else
-			T.eq(best.income, stats.money(1.42e9, lang)); T.eq(worst.balance, stats.money(-1.5e9, lang, true))
-			for text, x in pairs(seen) do T.eq(x[1], false, lang .. " " .. text) end
-		end
+		T.eq(seen[worst.balance][1], true, "red"); T.eq(seen[best.balance][2], true, "blue"); T.truthy(seen[best.income])
 	end
 end)
 
@@ -479,7 +473,7 @@ T.test("ui: balances coloured, bars as ProgressBars in 0..1, the legend, AoM bad
 	local neg = find(tree, function(n) return n.w == "TextView" and hasClass(n, "aom-stat-neg") end)
 	T.truthy(#find(tree, function(n) return n.w == "TextView" and hasClass(n, "aom-stat-pos") end) >= 2)
 	T.truthy(#neg >= 2, "losses (WATER, the ferry): " .. #neg)
-	for _, n in ipairs(neg) do T.truthy(n.text:find("^\226\136\146"), n.text) end
+	for _, n in ipairs(neg) do T.truthy(n.text:find("^%$%-"), n.text) end
 	local function bars(cls) return #find(tree, function(n) return n.w == "ProgressBar" and hasClass(n, cls) end) end
 	T.eq(bars("aom-stat-bar-income"), #m.t1.rows); T.eq(bars("aom-stat-bar-cost"), #m.t1.rows)
 	T.eq(bars("aom-stat-bar"), #m.t2.all.rows)
@@ -617,11 +611,11 @@ T.test("view table 1: subsidies (a carrier's SUBSIDY rows) a column between expe
 	T.eq(road.cells[3], stats.money(240, "ja"))
 	T.eq(road.cls[3], nil, "the subsidies uncoloured, as the income")
 	T.eq(road.cls[4], "pos")
-	T.eq(road.cells[4], stats.money((100 - 30 + 20) * 12, "ja", true), "income - cost + subsidies")
+	T.eq(road.cells[4], stats.money((100 - 30 + 20) * 12, "ja"), "income - cost + subsidies")
 	T.eq(rowByCarrier(m.t1, "RAIL").cells[3], stats.money(0, "ja"))
 	T.eq(rowByCarrier(m.t1, "AIR"), nil)
 	T.eq(m.t1.total.cells[3], stats.money(240, "ja"))
-	T.eq(m.t1.total.cells[4], stats.money(s.t1.total.balance, "ja", true))
+	T.eq(m.t1.total.cells[4], stats.money(s.t1.total.balance, "ja"))
 	T.eq(table.concat(withSubsidy("en").t1.header, "|"), "|Income|Expenses|Subsidies|Balance")
 	-- the UI: a fourth amount, table 1 in the wider column and table 2 in the
 	-- narrower; table 3's two as ever
@@ -650,13 +644,13 @@ T.test("view table 1: subsidies (a carrier's SUBSIDY rows) a column between expe
 	end
 	local v, r, t = own(false)
 	T.eq(v.t1.subsidy, false)
-	T.eq(r.name, "助成金"); T.eq(table.concat(r.cells, "|"), "—|—|" .. stats.money(72, "ja", true)); T.eq(r.cls[3], "pos")
+	T.eq(r.name, "助成金"); T.eq(table.concat(r.cells, "|"), "—|—|" .. stats.money(72, "ja")); T.eq(r.cls[3], "pos")
 	T.eq(v.card.all[2].extra, "ほかに助成金 " .. stats.money(72, "ja"))
 	T.eq(n(t, "aom-stat-col-wide"), 0); T.eq(n(t, "aom-stat-col-l"), 2)
 	T.eq(n(t, "aom-stat-bar-income"), 1, "the train's only"); T.eq(n(t, "aom-stat-t1-bars"), 3, "the bars' room kept")
 	v, r, t = own(true)
 	T.eq(v.t1.subsidy, true)
-	T.eq(table.concat(r.cells, "|"), "—|—|" .. stats.money(72, "ja") .. "|" .. stats.money(72, "ja", true))
+	T.eq(table.concat(r.cells, "|"), "—|—|" .. stats.money(72, "ja") .. "|" .. stats.money(72, "ja"))
 	T.eq(n(t, "aom-stat-col-wide"), 1)
 	-- a nil snapshot: no column
 	T.eq(statsView.model(nil, "ja", uiOf("ja")).t1.subsidy, false)

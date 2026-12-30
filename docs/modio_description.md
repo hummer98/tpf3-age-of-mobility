@@ -17,9 +17,9 @@ row in both sections for every feature but the hidden ones and the
 development settings.
 Feature names are the ones the settings screen shows (strings.json).
 
-**v0.12.0 (2026-12-27)**: The clean road and rail maintenance buildings, available from 1970, now stand in a small wood of their own and make 80% less pollution and noise than the standard type. The AoM window now also shows how long passengers from other towns take to reach each town, from walking and waiting to riding and changing.
+**v0.13.0 (2026-12-31)**: The top speed record in the "Statistics" tab now names the two stations the train was between. Amounts are written as on the game's screens, and the tooltips in the mod settings now fit the screen.
 
-**v0.12.0（2026-12-27）**: 1970年から建てられる道路と鉄道の低公害型のメンテナンス設備が、森に囲まれた施設に変わりました。公害と騒音は、標準型より80%少なくなっています。AoM ウィンドウでは、ほかの町から来た旅客が、歩く・待つ・乗る・乗り換えにどれだけ時間をかけたかを、町ごとに見られます。
+**v0.13.0（2026-12-31）**: 「統計」タブの最高速度の記録に、達成した駅間が出るようになりました。金額はゲームの画面と同じ書き方に、MOD の設定の説明は画面に収まる長さに変えました。
 
 ## en
 
@@ -99,6 +99,7 @@ Each can be switched on or off in the mod settings; on by default, except the de
 | Industries placed with a reason | Processing plants that need many workers tend to appear near towns, and raw industries such as farms and mines near others of their kind. |
 | No cleaning plant | Removes vanilla's cleaning plant from the build menu. The plant clears all pollution in range, whatever the source. Cleaning plants already built keep working. |
 | Ship rework | Reworks the capacity of cargo ships and tankers and the running costs of all ships. The bigger the ship, the less it costs per unit carried. From 1966 you can build container yards in ports. Three cargo ships become container ships that carry goods cargo only, and two small passenger ships are added. |
+| Heritage train | Some trains, it seems, are missed when they go. |
 
 ### Recommended with
 
@@ -109,8 +110,6 @@ Each can be switched on or off in the mod settings; on by default, except the de
 ### Notes
 
 - It is not meant to be used together with other mods that greatly change the economy or industries.
-- A save that has passed 1910 with **Strawberries** switched on is not expected to load once the mod is removed. Switching the feature off later leaves the strawberries and the farm in place.
-- **Before removing the mod** from any other save, demolish the clean road and rail maintenance buildings and save. Then load that save with the mod's features switched off in the mod settings, play on a little, save again and remove the mod. The pollution, noise and upkeep of clean ship maintenance buildings and clean depots may go back to the standard values.
 - When reporting a problem, include the lines starting with `[AgeOfMobility]` from the game log, stdout.txt.
 - The settings "Development test tools" and "Processing time meter" are for development. Leave them off for normal play.
 
@@ -196,6 +195,7 @@ Transport Fever 3 は、住民一人ひとりの移動と車両の動きから�
 | 産業の出る場所に理由を持たせる | 人手の要る加工の工場は町の近くに、農場や鉱山などの原料の産業は同じ種類の産業の近くに出やすくなります。 |
 | 清掃工場を無効化 | 範囲内の公害を出どころによらず消すバニラの清掃工場を、建設メニューから外します。すでに建てたものは、そのまま動きます。 |
 | 船の見直し | 貨物船とタンカーの積載量と、すべての船の運行費を決め直します。大きい船ほど運ぶ量あたり安くなります。1966年から、港にコンテナヤードを建てられます。貨物船のうち3種類は、商品貨物だけを運ぶコンテナ船になります。旅客の小型船を2種類追加します。 |
+| 記念の列車 | 長く走った列車には、思い入れのある人がいるようです。 |
 
 ### 併用をおすすめする MOD
 
@@ -206,8 +206,6 @@ Transport Fever 3 は、住民一人ひとりの移動と車両の動きから�
 ### 注意
 
 - 経済や産業を大きく変えるほかの MOD との併用は、想定していません。
-- 「**いちご**」がオンのまま1910年を過ぎたセーブは、MOD を外すと読み込めなくなる見込みです。後から機能をオフにしても、いちごと農園は残ります。
-- それ以外のセーブで **MOD を外すとき**は、先に道路と鉄道の低公害型のメンテナンス設備を撤去してセーブしてください。次に、MOD の設定で機能をオフにしてそのセーブを読み込み、少し進めてセーブしてから外します。船のメンテナンス設備と車庫の低公害型は、公害・騒音・維持費が標準型の値に戻ることがあります。
 - 不具合の報告には、ゲームのログ stdout.txt の `[AgeOfMobility]` で始まる行を添えてください。
 - 設定の「開発用の試験の機能」「処理時間の計測」は開発用です。ふだんのプレイではオフのままにしてください。
 

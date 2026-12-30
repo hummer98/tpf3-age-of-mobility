@@ -851,9 +851,6 @@ end)
 T.test("mod.json: severityRemove is Critical (a save with the cargo needs the mod)", function()
 	local mj = readFile(T.root .. "/mod.json")
 	T.truthy(mj:find('"severityRemove": "Critical"', 1, true), "Critical")
-	local G = dofile(T.root .. "/tools/generate.lua")
-	T.truthy(table.concat(G.META.ja.notes, "\n"):find("いちご", 1, true), "ja note")
-	T.truthy(table.concat(G.META.en.notes, "\n"):find("strawberries", 1, true), "en note")
 end)
 
 ------------------------------------------------------------------------
@@ -1201,11 +1198,8 @@ T.test("min_km: 4 km by default; 3 / 4 / 5 / 6 km; an older save's index 2 reads
 	T.eq(registry.options(feats, { strawberries__min_km = 2 }).strawberries.min_km, 4000, "the old default's index")
 	T.eq(registry.options(feats, { strawberries__min_km = 9 }).strawberries.min_km, 4000, "out of range: the default")
 	T.eq(registry.options(feats, { strawberries__min_km = "4" }).strawberries.min_km, 6000)
-	-- the tooltip is no longer provisional and tells the small map and the standing farm
+	-- the tooltip is no longer provisional
 	T.truthy(not p.tooltip.ja:find("仮", 1, true) and not p.tooltip.en:find("provisional", 1, true))
-	T.truthy(p.tooltip.ja:find("4km", 1, true) and p.tooltip.en:find("4 km", 1, true))
-	T.truthy(p.tooltip.ja:find("できるだけ遠い", 1, true) and p.tooltip.en:find("farthest", 1, true))
-	T.truthy(f.description.ja:find("初期設定4km", 1, true) and f.description.en:find("4 km by default", 1, true))
 end)
 
 T.test("defs: nextFarmTown: each town once, nearest first, then the farthest spot (and odd input)", function()
@@ -1503,68 +1497,6 @@ T.test("one town a month: goes on after a save and a load; an older save's count
 		w.state.data = data
 	end
 	T.eq(draws(w), "1:51 2:52 3:53 4:54 5:55")
-end)
-
-T.test("a save of 0.12.0 goes on: farm looked for, farm on its way, farm standing, nothing saved yet", function()
-	-- the slices as 0.12.0 wrote them: auto.short, no auto.look
-	local function saved(w, s)
-		if s then s.autoMonth = w.firstMonth end
-		w.state.data = { core = { on = { strawberries = true } }, f = { strawberries = s }, v = { strawberries = s and 1 or nil } }
-	end
-	-- no farm yet: one town a month from the nearest, for the town chosen
-	-- in the round (0.12.0 chose it anew each month: the biggest now)
-	for name, s in pairs({
-		["short months counted"] = { auto = { pending = 50, short = 2 } },
-		["nothing counted"] = { auto = { pending = 50 } },
-		["another town chosen before"] = { auto = { pending = 53, short = 1 } },
-		["before 1910"] = {},
-		["no slice"] = false,
-	}) do
-		local w = farMap(5)
-		w.spots = { [53] = { -5400, 200 } }
-		saved(w, s or nil)
-		for _ = 1, 3 do longMonth(w) end
-		T.eq(draws(w), "1:51 2:52 3:53", name)
-		T.eq(#w.builds, 1, name); T.eq(w.kinds("needs")[1].town, 50, name)
-		T.eq(slice(w).auto.short, nil, name); T.eq(slice(w).auto.look, nil, name)
-		T.eq(w.logsWith("notice born"), 1, name)
-		T.eq(w.logsWith("failed"), 0, name)
-	end
-	-- saved between the build and its farm, which stands or never does
-	for _, stands in ipairs({ true, false }) do
-		local w = farMap(5)
-		saved(w, { auto = { pending = 50, short = 1 }, busy = { k = "place", e = 55, before = {}, at = now,
-			x = 6400, y = 200, auto = true, notice = "born", pending = 50 } })
-		if stands then
-			w.add(5000, "INDUSTRY", { construction = 5001 })
-			w.add(5001, "CONSTRUCTION", { fileName = FARM, transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 6400, 200, 0, 1 } })
-		end
-		for _ = 1, 35 do w.tick() end
-		T.eq(slice(w).busy, nil)
-		longMonth(w); longMonth(w)
-		if stands then
-			T.eq(#w.asked, 0); T.eq(slice(w).auto.farm, 5000); T.eq(slice(w).auto.short, nil)
-			T.eq(w.kinds("needs")[1].town, 50); T.eq(w.logsWith("notice born"), 1)
-		else
-			T.eq(draws(w), "1:51 2:52")
-		end
-		T.eq(w.logsWith("failed"), 0)
-	end
-	-- the farm stands: nothing happens; closed, it is looked for again
-	local w = farMap(5)
-	setDemand(w, 50, true)
-	w.add(5000, "INDUSTRY", { construction = 5001 })
-	w.add(5001, "CONSTRUCTION", { fileName = FARM, transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 6400, 200, 0, 1 } })
-	saved(w, { auto = { announced = true, farm = 5000, farmM = 4000, near = 55, town = 50 } })
-	longMonth(w); longMonth(w)
-	T.eq(#w.asked, 0); T.eq(#w.sent, 0)
-	T.eq(slice(w).auto.farm, 5000); T.eq(slice(w).auto.farmM, 4000); T.eq(slice(w).auto.town, 50)
-	removeEntity(w, 5000, "INDUSTRY")
-	w.spots = { [52] = { 200, 5000 } }
-	longMonth(w); longMonth(w)
-	T.eq(draws(w), "3:51 4:52")
-	T.eq(#w.builds, 1); T.eq(w.logsWith("notice moved"), 1)
-	T.eq(w.logsWith("failed"), 0)
 end)
 
 T.test("one town a month: another demanding town or distance starts from the nearest again", function()

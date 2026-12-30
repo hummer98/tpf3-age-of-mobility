@@ -121,14 +121,15 @@ function M.percent(rate, lang)
 	return number.percent(number.short(100 * (tonumber(rate) or 0), 2, lang), lang)
 end
 
--- The player-facing words (D-20261117-05): what AoM does with vanilla's
--- setting, said wherever the indices are explained (price_index's and
--- rank_fare_off's texts, the AoM window, the mod.io page, the first era
--- introduction). The setting's name as vanilla's screen shows it
--- (base.mo: tab ゲームプレイ設定 / Gameplay Settings, group 経済 /
--- Economy, ja インフレ, en Inflation). Vanilla's difficulty presets set it
--- (difficulty_util: easy low, medium normal, hard high, very hard very
--- high), so most players pick it through the difficulty.
+-- What AoM does with vanilla's setting, in the player's words
+-- (D-20261117-05). Shown nowhere now: price_index's tooltip had it last and
+-- has shorter lines of its own (D-20261229-01), as the AoM window and the
+-- mod.io page have theirs. Kept with its translations. The setting's name
+-- as vanilla's screen shows it (base.mo: tab ゲームプレイ設定 / Gameplay
+-- Settings, group 経済 / Economy, ja インフレ, en Inflation). Vanilla's
+-- difficulty presets set it (difficulty_util: easy low, medium normal, hard
+-- high, very hard very high), so most players pick it through the
+-- difficulty.
 M.EXPLAIN = {
 	ja = "AoM ではバニラのゲームプレイ設定「インフレ」（「経済」の欄。難易度を選ぶと、それに合わせて決まります）を、物価と賃金の上がる速さとして使います（バニラのランクによる運賃の減額は AoM が止めています）。",
 	en = "AoM uses vanilla's gameplay setting \"Inflation\" (under Economy; choosing a difficulty sets it too) as the speed at which prices and wages rise (AoM stops vanilla's rank-based fare cut).",
@@ -136,8 +137,8 @@ M.EXPLAIN = {
 
 -- The indices are worked out from 1900 each time, with no memory of the
 -- years played: a level changed when a save is loaded replaces them at
--- once with what that level gives from 1900 (said where the levels are
--- listed).
+-- once with what that level gives from 1900. Shown nowhere: a change
+-- mid-game is not told to the player (D-20261126-16).
 M.CHANGE_NOTE = {
 	ja = "指数は毎回1900年から計算するので、セーブの途中で設定を変えると、物価と賃金はその設定で1900年から上がってきた値にすぐ置き換わります。",
 	en = "The indices are worked out from 1900, so changing the level in a running save replaces prices and wages at once with what that level gives from 1900.",
@@ -188,8 +189,9 @@ function M.levelText(level, lang)
 	return s
 end
 
--- Every level in order, "なし: 物価 年0%、賃金 年0%／…" style, for the
--- texts that list them all (feature descriptions, the mod.io page).
+-- Every level in order, "「なし」物価 年0%・賃金 年0%、…" style. Shown
+-- nowhere now: price_index's tooltip lists the levels a line each, its
+-- numbers held to M.rates by price_index_test.lua (D-20261229-01).
 function M.levelsText(lang)
 	local parts = {}
 	for i in ipairs(M.LEVELS) do

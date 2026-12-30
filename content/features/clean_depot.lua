@@ -16,8 +16,18 @@ local F = {}
 F.id = "clean_depot"
 F.name = { ja = "低公害型の車庫", en = "Clean depots" }
 F.description = {
-	ja = "道路（バス・トラック）・トラム・鉄道・船の車庫に、低公害型を追加する。1970年から建てられ、建設メニューで標準型の隣に並び、アイコンに緑の葉のバッジが付く。見た目と働きは標準型と同じで、公害と騒音が少なく、維持費が高い。標準型と、すでに建っている車庫はそのまま。建てた後に型は変えられない。飛行機は格納庫が空港のモジュールなので対象外。",
-	en = "Adds a clean type of the road (bus and truck), tram, rail and water depots. It can be built from 1970; in the build menu it sits next to the standard one, its icon marked with a green leaf. It looks and works like the standard depot but makes less pollution and noise and costs more upkeep. The standard type, and depots already built, stay as they are. The type cannot be changed once built. Aircraft are left out: their hangar is an airport module.",
+	ja = table.concat({
+		"低公害型の車庫を、道路・トラム・鉄道・船に追加します。",
+		"標準型より公害と騒音が少なく、維持費が高くなります。",
+		"1970年から建てられます。建設メニューの緑の葉のバッジが目印です。",
+		"詳しくは、AoM ウィンドウの「公害と産業」タブで見られます。",
+	}, "\n"),
+	en = table.concat({
+		"Adds clean depots for road, tram, rail and water.",
+		"They make less pollution and noise than the standard ones, but their upkeep is higher.",
+		"Available from 1970. Look for the green leaf badge in the build menu.",
+		"See the \"Pollution and industry\" tab of the AoM window for details.",
+	}, "\n"),
 }
 F.defaultEnabled = true
 

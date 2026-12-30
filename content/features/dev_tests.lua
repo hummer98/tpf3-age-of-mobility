@@ -9,7 +9,7 @@
 --   automated in-game test's frames of vehicle_emissions' shop rows
 --   (vehicle_emissions/store_test.lua); aom_store.state logs its record
 --   with the tools off as well,
--- - aom_window.show with tab / page / from / open, or a decade with from /
+-- - aom_window.show with tab / page / from / open / record, or a decade with from /
 --   open: the test views; aom_window.show
 --   with { event = "strawberries", test = true }: the strawberry event's
 --   window at any time (aom_window/events.lua), nothing marked seen,
@@ -44,6 +44,17 @@
 --   pyramid one step higher, its unlock at the next month's look), and
 --   industry_unlock.level_test ({ town, level }: a town's level raised
 --   through base's own experience event), sent as game script events.
+-- - heritage_train's test events heritage_train.add_months ({ id, months }),
+--   heritage_train.place and heritage_train.reset, sent as game script events, and
+--   heritage_train.petition_test ({ act = "open" / "keep" / "force" /
+--   "close" }), a react event: the petition's clicks.
+-- - expo's test events expo.offer ({ town }), expo.opens_in and
+--   expo.closes_in ({ months }), expo.finish_site and expo.allow_cars
+--   ({ on }), sent as game script events, and expo.offer_test ({ act =
+--   "open" / "accept" / "decline" / "close", sample }), a react event: the
+--   offer's window and its clicks. Each with kind, which event it is for;
+--   the papers are aom_window.show's ({ event = "expo_open" ..., test =
+--   true, values }) (docs/expo_ingame.md).
 -- Not behind it: aom_window.hide, the test hide (aom_window/window.script.lua
 -- hideAll). It only closes the AoM windows, marking nothing, so an
 -- automated in-game test on a map loaded without the tools can still clear
@@ -60,8 +71,14 @@ local F = {}
 F.id = "dev_tests"
 F.name = { ja = "開発用の試験の機能", en = "Development test tools" }
 F.description = {
-	ja = "開発用。外部のツールから送る試験用のイベント（AoM ウィンドウの試験の表示、産業の在庫の試験、いちごの手動の配置など）、試験用のログ（折りたたみのクリックごとの行、読み込み後の費用の記録の調べ）、各機能の開発用の設定（排出の係数の試験、速達性の計算方式「全数」、いちごの町ウィンドウのセクション）を有効にします。ふだんのプレイではオフのままにしてください。",
-	en = "Development only. Enables the test events sent from outside tools (the AoM window's test views, the industry stock test, placing strawberries by hand, ...), the test log lines (one per fold click, the check of the cost bookings after a load) and the features' development settings (the emission factor test, the trip speed \"Full\" method, the strawberry town window section). Leave it off for normal play.",
+	ja = table.concat({
+		"開発用です。試験用のイベント・ログ・設定を有効にします。",
+		"ふだんのプレイでは、オフのままにしてください。",
+	}, "\n"),
+	en = table.concat({
+		"For development. Enables test events, logs and settings.",
+		"Leave it off for normal play.",
+	}, "\n"),
 }
 F.defaultEnabled = false
 

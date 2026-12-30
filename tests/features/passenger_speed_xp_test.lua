@@ -2037,19 +2037,16 @@ end)
 T.test("texts: the description and the method tooltip speak of arrivals from other towns only (D-20261126-04)", function()
 	local F = f.F or f
 	local d = F.description
-	T.truthy(d.ja:find("ほかの町から公共交通で着いた住民", 1, true), "ja: from other towns")
+	T.truthy(d.ja:find("ほかの町から公共交通で来る旅客が期待速度より速く着くほど", 1, true), "ja: from other towns, faster than expected")
+	T.truthy(d.en:find("passengers from other towns arrive by public transport", 1, true), "en: from other towns")
 	-- the in-town sentence went (D-20261126-13): "from other towns" says it
 	T.eq(d.ja:find("同じ町の中の移動", 1, true), nil, "ja: no in-town sentence")
-	-- "faster than the expected speed", not a ratio (D-20261126, aom-design)
-	T.truthy(d.ja:find("直近12か月の平均で、着く速さが期待速度を上回る町ほど", 1, true), "ja: faster than expected")
-	T.truthy(d.ja:find("期待速度の2倍で最大です", 1, true), "ja: the most at twice")
-	T.eq(d.ja:find("比が1を超え", 1, true), nil)
-	T.eq(d.ja:find("市内と市外で別", 1, true), nil)
-	T.truthy(d.en:find("arriving by public transport from another town", 1, true), "en: from another town")
 	T.eq(d.en:find("Trips within one town", 1, true), nil, "en: no in-town sentence")
-	T.truthy(d.en:find("Towns faster than the expected speed over the last 12 months", 1, true), "en: faster than expected")
-	T.eq(d.en:find("ratio", 1, true), nil)
-	T.eq(d.en:find("separate for trips in and between towns", 1, true), nil)
+	-- the most and where it is reached are the model's
+	local tuning = require("hummer_age_of_mobility::/features/passenger_speed_xp/model.lua").TUNING
+	T.eq(tuning.ratioFull, 2)
+	T.truthy(d.ja:find("期待速度の" .. tuning.ratioFull .. "倍で最大の" .. tuning.maxMultiplier .. "倍です", 1, true), "ja: the most")
+	T.truthy(d.en:find("The most is x" .. tuning.maxMultiplier .. ", at twice the expected speed.", 1, true), "en: the most")
 	local tip = F.params[1].tooltip
 	T.truthy(tip.ja:find("市外から着いた住民を月約10人", 1, true), "ja tooltip")
 	T.truthy(tip.ja:find("市内の到着は数えるだけで読みません", 1, true), "ja tooltip: in town counted only")

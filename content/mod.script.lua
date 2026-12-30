@@ -11,7 +11,7 @@ end
 -- way, and so can every feature file and the index. This file is read
 -- fresh, so it holds the build id of the files it was generated with
 -- (tools/generate.lua; a hash, never edited by hand).
-local BUILD = "42741b51"
+local BUILD = "f1b068b5"
 
 -- everything this file calls in the core
 local NEEDED = { "loadFeatures", "options", "modParamsFrom", "loadConfigDict", "installModifiers", "runPreRun", "runPostRun", "describe" }
@@ -146,6 +146,13 @@ function data()
 		-- config rewrites (config_util, genericRep) go here, never in runFn:
 		-- from runFn they froze the simulation (2026-11-15)
 		postRunFn = function(_captureParams, second, third)
+			-- before the features and whatever they are set to: a heritage
+			-- train's display in a save needs its models. Caught here, not in
+			-- there: after an update that file may be an old one too
+			local ok, err = pcall(function()
+				require("hummer_age_of_mobility::/features/heritage_train/display/variants.lua").run()
+			end)
+			if not ok then say("heritage train display models not ready: " .. tostring(err)) end
 			local features, opts = prepare("postRunFn", second, third)
 			if not features then return end
 			local _, failed = core.runPostRun(features, opts, { configDict = core.loadConfigDict(second, third) })

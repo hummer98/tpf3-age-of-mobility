@@ -104,13 +104,41 @@ local function figures(b, p)
 	}
 end
 
--- the page; p: extras.lua popup's paper
-function M.paper(b, p)
-	local parts = {
-		box(b, "aom-xt-plate-row", row(b, { image(b, M.NAMEPLATE, "aom-xt-plate"), space(b, "aom-xt-spacer"), words(b, p.date, "aom-xt-date", "body") })),
+-- the nameplate with the day, and the double rule under it
+local function masthead(b, date)
+	return {
+		box(b, "aom-xt-plate-row", row(b, { image(b, M.NAMEPLATE, "aom-xt-plate"), space(b, "aom-xt-spacer"), words(b, date, "aom-xt-date", "body") })),
 		space(b, "aom-xt-rule, aom-xt-rule-top"),
 		space(b, "aom-xt-rule, aom-xt-rule-under"),
 	}
+end
+
+-- the page of the heritage train's petition (heritage_train/petition_ui.lua):
+-- the picture across it (none: no place for one), the headline, the train
+-- and its line. As high as what is on it (petition.css.lua aom-pt-paper).
+-- p: { date, picture, head, subhead, vehicle, line }; the big events' offers
+-- (expo/papers.lua) have a subhead, no train
+function M.petition(b, p)
+	local parts = masthead(b, p.date)
+	if p.picture then parts[#parts + 1] = photo(b, p, "front") end
+	parts[#parts + 1] = words(b, p.head, "aom-xt-headline", "title-1")
+	if p.subhead then parts[#parts + 1] = words(b, p.subhead, "aom-xt-subhead", "headline") end
+	for _, s in ipairs({ p.vehicle or false, p.line or false }) do
+		if s then parts[#parts + 1] = words(b, s, "aom-xt-text", "annotation") end
+	end
+	return box(b, "aom-xt-paper, aom-pt-paper", column(b, parts))
+end
+
+-- the page; p: extras.lua popup's paper
+function M.paper(b, p)
+	local parts = masthead(b, p.date)
+	-- no picture and no figures (the big events', expo/papers.lua): as high
+	-- as its words
+	if p.form == "words" then
+		parts[#parts + 1] = words(b, p.headline, "aom-xt-headline, aom-xt-words-first", "title-1")
+		parts[#parts + 1] = words(b, p.subhead, "aom-xt-subhead, aom-xt-words-last", "headline")
+		return box(b, "aom-xt-paper, aom-xt-page-words", column(b, parts))
+	end
 	local function add(x) parts[#parts + 1] = x end
 	if p.form == "front" then add(photo(b, p, "front")) end
 	add(words(b, p.headline, "aom-xt-headline", "title-1"))

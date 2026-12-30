@@ -128,6 +128,18 @@ T.test("gui events: every name sent with fireGuiScriptEvent is in some feature's
 		local lit = expr:match('^"([^"]+)"$')
 		if lit then out[#out + 1] = lit; return out end
 		local x, y = expr:match("^([%w_]+)%.([%w_]+)$")
+		if x and src:find("local%s+" .. esc(x) .. "[%w_, ]*=%s*spec%." .. esc(x) .. "[^%w_]") then
+			-- a module that comes with M.new's spec: of each file that makes one
+			local n, q = 0, io.popen('cd "' .. T.root .. '" && grep -rlE "\\b' .. x .. ' = [a-z]+, name = " content --include=*.lua')
+			for path in q:lines() do
+				local s = read(T.root .. "/" .. path)
+				n = n + 1
+				resolve(s, s:match("%f[%w_]" .. esc(x) .. " = (%l+), name = ") .. "." .. y, depth + 1, out)
+			end
+			q:close()
+			T.truthy(n >= 2, "the specs found: " .. n)
+			return out
+		end
 		if x then
 			local mod = src:match("local%s+" .. esc(x) .. "%s*=%s*require%s*%(?%s*\"hummer_age_of_mobility::/([^\"]+)\"")
 			local v = mod and field(read(T.root .. "/content/" .. mod), y) or field(src, y)

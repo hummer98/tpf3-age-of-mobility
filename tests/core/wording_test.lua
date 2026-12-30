@@ -168,8 +168,6 @@ T.test("wording: no vanilla \"boosted\" label on the mod.io page; the reviewed r
 		T.eq(s:find(w, 1, true), nil, w)
 	end
 	local ps = T.feature("passenger_speed_xp").description
-	T.truthy(ps.ja:find("旅客の少ない町は、測れる人数が少ないので、ボーナスが弱まります。", 1, true))
-	T.truthy(ps.en:find("Towns with few passengers have fewer to measure, so the bonus is weaker.", 1, true))
 	T.eq(ps.ja:find("抜き取って", 1, true), nil)
 end)
 

@@ -133,7 +133,9 @@ local function mockWindows()
 	local W = { added = {}, removed = 0, front = 0 }
 	W.api = {
 		addSingletonWindow = function(recipe, params) W.added[#W.added + 1] = { recipe = recipe, params = params } end,
-		moveSingletonWindowToFront = function() W.front = W.front + 1 end,
+		moveSingletonWindowToFront = function() W.front, W.frontKey = W.front + 1, nil end,
+		addWindow = function(recipe, key, params) W.added[#W.added + 1] = { recipe = recipe, key = key, params = params } end,
+		moveWindowToFront = function(_, key) W.front, W.frontKey = W.front + 1, key end,
 		removeAllWindows = function() W.removed = W.removed + 1 end,
 	}
 	return W
@@ -2704,7 +2706,7 @@ T.test("wording: vanilla (not the base game), from home to destination, vanilla'
 	local withLabel = view.snapshot(input({ isOn = function() return true end,
 		optionLabel = function(id, key) return id .. "." .. key end }))
 	local lt = ruleText(tabByKey(withLabel, "economy"), "vehicle_lifespans")
-	T.truthy(lt:find("鉄道の車両の耐用年数→最低vehicle_lifespans.rail_yearsです", 1, true), lt)
+	T.truthy(lt:find("鉄道の車両と、トラムの動力のない車両の耐用年数→最低vehicle_lifespans.rail_yearsです", 1, true), lt)
 	-- the order: rail, then the others; no row that only says "as in vanilla"
 	local a1, a2 = lt:find("鉄道の車両", 1, true), lt:find("船・飛行機", 1, true)
 	T.truthy(a1 < a2, lt)
@@ -5620,7 +5622,7 @@ T.test("values heading: shown only when a value row follows it", function()
 	local ship = tabByKey(view.snapshot(input({ year = 1975, isOn = function(id) if id == "ship_rework" then return true end return nil end })), "economy")
 	T.eq(nowHeads(ship), 0, "ship_rework alone")
 	T.eq(#blocks(ship, "values"), 0)
-	T.eq(headings(ship), "背景|この画面の機能")
+	T.eq(headings(ship), "背景|この MOD での決まり|この画面の機能")
 	-- only rank_fare_off, on or off: none either
 	for _, on in ipairs({ true, false }) do
 		local rf = tabByKey(view.snapshot(input({ year = 1975, isOn = function(id) if id == "rank_fare_off" then return on end return nil end })), "economy")
@@ -6093,6 +6095,60 @@ T.test("test view: show { tab, from, open } opens the window there; a tab click 
 	-- not a test event: no tab, an odd tab type; the welcome and decades as before
 	T.eq(pcall(w.R.fire, view.EV_SHOW, { tab = 5 }), true)
 	T.eq(pcall(w.R.fire, view.EV_SHOW, "odd"), true)
+end)
+
+T.test("test view: show { tab = \"stats\", record } names the top speed's line and stations; gone with the tab, the close or the next view; the save as it was", function()
+	local w = game(1985)
+	w.state.data.f.aom_window.company = { speed = { kmh = 287.4, y = 1980, line = "Main line", name = "Train" } }
+	local t = w.ui()
+	t.reset()
+	w.tick()
+	w.R.render("AoM_Button")
+	local saved = w.state.data.f.aom_window.company
+	local function line()
+		w.R.render("AoM_Window", {})
+		for _, fn in ipairs(w.R.mounts) do fn() end
+		local r = tabByKey(t.state().snap, "stats").records
+		T.truthy(hasText(w.R.render("AoM_Window", {}).content, r.items[1].line))
+		return r.items[1].line
+	end
+	w.R.fire(view.EV_SHOW, { tab = "stats", record = { line = "東西本線", from = "新大阪", to = "岡山" } })
+	T.eq(line(), "東西本線（新大阪 → 岡山）")
+	w.R.fire(view.EV_SHOW, { tab = "stats", record = { line = "L", from = 5, to = {} } })
+	T.eq(line(), "L", "what is no text is left out")
+	w.R.fire(view.EV_SHOW, { tab = "stats", record = "odd" })
+	T.eq(line(), "Main line")
+	w.R.fire(view.EV_SHOW, { tab = "stats", record = { line = "L", from = "A", to = "B" } })
+	T.eq(line(), "L（A → B）")
+	w.R.fire(view.EV_SHOW, { tab = "stats" })
+	T.eq(line(), "Main line", "the next view without one")
+	-- a tab turned by the player, the close, and the window gone without one
+	-- (all closed at once, a load) end it too
+	for _, how in ipairs({ "tab", "close", "unmount" }) do
+		w.R.fire(view.EV_SHOW, { tab = "stats", record = { line = "L", from = "A", to = "B" } })
+		T.eq(line(), "L（A → B）")
+		if how == "tab" then
+			winTabs(w.R.render("AoM_Window", {})).onValueChange("growth")
+		elseif how == "close" then
+			t.close()
+		else
+			for _, fn in ipairs(w.R.unmounts) do fn() end
+		end
+		t.open("stats")
+		T.eq(line(), "Main line", how)
+	end
+	T.eq(w.state.data.f.aom_window.company, saved)
+	T.eq(saved.speed.from, nil); T.eq(saved.speed.line, "Main line")
+	-- whether the line and the stations fit in one row goes by the player's
+	-- text size
+	local long = ("a"):rep(50)
+	for class, one in pairs({ [0] = true, [2] = false }) do
+		api.util.getFontScaleClass = function() return class end
+		w.R.fire(view.EV_SHOW, { tab = "stats", record = { line = long, from = "A", to = "B" } })
+		T.eq(line(), one and long .. "（A → B）" or long, "text size " .. class)
+		t.close()
+	end
+	api.util.getFontScaleClass = nil
 end)
 
 T.test("test view: show { tab = \"about\" } opens the About page with the mod's version; a click on the tag opens it too (D-20261118-22)", function()
@@ -6620,17 +6676,18 @@ local function groupOutline(groups)
 	return table.concat(out, "\n")
 end
 
-T.test("economy rules: four groups in the reader's order, sixteen rows, the costs and the fares open at first", function()
+T.test("economy rules: five groups in the reader's order, eighteen rows, the costs and the fares open at first", function()
 	local groups = ruleGroups(tabByKey(allSnap(), "economy"))
 	T.eq(groupOutline(groups), table.concat({
 		"#費用: 車両1台ごとの乗務員の固定費 / 客車と動力分散方式の車両 / 線路と道路の建設",
 		"#運賃: 会社のランクと運賃 / 旅客の運賃 / 乗り換え / 貨物の運賃 / 生鮮貨物",
-		"#車両の経年劣化と耐用年数: 耐用年数を過ぎた車両の運行費 / 耐用年数を過ぎた車両の公害と騒音 / 列車とトラムの経年劣化 / 鉄道の車両の耐用年数 / 船・飛行機・バスとトラックの耐用年数",
+		"#車両の経年劣化と耐用年数: 耐用年数を過ぎた車両の運行費 / 耐用年数を過ぎた車両の公害と騒音 / 列車とトラムの経年劣化 / 鉄道の車両と、トラムの動力のない車両の耐用年数 / 船・飛行機・バスとトラックの耐用年数",
 		"#物価: 物価指数 / 銀行の融資 / ゲームプレイ設定の「インフレ」",
+		"#船と港: 船の運行費 / 漁場",
 	}, "\n"))
 	local open = {}
 	for i, g in ipairs(groups) do open[i] = tostring(g.open) end
-	T.eq(table.concat(open, " "), "true true false false")
+	T.eq(table.concat(open, " "), "true true false false false")
 	-- the hints: the line balance, the crew cost, the ageing
 	local hints = blocks(tabByKey(allSnap(), "economy"), "hint")
 	T.eq(#hints, 3)
@@ -6654,9 +6711,9 @@ T.test("economy rules: every row's numbers filled, from the settings' labels and
 	local want = {
 		ja = { ["車両1台ごとの乗務員の固定費"] = "^年[%d,]+", ["客車と動力分散方式の車両"] = "の60%%は", ["旅客の運賃"] = "（500 ?m）", ["貨物の運賃"] = "（0%.5 ?km ?分）",
 			["生鮮貨物"] = "（最大×1%.3）", ["耐用年数を過ぎた車両の運行費"] = "3%%ずつ増えます（10年で1%.3倍、20年で1%.6倍）",
-			["耐用年数を過ぎた車両の公害と騒音"] = "公害は10年で2倍、騒音は5年で1%.25倍", ["鉄道の車両の耐用年数"] = "^最低35 ?年です$", ["銀行の融資"] = "およそ50%%" },
+			["耐用年数を過ぎた車両の公害と騒音"] = "公害は10年で2倍、騒音は5年で1%.25倍", ["鉄道の車両と、トラムの動力のない車両の耐用年数"] = "^最低35 ?年です$", ["銀行の融資"] = "およそ50%%" },
 		en = { ["Each vehicle's crew cost"] = "^[%d,]+ a year", ["Passenger wagons and multiple units"] = "^60%% of", ["Passenger fares"] = "%(500 m%)", ["Cargo fares"] = "worth 0%.5 km of distance",
-			["Perishable cargo"] = "%(up to x1%.3%)", ["Lifespan of rail vehicles"] = "^At least 35 years$", ["Bank loans"] = "about 50%%" },
+			["Perishable cargo"] = "%(up to x1%.3%)", ["Lifespan of rail vehicles and unpowered tram cars"] = "^At least 35 years$", ["Bank loans"] = "about 50%%" },
 	}
 	for _, lang in ipairs({ "ja", "en", "de" }) do
 		local snap = allSnap({ lang = lang, isOn = function(id) return on[id] end, optionLabel = label(lang), tr = function(id, key, fb) return tr(id, key, fb, lang) end })
@@ -6684,7 +6741,8 @@ T.test("economy rules: a feature out of the mod takes only its own rows; switche
 		cargo_base_fare = { "貨物の運賃" },
 		cargo_freshness = { "生鮮貨物" },
 		vehicle_aging = { "耐用年数を過ぎた車両の運行費", "耐用年数を過ぎた車両の公害と騒音", "列車とトラムの経年劣化" },
-		vehicle_lifespans = { "鉄道の車両の耐用年数", "船・飛行機・バスとトラックの耐用年数" },
+		vehicle_lifespans = { "鉄道の車両と、トラムの動力のない車両の耐用年数", "船・飛行機・バスとトラックの耐用年数" },
+		ship_rework = { "船の運行費", "漁場" },
 	}
 	local function conds(tab)
 		local t = {}
@@ -7474,7 +7532,7 @@ T.test("pollution rules: every row's numbers filled, from the settings' labels a
 		end
 	end
 	local want = {
-		ja = { ["車両の駆動方式と年式"] = "（全体の倍率 ×1%.0）$", ["駅・停留所・ターミナル"] = "バニラの ×0%.25 で", ["低公害型のメンテナンス設備（道路・鉄道）"] = "標準型の ×0%.2 です", ["低公害型のメンテナンス設備（船）"] = "標準型の ×0%.3 で",
+		ja = { ["車両の駆動方式と年式"] = "（全体の倍率 ×1%.0）$", ["駅・停留所・ターミナル"] = "バニラの ×0%.25 で", ["低公害型のメンテナンス設備（道路・鉄道）"] = "標準型の ×0%.2 で、", ["低公害型のメンテナンス設備（船）"] = "標準型の ×0%.3 で",
 			["低公害型の車庫"] = "標準型の ×0%.3 で", ["PCC 型のトラム（ピッツバーグ鉄道 1643形・Toronto PCC A-7・タトラ T4）"] = "さらに ×0%.75 になります$",
 			["増産と公害"] = "レベル1で ×1%.75、レベル7で ×12 です", ["産業の自動拡張"] = "（今は「バニラと同じ（0%.5年ごと）」）", ["産業の誘致"] = "30〜45 日ほどで",
 			["次の誘致"] = "建ってから 5 年たつと.*生産能力の 4 年分", ["原料産業の食料"] = "年 15・30・45・60・90・120・195 です", ["原料産業の労働者の定員"] = "30・40・50・60・80・100・150人（バニラは 20人）" },
@@ -9718,24 +9776,27 @@ end)
 -- the growth tab's rules in the reader's order (D-20261225-12)
 ------------------------------------------------------------------------
 
-T.test("growth rules: four groups in the reader's order, ten rows; a feature out of the mod or off", function()
+T.test("growth rules: four groups in the reader's order, eleven rows; a feature out of the mod or off", function()
 	local G1 = "#町の育ち方（バニラと同じ）: 町の権限と成長"
 	local G2 = "#この MOD で町の成長に加わるもの: "
 	local FAST, RICH, POL = "速達性", "豊かさ（Lv12 以上の町）", "公害の評価"
-	local G3 = "#生鮮貨物: 生鮮貨物（期限の短い貨物） / 町へ早く届ける / 割増と経験値の付く個数"
+	local G3 = "#生鮮貨物: 生鮮貨物（期限の短い貨物） / 町へ早く届ける / いちごの期限 / 割増と経験値の付く個数"
 	local G4 = "#需要と産業の解禁: "
 	local LATE, PYR = "Lv12 以降の需要", "町のピラミッド / 解禁された貨物の需要"
 	local function lines(...) return table.concat({ ... }, "\n") end
 	local function tab(id, state) return tabByKey(cargoSnap({ isOn = function(x) if x == id then return state end return true end }), "growth") end
 	local all = lines(G1, G2 .. FAST .. " / " .. RICH .. " / " .. POL, G3, G4 .. LATE .. " / " .. PYR)
 	T.eq(rulesOutline(tab()), all)
-	T.eq(#blocks(tab(), "rule"), 10)
+	T.eq(#blocks(tab(), "rule"), 11)
+	-- the strawberries' row only while they are on: off, the map has none
+	local plain = all:gsub(" / いちごの期限", "")
+	T.eq(rulesOutline(tab("strawberries", nil)), plain); T.eq(rulesOutline(tab("strawberries", false)), plain)
 	-- not in the mod: its own rows go, an empty group with them
 	local gone = {
 		passenger_speed_xp = lines(G1, G2 .. RICH .. " / " .. POL, G3, G4 .. LATE .. " / " .. PYR),
 		prosperity_xp = lines(G1, G2 .. FAST .. " / " .. POL, G3, G4 .. LATE .. " / " .. PYR),
 		exposure_pollution_rating = lines(G1, G2 .. FAST .. " / " .. RICH, G3, G4 .. LATE .. " / " .. PYR),
-		cargo_freshness = lines(G1, G2 .. FAST .. " / " .. RICH .. " / " .. POL, G4 .. LATE .. " / " .. PYR),
+		cargo_freshness = lines(G1, G2 .. FAST .. " / " .. RICH .. " / " .. POL, "#生鮮貨物: いちごの期限", G4 .. LATE .. " / " .. PYR),
 		late_level_demands = lines(G1, G2 .. FAST .. " / " .. RICH .. " / " .. POL, G3, G4 .. PYR),
 		industry_unlock = lines(G1, G2 .. FAST .. " / " .. RICH .. " / " .. POL, G3, G4 .. LATE),
 	}
@@ -9791,18 +9852,18 @@ T.test("growth rules: the numbers written in the rows are the models' and the se
 	T.eq(default("cargo_freshness", "xp_max"), most, "one number for both")
 	has("tab_growth_r6_res", "最大の×" .. most .. "、", "at its best, x" .. most .. ",")
 	T.eq(default("cargo_freshness", "full_at"), 0.5); has("tab_growth_r6_res", "期限の半分以上を残して", "With half or more of the deadline left")
-	T.eq(default("cargo_freshness", "cap"), 1); has("tab_growth_r7_res", "直近" .. fm.WINDOW .. "か月の需要の量まで", "up to the demand over the last " .. fm.WINDOW .. " months")
+	T.eq(default("cargo_freshness", "cap"), 1); has("tab_growth_r8_res", "直近" .. fm.WINDOW .. "か月の需要の量まで", "up to the demand over the last " .. fm.WINDOW .. " months")
 	-- the demand slots: vanilla's last at level 11, then every 2 levels from
 	-- 12 on, the setting by its name
 	local rules = require "hummer_age_of_mobility::/features/industry_unlock/rules.lua"
 	local last = 0
 	for _, stages in pairs(rules.BASE_STAGES) do for _, lv in ipairs(stages) do last = math.max(last, lv) end end
 	local step, name = default("late_level_demands", "step"), nil
-	has("tab_growth_r8_cond", "Lv" .. default("late_level_demands", "first") .. " 以降", "from level " .. default("late_level_demands", "first") .. " on")
-	has("tab_growth_r8_res", "Lv" .. last .. " で止まる", "stop at level " .. last .. " in vanilla")
-	has("tab_growth_r8_res", step .. "レベルごと（初期設定）", "every " .. step .. " levels (default setting)")
+	has("tab_growth_r9_cond", "Lv" .. default("late_level_demands", "first") .. " 以降", "from level " .. default("late_level_demands", "first") .. " on")
+	has("tab_growth_r9_res", "Lv" .. last .. " で止まる", "stop at level " .. last .. " in vanilla")
+	has("tab_growth_r9_res", step .. "レベルごと（初期設定）", "every " .. step .. " levels (default setting)")
 	for _, p in ipairs(T.feature("late_level_demands").params) do if p.key == "last" then name = p.name end end
-	has("tab_growth_r8_res", "「" .. name.ja .. "」", '"' .. name.en .. '"')
+	has("tab_growth_r9_res", "「" .. name.ja .. "」", '"' .. name.en .. '"')
 	-- "one big town alone is not enough", "vehicles come last" (tier 4)
 	for h = rules.FIRST, rules.LAST do
 		T.truthy(rules.CONFIG.heights[h][2] > 1, "height " .. h .. " asks for a second town")
@@ -11515,22 +11576,21 @@ T.test("economy hints: the first one names the statistics tab as it is labelled,
 	T.eq(n, 13)
 end)
 
-T.test("statistics card: the 12 months before never leave a sign at the end of a line, in any language and font size", function()
+T.test("statistics card: the 12 months before keep their amount whole on a line, in any language and font size", function()
 	local stats = require "hummer_age_of_mobility::/features/aom_window/stats.lua"
 	local statsView = require "hummer_age_of_mobility::/features/aom_window/stats_view.lua"
 	local l10n = require "hummer_age_of_mobility::/core/l10n.lua"
 	local prev = stringsOf("hummer_age_of_mobility_aom_window__s__stats_prev")
 	local room = windowCss()["Window!aom-window TextView!aom-stat-top-note"].maxSize[1]
-	local MINUS = "\226\136\146"
-	-- (the minus sign is not in the table here)
-	local function px(s, lang) return textPx((s:gsub(MINUS, "+"):gsub("%s+$", "")), lang) end
-	-- as the game breaks (nl at the large font, 2026-12-25): after a space,
-	-- and between a sign and a "$"
+	local function px(s, lang) return textPx((s:gsub("%s+$", "")), lang) end
+	-- as the game breaks (its ICU 61's line rules): after a space, between a
+	-- sign before a "$" and the "$" (nl at the large font, 2026-12-25), after
+	-- a hyphen before a letter, not between "$-" and a figure
 	local function linesOf(s, lang, width)
 		local out = {}
 		for para in (s .. "\n"):gmatch("(.-)\n") do
 			local line = ""
-			para = para:gsub(MINUS .. "%$", MINUS .. "\1$"):gsub("%+%$", "+\1$"):gsub(" ", " \1")
+			para = para:gsub("\226\136\146%$", "\226\136\146\1$"):gsub("([%+%-])%$", "%1\1$"):gsub("%-(%a)", "-\1%1"):gsub(" ", " \1")
 			for p in (para .. "\1"):gmatch("(.-)\1") do
 				if line ~= "" and px(line .. p, lang) > width then out[#out + 1], line = line, "" end
 				line = line .. p
@@ -11549,7 +11609,7 @@ T.test("statistics card: the 12 months before never leave a sign at the end of a
 				before.income, before.cost, before.balance = v, v, x
 				local card = statsView.model(snap, lang, function(k) return k == "stats_prev" and prev[lang] or k end).card.all
 				-- the words as they are, whatever the break
-				for i, m in ipairs({ stats.money(x, lang, true), stats.money(v, lang), stats.money(v, lang) }) do
+				for i, m in ipairs({ stats.money(x, lang), stats.money(v, lang), stats.money(v, lang) }) do
 					T.eq((card[i].sub:gsub("\n", " ")), view.fill(prev[lang], m), lang)
 					T.eq(card[i].sub:find("\n", 1, true) ~= nil, card[1].sub:find("\n", 1, true) ~= nil, lang .. ": the three alike")
 				end
@@ -11557,12 +11617,14 @@ T.test("statistics card: the 12 months before never leave a sign at the end of a
 				for _, font in ipairs({ 12, 15, 17 }) do
 					local width = room * BODY_LARGE_PX / font
 					for i = 1, 3 do
+						local whole, amount = false, stats.money(i == 1 and x or v, lang)
 						for _, l in ipairs(linesOf(card[i].sub, lang, width)) do
 							T.truthy(px(l, lang) <= width, lang .. " " .. font .. ": " .. l)
-							T.truthy(not (l:find("%+%s*$") or l:find(MINUS .. "%s*$")), lang .. " " .. font .. ": a sign left behind: " .. l)
+							whole = whole or l:find(amount, 1, true) ~= nil
 						end
+						T.truthy(whole, lang .. " " .. font .. ": the amount in two: " .. card[i].sub)
 					end
-					oneLine = oneLine and px(view.fill(prev[lang], stats.money(x, lang, true)), lang) <= width
+					oneLine = oneLine and px(view.fill(prev[lang], stats.money(x, lang)), lang) <= width
 				end
 			end
 		end
@@ -12105,48 +12167,37 @@ T.test("U8 the statistics tab's cards: the card on top the page's width, two hal
 		end
 		T.eq(w("TextView!aom-stat-t3-name-" .. size).maxSize[1], w("TextView!aom-stat-t3-name-" .. size, "!font-large ").maxSize[1])
 	end
-	-- its number columns hold their header and an amount below a billion
-	-- (text_fit's measure; the CJK languages' font is narrower than ours
-	-- here, theirs are left out)
+	-- the number columns hold their header and an amount up to 999 billion,
+	-- with its sign, at every font size, in every language (text_fit's
+	-- measure, Chinese and Korean at the size they are drawn at); the
+	-- vehicles' four digits (not in the CJK languages: three), the card's
+	-- amount at its largest font (title-1, 34 at the large one)
 	do
 		local stats = require "hummer_age_of_mobility::/features/aom_window/stats.lua"
 		local head = {}
 		for _, k in ipairs({ "vehicles", "income", "expenses", "balance" }) do head[k] = stringsOf("hummer_age_of_mobility_aom_window__s__stats_col_" .. k) end
-		local checked = 0
 		for _, lang in ipairs(l10n.LANGS) do
-			if not FONT_OF[lang] then
-				checked = checked + 1
-				-- (the minus sign and the narrow space are not in the table here)
-				local function px(s) return textPx((s:gsub("\226\136\146", "+"):gsub("\226\128\175", "\194\160")), lang) end
-				local amount, signed = 0, 0
-				for _, v in ipairs({ 999e6, 99.9e6, 9.99e6, 999e3, 99.9e3 }) do
-					amount, signed = math.max(amount, px(stats.money(v, lang))), math.max(signed, px(stats.money(v, lang, true)))
-				end
-				for font, scale in pairs({ ["!font-small "] = 14 / 19, ["!font-medium "] = 17 / 19, ["!font-large "] = 1 }) do
-					local function col(c) return w("TextView!aom-stat-t3-" .. c .. "-" .. statsView.lineSize(lang), font).maxSize[1] end
-					local function fits(c, need, what) T.truthy(col(c) >= need * scale, string.format("%s %s%s: %d for %.1f", lang, font, what, col(c), need * scale)) end
-					fits("veh", px(head.vehicles[lang]), "vehicles"); fits("veh", px("9999"), "9999 vehicles")
-					fits("num", px(head.income[lang]), "income"); fits("num", px(head.expenses[lang]), "expenses"); fits("num", amount, "an amount")
-					fits("signed", px(head.balance[lang]), "balance"); fits("signed", signed, "a signed amount")
-					-- a billion and up to 9.9 of them where it is written smaller
-					-- (base's font-scale-annotation: 12, 15, 17), what is rounded up
-					-- to one too
-					if lang == "es" or lang == "ru" then
-						local small = ({ ["!font-small "] = 12 / 14, ["!font-medium "] = 15 / 17, ["!font-large "] = 17 / 19 })[font]
-						for _, v in ipairs({ 999.6e6, 1.42e9, 9.9e9, 9.994e9 }) do
-							for _, x in ipairs({ v, -v }) do
-								local s, mark = stats.lineMoney(x, lang, true)
-								T.eq(mark, true)
-								fits("signed", px(s) * small, s)
-								if x > 0 then fits("num", px((stats.lineMoney(x, lang))) * small, s) end
-							end
-						end
-					end
-				end
-				T.truthy(w("TextView!aom-stat-share").maxSize[1] >= px(require("hummer_age_of_mobility::/core/number.lua").percent(100, lang)), lang .. ": 100%")
+			-- (the narrow space is not in the table here)
+			local function px(s, size)
+				return textWidth.px((s:gsub("\226\128\175", "\194\160")), lang, textWidth.drawnSize(size, lang))
 			end
+			for font, size in pairs({ ["!font-small "] = 14, ["!font-medium "] = 17, ["!font-large "] = 19 }) do
+				local function fits(sel, s)
+					local have = w("TextView!aom-stat-" .. sel, font) or w("TextView!aom-stat-" .. sel)
+					T.truthy(have.maxSize[1] >= px(s, size), string.format("%s %s%s: %d for %.1f (%s)", lang, font, sel, have.maxSize[1], px(s, size), s))
+				end
+				local t3 = "-" .. statsView.lineSize(lang)
+				fits("t3-veh" .. t3, head.vehicles[lang]); fits("t3-veh" .. t3, FONT_OF[lang] and "999" or "9999")
+				fits("t3-num" .. t3, head.income[lang]); fits("t3-num" .. t3, head.expenses[lang]); fits("t3-signed" .. t3, head.balance[lang])
+				for _, v in ipairs({ 999e9, 99.9e9, 9.99e9, 999e6, 99.9e6, 9.99e6, 999e3, 99.9e3, 9.99e3, 999 }) do
+					local plain, signed = stats.money(v, lang), stats.money(-v, lang)
+					fits("t3-num" .. t3, plain); fits("t3-signed" .. t3, signed)
+					fits("t1-num", plain); fits("t1-signed", signed); fits("num", signed)
+				end
+				fits("share", require("hummer_age_of_mobility::/core/number.lua").percent(100, lang))
+			end
+			T.truthy(w("TextView!aom-stat-top-value").maxSize[1] >= px(stats.money(-99.9e9, lang), 34), lang .. ": the card")
 		end
-		T.eq(checked, 9, "the languages in the Latin and Cyrillic letters")
 	end
 	T.eq(w("ImageView!aom-stat-t3-icon").size[1], 24)
 	T.truthy(w("TextView!aom-stat-msg").maxSize[1] <= rowInner(480))
@@ -12524,3 +12575,1215 @@ T.test("regression (2026-12-18, D-20261117-45): page turning - a greyed Back / N
 	bt[1].onClick()
 	T.eq(#turned, 1)
 end)
+
+------------------------------------------------------------------------
+-- the heritage train's petition (heritage_train/petition_window.lua): its
+-- window among the others, its buttons, the era tab's row
+------------------------------------------------------------------------
+do
+	local HT = "hummer_age_of_mobility::/features/heritage_train/"
+	local petition = require(HT .. "petition.lua")
+	local petitionUi = require(HT .. "petition_ui.lua")
+	local heritage = T.feature("heritage_train")
+	-- the big events' offers have the same window (expo/offer_window.lua)
+	local offers = require "hummer_age_of_mobility::/features/expo/papers.lua"
+	local eventKinds = require "hummer_age_of_mobility::/features/expo/kinds.lua"
+	local PRICE = 1200000
+
+	-- a game in which the train was given up; o: slice fields; opts: game's;
+	-- also: another feature
+	local function petitionGame(o, opts, also)
+		local w = game(1983, { heritage, also }, opts)
+		w.balance = 5000000
+		api.engine.util.finance = { getPlayersBalance = function() return w.balance end }
+		api.engine.util.getCalendarDate = function() return { year = 1983, month = 3, day = 10 } end
+		api.util.formatMoney = function(v) return "$" .. v end
+		api.type.enum.DateFormat = { LONG = "long" }
+		api.type.Date = { new = function(y, m, d) return { y = y, m = m, d = d } end }
+		api.type.Vec3f = { new = function() return {} end }
+		api.type.JournalEntry = { Type = { OTHER = "other" }, new = function() return { category = {} } end }
+		api.cmd.makeJournalBookAssetCmd = function(_, entry) return { kind = "book", amount = entry.amount } end
+		w.models = { ["loco.mdl"] = { name = "Loco", icon3d = "loco3d.tga" } }
+		api.res.modelRep = { find = function(n) w.asked = n return w.models[n] and 1 or -1 end,
+			get = function() return { metadata = { description = w.models[w.asked] } } end }
+		w.add(70, "TOWN", { developmentActive = true })
+		w.modules["/game_mechanics/towns/town_util.tl"] = { externalGetTownState = function() return {} end, getRatingSensitivity = function() return 1 end }
+		local s = { phase = "choice",
+			train = { id = 10, num = 1, lead = "loco.mdl", bought = 5, parts = "", line = 50, months = 150, lineName = "Line One", town = 70, townName = "Aytown" },
+			given = { how = "sold", price = PRICE, date = { y = 1983, m = 3, d = 10 }, display = { lead = "loco.mdl" } } }
+		for k, v in pairs(o or {}) do s[k] = v end
+		w.state.data = w.state.data or { f = {}, v = {} }
+		w.state.data.f.heritage_train, w.state.data.v.heritage_train = s, 1
+		-- (no decade of its own due)
+		w.state.data.f.aom_window = w.state.data.f.aom_window or {}
+		w.state.data.f.aom_window.seen = 2100
+		w.state.data.f.aom_window.hintsOn = false
+		return w
+	end
+
+	local function start(w)
+		local t = w.ui()
+		w.t = t
+		w.R.render("AoM_Button", {})
+		w.frame()
+		w.R.render("AoM_Button", {})
+		w.R.runJoins()
+		return t
+	end
+	local function added(w)
+		local n = 0
+		for _, a in ipairs(w.W.added) do if a.recipe.recipe == "AoM_Petition" then n = n + 1 end end
+		return n
+	end
+	local function render(w) return w.R.render("AoM_Petition", {}) end
+	local function buttons(tree)
+		local out = {}
+		eachWidget(tree.content, function(x) if x.w == "Button" then out[#out + 1] = x end end)
+		return out[1], out[2], #out
+	end
+	-- the commands the clicks sent go to the game script, and its updates run.
+	-- Returns how many there were, the window's own asking (LOOK) left out
+	local function deliver(w)
+		local from = #w.sent + 1
+		w.R.runJoins()
+		local n = 0
+		for i = from, #w.sent do
+			local c = w.sent[i]
+			if c.id == petition.UI_ID then
+				if c.name ~= petition.LOOK then n = n + 1 end
+				w.script().handleEvent(nil, w.state, c.src, c.id, c.name, c.p)
+			end
+		end
+		for _ = 1, 10 do w.script().update(nil, w.state, 0) end
+		return n
+	end
+	local function booked(w)
+		local n = 0
+		for _, c in ipairs(w.sent) do if c.kind == "book" then n = n + 1 end end
+		return n
+	end
+
+	T.test("petition: opens by itself once, drawn whole at once, with its x; the texts and the picture on it", function()
+		local w = petitionGame()
+		start(w)
+		T.eq(added(w), 1)
+		for _ = 1, 5 do w.frame() end
+		T.eq(added(w), 1)
+		local win = render(w)
+		T.eq(win.w, "Window"); T.eq(win.closable, true); T.eq(win.title, "署名運動")
+		T.truthy(hasClass(win, "aom-era-window")); T.eq(hasClass(win, "no-close-button"), false)
+		for _, s in ipairs({ "Aytownで署名運動", "あの列車を残してほしい", "Loco", "Line One", "路線「Line One」を12年走り続けた列車が、",
+			"保存する（$1200000）", "Aytownの評判が0%になります。", "閉じても、" }) do T.truthy(hasText(win.content, s), s) end
+		local pictures = {}
+		eachWidget(win.content, function(x) if x.w == "ImageView" then pictures[x.path] = true end end)
+		T.truthy(pictures["loco3d.tga"])
+		-- (what only an offer has, what its site is built of)
+		T.eq(#win.content.children[2].layout.children, 2); T.eq(hasText(win.content, "資材"), false)
+		local keep, force, n = buttons(win)
+		T.eq(n, 2); T.eq(keep.meta.enabled, true); T.eq(force.meta.enabled, true)
+	end)
+
+	T.test("petition C3: waits while another of AoM's windows is open, and comes once that is closed", function()
+		local w = petitionGame()
+		local t = w.ui()
+		w.R.render("AoM_Button", {})
+		for name, W in pairs({ window = { t.open, t.close }, era = { function() t.openPopup(1950) end, t.closePopup }, hint = { function() t.openHint("rail") end, t.closeHint } }) do
+			W[1]("intro")
+			for _ = 1, 3 do w.frame() end
+			T.eq(added(w), 0, name)
+			W[2]("button")
+			w.R.runJoins()
+		end
+		w.frame()
+		T.eq(added(w), 1)
+	end)
+
+	-- all three of the choices there are, due in the same second
+	T.test("petition, expo: one choice at a time: closed, the next one comes", function()
+		local w = petitionGame(nil, nil, T.feature("expo"))
+		api.util.formatDate = function(d) return d.y .. "/" .. d.m .. "/" .. d.d end
+		local list = {}
+		for _, k in ipairs(eventKinds.LIST) do
+			list[k.id] = { phase = "offer", town = 70, townName = "Aytown", offered = 1983 * 12, opensAt = 1988 * 12, n = 1, falls = true }
+		end
+		w.state.data.f.expo, w.state.data.v.expo = { kinds = list }, 1
+		local t = start(w)
+		local windows = { AoM_Petition = t.petition }
+		for _, k in ipairs(eventKinds.LIST) do windows["AoM_Offer_" .. k.id] = t.offers[k.id] end
+		local been = {}
+		for turn = 1, 3 do
+			for _ = 1, 3 do w.frame() end
+			local open = {}
+			for name, x in pairs(windows) do if x.isOpen() then open[#open + 1] = name end end
+			T.eq(#open, 1, "turn " .. turn .. ": " .. table.concat(open, ","))
+			T.eq(been[open[1]], nil, "a new one"); been[open[1]] = true
+			w.R.render(open[1], {}).onClose()
+			deliver(w)
+		end
+		for _ = 1, 3 do w.frame() end
+		for name, x in pairs(windows) do T.eq(x.isOpen(), false, name) end
+	end)
+
+	T.test("petition: while it is open no decade, event or hint opens over it", function()
+		local w = petitionGame()
+		local t = start(w)
+		w.R.fire(view.EV_SHOW, { decade = 1980 })
+		w.R.fire(view.EV_SHOW, { event = "strawberries" })
+		w.R.fire(view.EV_SHOW, { hint = "rail" })
+		T.eq(t.state().popupOpen, false); T.eq(t.state().hintOpen, false)
+		render(w).onClose()
+		w.R.fire(view.EV_SHOW, { decade = 1980 })
+		T.eq(t.state().popupOpen, true)
+	end)
+
+	T.test("petition C5: keep pressed twice, and force after it: one command, paid once, and the window goes", function()
+		local w = petitionGame()
+		start(w)
+		local keep, force = buttons(render(w))
+		keep.onClick(); keep.onClick(); force.onClick()
+		T.eq(deliver(w), 1)
+		T.eq(slice(w, "heritage_train").phase, "place"); T.eq(booked(w), 1)
+		w.frame()
+		T.eq(w.t.petition.isOpen(), false)
+		for _ = 1, 5 do w.frame() end
+		T.eq(added(w), 1)
+		keep.onClick(); force.onClick()
+		T.eq(deliver(w), 0, "nothing of a window that is gone")
+	end)
+
+	T.test("petition C5: without the money the button is grey, the reason right under it; it follows the money", function()
+		local w = petitionGame()
+		w.balance = PRICE - 1
+		start(w)
+		local win = render(w)
+		local keep = buttons(win)
+		T.eq(keep.meta.enabled, false); T.truthy(hasClass(keep, "primary"))
+		keep.onClick()
+		T.eq(deliver(w), 0)
+		local col
+		eachWidget(win.content, function(x) if x.w == "BoxLayout" and x.children[1] == keep then col = x end end)
+		T.eq(col.children[2].text, "資金が足りません（$1200000が必要です）。"); T.truthy(col.children[3].text:find("記念展示を", 1, true))
+		w.balance = PRICE
+		w.frame()
+		win = render(w)
+		T.eq(buttons(win).meta.enabled, true); T.eq(hasText(win.content, "資金が足りません"), false)
+	end)
+
+	T.test("petition: refused by the game script, or its command lost: the buttons work again", function()
+		local w = petitionGame()
+		start(w)
+		w.balance = 5
+		local keep, force = buttons(render(w))
+		keep.onClick()
+		T.eq(deliver(w), 1); T.eq(slice(w, "heritage_train").phase, "choice")
+		w.frame()
+		force = select(2, buttons(render(w)))
+		force.onClick()
+		T.eq(deliver(w), 1); T.eq(slice(w, "heritage_train").phase, "forced")
+		w = petitionGame()
+		start(w)
+		keep = buttons(render(w))
+		keep.onClick()
+		w.R.joins = {}
+		for _ = 1, 3 do w.frame() end
+		keep.onClick()
+		T.eq(deliver(w), 0, "still waited for")
+		for _ = 1, 5 do w.frame() end
+		keep.onClick()
+		T.eq(deliver(w), 1)
+	end)
+
+	T.test("petition C6: a town whose reputation cannot fall: nothing told; it changes while open: drawn again", function()
+		local w = petitionGame()
+		w.components[70].TOWN.developmentActive = false
+		start(w)
+		T.eq(hasText(render(w).content, "評判が0%"), false)
+		w.components[70].TOWN.developmentActive = true
+		local _, force = buttons(render(w))
+		force.onClick()
+		deliver(w)
+		T.eq(slice(w, "heritage_train").phase, "choice", "not what the window said")
+		w.frame()
+		T.truthy(hasText(render(w).content, "Aytownの評判が0%になります。"))
+	end)
+
+	T.test("petition C7: closed by its x: seen; the era tab's row opens the same again, also after a load", function()
+		local w = petitionGame()
+		local t = start(w)
+		render(w).onClose()
+		deliver(w)
+		T.eq(slice(w, "heritage_train").given.seen, true)
+		t.reset()
+		w.guiState = T.mock.engineState()
+		w.gui = w.script()
+		t = start(w)
+		w.frame()
+		T.eq(added(w), 1, "not by itself")
+		t.open("era")
+		local win = w.R.render("AoM_Window", {})
+		for _, m in ipairs(w.R.mounts) do m() end
+		win = w.R.render("AoM_Window", {})
+		T.truthy(hasText(win.content, "Aytownで、列車の保存を求める署名運動が起きています。"))
+		local choose
+		eachWidget(win.content, function(x) if x.w == "Button" and x.content.text == "選ぶ" then choose = x end end)
+		T.truthy(hasClass(choose, "primary"))
+		choose.onClick()
+		T.eq(added(w), 2); T.truthy(hasText(render(w).content, "$1200000"))
+		choose.onClick()
+		T.eq(added(w), 2, "open already: to the front")
+	end)
+
+	T.test("petition: closed with all windows at once, or gone in a load: not seen", function()
+		local w = petitionGame()
+		start(w)
+		local win = render(w)
+		win.onClose()
+		w.R.fire("closeAllWindows")
+		T.eq(deliver(w), 0); T.eq(slice(w, "heritage_train").given.seen, nil)
+		w = petitionGame()
+		start(w)
+		render(w)
+		for _, f in ipairs(w.R.unmounts) do f() end
+		T.eq(w.t.petition.isOpen(), false); T.eq(deliver(w), 0)
+	end)
+
+	T.test("petition C6: opened, by itself or from the tab, and every few seconds while open it has the town looked at again", function()
+		local w = petitionGame()
+		start(w)
+		deliver(w)
+		local function looks()
+			local n = 0
+			for _, c in ipairs(w.sent) do if c.name == petition.LOOK then n = n + 1 end end
+			return n
+		end
+		T.eq(looks(), 1)
+		w.components[70].TOWN.developmentActive = false
+		local took
+		for i = 1, 10 do
+			w.frame()
+			deliver(w)
+			if not took and not hasText(render(w).content, "評判が0%") then took = i end
+		end
+		-- (a frame here is one reading, a second in the game)
+		T.truthy(took and took <= 4, "told after " .. tostring(took))
+		T.truthy(looks() <= 5, "not at every reading: " .. looks())
+		render(w).onClose()
+		deliver(w)
+		local n = looks()
+		for _ = 1, 10 do w.frame() end
+		T.eq(looks(), n, "closed: not asked for")
+		w.components[70].TOWN.developmentActive = true
+		w.t.petition.show()
+		deliver(w)
+		T.eq(looks(), n + 1)
+		w.frame()
+		T.truthy(hasText(render(w).content, "評判が0%"), "the next reading tells it")
+	end)
+
+	T.test("petition: the GUI script thinks it open while it is not: told so, or it would be read for nothing", function()
+		local w = petitionGame()
+		start(w)
+		-- a window gone without a word, as in a load
+		render(w)
+		for _, f in ipairs(w.R.unmounts) do f() end
+		local shared = require("hummer_age_of_mobility::/core/perf.lua").shared()
+		T.eq(shared.heritageWindow.open, true)
+		w.frame()
+		T.eq(shared.heritageWindow.open, false)
+	end)
+
+	T.test("petition: the AoM window switched off: opens, no word of the tab, closed not again until a load, and the choice can be made", function()
+		local function off(o)
+			local w = petitionGame(o)
+			w.modParams = { dev_tests = 2, aom_window = 1 }
+			w.gui = w.script()
+			-- (the record of what is on: the game script's)
+			for _ = 1, 10 do w.script().update(nil, w.state, 0) end
+			return w
+		end
+		local w = off()
+		local t = start(w)
+		w.frame()
+		T.eq(added(w), 1)
+		local win = render(w)
+		T.eq(hasText(win.content, "閉じても"), false)
+		eachWidget(win.content, function(x) if x.w == "TextView" then T.truthy(x.text ~= "", x.meta.class) end end)
+		win.onClose()
+		T.eq(deliver(w), 1); T.eq(slice(w, "heritage_train").given.seen, nil)
+		for _ = 1, 5 do w.frame() end
+		T.eq(added(w), 1)
+		local function load()
+			t.reset()
+			devTests._reset()
+			w.guiState = T.mock.engineState()
+			w.gui = w.script()
+			t = start(w)
+			w.frame()
+		end
+		load()
+		T.eq(added(w), 2)
+		-- the test event: the tools' switch comes with the petition's own event
+		w.modParams = nil
+		catchLog(function() w.R.fire(petition.TEST, { act = "keep" }) end)
+		w.modParams = { dev_tests = 2, aom_window = 1 }
+		T.eq(deliver(w), 1); T.eq(slice(w, "heritage_train").phase, "place")
+		-- another mod's sweep that left it open: a second later its x counts
+		w = petitionGame()
+		t = start(w)
+		w.R.fire("closeAllWindows")
+		w.R.fire(petition.SHOW, { open = true })
+		render(w).onClose()
+		T.eq(deliver(w), 1)
+		-- swept away with all windows; opened again and closed by the player
+		-- it counts, with no TICK of the AoM window's in between
+		w = petitionGame()
+		t = start(w)
+		w.R.fire("closeAllWindows")
+		render(w).onClose()
+		T.eq(deliver(w), 0)
+		t.petition.show()
+		render(w).onClose()
+		T.eq(deliver(w), 1); T.eq(slice(w, "heritage_train").given.seen, true)
+	end)
+
+	T.test("petition: the test hide closes it, marking nothing; alone when named", function()
+		local w = petitionGame()
+		local t = start(w)
+		t.open("intro")
+		w.R.fire(view.EV_HIDE, { petition = true })
+		T.eq(t.petition.isOpen(), false); T.eq(t.state().open, true)
+		T.eq(deliver(w), 0); T.eq(slice(w, "heritage_train").given.seen, nil)
+		t.petition.show()
+		w.R.fire(view.EV_HIDE, { window = true })
+		T.eq(t.petition.isOpen(), true)
+		w.R.fire(view.EV_HIDE, {})
+		T.eq(t.petition.isOpen(), false)
+	end)
+
+	T.test("petition: the test event goes the clicks' ways, with the test tools only", function()
+		local w = petitionGame()
+		local t = start(w)
+		local function act(a) return catchLog(function() w.R.fire(petition.TEST, { act = a }) end) end
+		act("close")
+		deliver(w)
+		T.eq(t.petition.isOpen(), false); T.eq(slice(w, "heritage_train").given.seen, true)
+		act("keep")
+		T.eq(deliver(w), 0, "closed: nothing to press")
+		act("open")
+		T.eq(t.petition.isOpen(), true)
+		w.balance = 5
+		w.frame()
+		act("keep")
+		T.eq(deliver(w), 0, "grey")
+		act("force"); act("keep")
+		T.eq(deliver(w), 1); T.eq(slice(w, "heritage_train").phase, "forced")
+		for _, p in ipairs({ 5, {}, { act = {} } }) do w.R.fire(petition.TEST, p) end
+		w.R.fire(petition.TEST, nil)
+		-- the tools off: the window comes, the event is refused
+		w = petitionGame(nil, { devOff = true })
+		t = start(w)
+		T.eq(t.petition.isOpen(), true)
+		for _, a in ipairs({ "force", "close" }) do w.R.fire(petition.TEST, { act = a }) end
+		T.eq(t.petition.isOpen(), true); T.eq(deliver(w), 0)
+	end)
+
+	T.test("petition: no picture, no name: neither its place nor an empty line, and nothing raises", function()
+		local w = petitionGame()
+		w.models = {}
+		start(w)
+		local win = render(w)
+		eachWidget(win.content, function(x)
+			T.eq(hasClass(x, "aom-xt-frame-front"), false)
+			if x.w == "TextView" then T.truthy(x.text ~= "", x.meta.class) end
+		end)
+		T.truthy(hasText(win.content, "Line One"))
+	end)
+
+	T.test("the era tab's row: on top, only while the choice or the display is due, and with the feature on", function()
+		local function top(o)
+			local tab = tabByKey(view.snapshot(input({ heritage = o })), "era")
+			return tab.blocks[1].kind == "notice" and tab.blocks[1] or nil, #blocks(tab, "notice")
+		end
+		local train, given = { townName = "Aytown", lineName = "L" }, {}
+		local row, n = top({ phase = "choice", train = train, given = given })
+		T.eq(row.text, "Aytownで、列車の保存を求める署名運動が起きています。"); T.eq(row.button, "選ぶ"); T.eq(n, 1)
+		row = top({ phase = "place", train = train, given = given })
+		T.eq(row.text, "記念展示を設置できます。建設メニューから選んでください。"); T.eq(row.button, nil)
+		for _, s in ipairs({ "watch", "named", "placed", "forced" }) do T.eq(select(2, top({ phase = s, train = train, given = given })), 0, s) end
+		T.eq(select(2, top(nil)), 0)
+		-- C11: the save still in the choice, the test tools on, the feature on
+		-- or off
+		local function rows(setting)
+			local w = petitionGame()
+			w.modParams.heritage_train = setting
+			local t = start(w)
+			local n = added(w)
+			t.open("era")
+			t.read()
+			return #blocks(tabByKey(t.state().snap, "era"), "notice"), n
+		end
+		T.eitherBuild(function()
+			local rowsNow, windows = rows(2)
+			T.eq(rowsNow, 1); T.eq(windows, 1)
+			rowsNow, windows = rows(1)
+			T.eq(rowsNow, 0); T.eq(windows, 0)
+		end)
+	end)
+
+	local function petitionCss(name)
+		local rules, env = {}, setmetatable({}, { __index = _G })
+		env.require = function() return { makeAdder = function() return function(sel, t) rules[sel] = t end end } end
+		assert(loadfile(T.root .. "/content/features/" .. name, "t", env))()
+		env.data()
+		return rules
+	end
+
+	-- The window's sizes in the UI's px, as the extra edition's page is added
+	-- up (extra_editions_test.lua): the texts of FONT px, wrapped at the
+	-- width of their rule, with every margin and padding.
+	--
+	-- f(its tree, what sizes it, the language, the text size) for every
+	-- language, one without the texts in it as the game shows it, at every
+	-- text size, the highest it gets: without the money, with long names
+	-- g (or nil): the same for the big events' papers, each at its longest
+	local function everyWindow(f, g)
+		local widths = require("hummer_age_of_mobility::/features/aom_window/text_width.lua")
+		local l10n = require("hummer_age_of_mobility::/core/l10n.lua")
+		local rules = petitionCss("heritage_train/petition.css.lua")
+		for _, name in ipairs({ "aom_window/paper.css.lua", "aom_window/era_popup.css.lua", "aom_window/logo.css.lua" }) do
+			for sel, r in pairs(petitionCss(name)) do rules[sel] = rules[sel] or r end
+		end
+		local FONT = {
+			small = { ["title-1"] = 29, ["title-4"] = 17, headline = 16, body = 14, annotation = 12 },
+			medium = { ["title-1"] = 32, ["title-4"] = 20, headline = 19, body = 17, annotation = 15 },
+			large = { ["title-1"] = 34, ["title-4"] = 22, headline = 21, body = 19, annotation = 17 },
+		}
+		local V = mockBuiltin().type.Orientation.Vertical
+		local n = 0
+		for _, lang in ipairs(l10n.LANGS) do
+			local cjk = l10n.hasCjkFont(lang)
+			for _, font in ipairs({ "small", "medium", "large" }) do
+				local M = {}
+				function M.style(x)
+					local p = {}
+					-- (base's button: 8 of padding, builtin.css.lua)
+					if x.w == "Button" then p.padding = { 8, 8, 8, 8 } end
+					for cls in (x.meta and x.meta.class or ""):gmatch("aom%-[%w%-]+") do
+						for _, el in ipairs({ "", x.w }) do
+							for _, pre in ipairs({ "", "Window!aom-era-window ", "!font-" .. font .. " Window!aom-era-window " }) do
+								for k, v in pairs(rules[pre .. el .. "!" .. cls] or {}) do p[k] = v end
+							end
+						end
+					end
+					return p
+				end
+				local function around(p, a, z)
+					local sum = 0
+					for _, k in ipairs({ "padding", "margin", "borderWidth" }) do if p[k] then sum = sum + p[k][a] + p[k][z] end end
+					return sum
+				end
+				local function px(x) return FONT[font][x.meta.class:match("font%-scale%-([%w%-]+)")] end
+				local function lines(s, size, w)
+					local count, line = 1, ""
+					for part in s:gmatch(cjk and "[%z\1-\127\194-\244][\128-\191]*" or "%S+%s*") do
+						if line ~= "" and widths.drawn(line .. part:gsub("%s+$", ""), lang, size) > w then count, line = count + 1, "" end
+						line = line .. part
+					end
+					return count
+				end
+				local function isCell(x) return x.w ~= "BoxLayout" and (x.layout or x.content) end
+				function M.height(x)
+					local p, h = M.style(x), 0
+					if x.w == "TextView" then
+						local size = widths.drawnSize(px(x), lang)
+						h = math.ceil(size * (cjk and 1.069 or 0.987) * 2) / 2 + math.ceil(size * (cjk and 0.293 or 0.213) * 2) / 2
+						if p.textAutoWrap and p.maxSize then h = h * lines(x.text, px(x), p.maxSize[1]) end
+					elseif x.w == "BoxLayout" then
+						for _, c in ipairs(x.children) do
+							local ch = M.height(c)
+							h = x.orientation == V and h + ch or math.max(h, ch)
+						end
+					elseif isCell(x) then
+						h = M.height(isCell(x))
+					end
+					if p.size and p.size[2] >= 0 then h = p.size[2] end
+					return h + around(p, 1, 3)
+				end
+				-- the width x takes; tight(x, the room it has, what is in it) for
+				-- each that has a fixed one
+				function M.width(x, tight)
+					local p, w = M.style(x), 0
+					if x.w == "TextView" then
+						w = p.textAutoWrap and p.maxSize and p.maxSize[1] or widths.drawn(x.text, lang, px(x))
+					elseif x.w == "BoxLayout" then
+						for _, c in ipairs(x.children) do
+							local cw = M.width(c, tight)
+							w = x.orientation == V and math.max(w, cw) or w + cw
+						end
+					elseif isCell(x) then
+						w = M.width(isCell(x), tight)
+					end
+					local room = p.maxSize and p.maxSize[1] or p.size and p.size[1] or -1
+					if room >= 0 then
+						tight(x, room, w)
+						w = room
+					end
+					return w + around(p, 2, 4)
+				end
+				T.inLanguage(lang, function()
+					local town = lang == "ja" and "富士吉田南" or "Stratford-upon-Avon"
+					local line = lang == "ja" and "富士吉田南〜新大阪中央 快速急行線（臨時）" or "Stratford-upon-Avon to Kingston upon Hull Express Line"
+					local p = petition.view({ phase = "choice", train = { townName = town, lineName = line, months = 240 }, given = {} },
+						{ lang = lang, font = font, money = "$123,456,789", enough = false, falls = true, date = "September 30, 1983", vehicle = line .. " " .. line, picture = "loco3d.tga", tab = true })
+					T.truthy(p.keep.why and p.force.note and p.later)
+					f(petitionUi.content(mockBuiltin(), p, {}), M, lang, font)
+					for _, k in ipairs(eventKinds.LIST) do
+						-- (as long as the game's names for steel and planks get)
+						p = offers.offer(k, { phase = "offer", town = 1, townName = town, offered = 23538, opensAt = 23600 },
+							{ lang = lang, title = "", date = "September 30, 1983", free = false, falls = true, tab = true,
+								materials = { { cargo = "a", name = "Planches", icon = "a.tga", amount = 1200 }, { cargo = "b", name = "Tablones", icon = "b.tga", amount = 1200 } } })
+						T.eq(#p.materials.list, 2)
+						f(petitionUi.content(mockBuiltin(), p, {}), M, lang, font .. " " .. k.id)
+						for name, v in pairs(g and { open = { noStop = true }, closed = { visitors = 1234567, from = 5, to = 7 }, cancelled = {} } or {}) do
+							v.town = town
+							local pop = offers.popup({ lang = lang, title = "", event = k.id .. "_" .. name, test = v, dateText = function() return "September 30, 1983" end,
+								live = function() return { levelName = function(l) return l == 5 and "Small industrial town" or "Metropolitan city" end } end })
+							g(ui.eraPopup(mockBuiltin(), pop, {}), M, lang, font .. " " .. k.id .. " " .. name, pop)
+						end
+					end
+				end)
+				n = n + 1
+			end
+		end
+		T.eq(n, 3 * #l10n.LANGS)
+	end
+
+	T.test("petition: its height in every language at every text size: not much more than it was made with", function()
+		-- 751.5 is the highest it was made with (Japanese, the large text);
+		-- above it two of the body's lines, 52, for longer translations.
+		-- It stays on a 1080 px screen at a UI scale of 1 by far. At 1.5 the
+		-- screen is 720 px and the highest ones do not fit
+		local MOST = 751.5 + 52
+		everyWindow(function(tree, M, lang, font)
+			-- the title bar over it (base's close button, builtin.css.lua)
+			local h = 54 + M.height(tree)
+			T.truthy(h > 350, "not added up: " .. h)
+			T.truthy(h <= MOST, lang .. " " .. font .. ": " .. h .. " > " .. MOST)
+		end)
+	end)
+
+	T.test("expo: a paper of words is as high as they are: 690 at most in every language at every text size, and as wide as the offer", function()
+		local n, least = 0, math.huge
+		everyWindow(function() end, function(tree, M, lang, name, pop)
+			n = n + 1
+			-- (a title bar without its x, taken as high as one with it)
+			local h = 54 + M.height(tree)
+			T.truthy(h <= 690, lang .. " " .. name .. ": " .. h)
+			least = math.min(least, h)
+			for i = 1, 2 do
+				local w = M.width(tree.layout.children[i], function(x, room, used)
+					T.truthy(used <= room, lang .. " " .. name .. " " .. x.meta.class .. ": " .. used .. " > " .. room)
+				end)
+				T.eq(w, 588, lang .. " " .. name .. " part " .. i)
+			end
+			-- 8 from the first line to the wrapper's edge and from the last to the line, 4 between two
+			local story = tree.layout.children[2].layout.children[2]
+			local wrap = M.style(story).margin
+			T.eq(#story.layout.children, #pop.sections[1].lines)
+			for i, line in ipairs(story.layout.children) do
+				local m = M.style(line).margin
+				if i == 1 then T.eq(wrap[1] + m[1], 8) else T.eq(M.style(story.layout.children[i - 1]).margin[3] + m[1], 4) end
+				if i == #story.layout.children then T.eq(m[3] + wrap[3], 8) end
+			end
+		end)
+		T.eq(n, 13 * 3 * 2 * 3); T.truthy(least > 250 and least < 420, "not added up: " .. least)
+	end)
+
+	T.test("petition: its widths in every language at every text size: nothing is wider than its place, and the parts fill the window", function()
+		everyWindow(function(tree, M, lang, font)
+			for i, part in ipairs(tree.children) do
+				local w = M.width(part, function(x, room, used)
+					T.truthy(used <= room, lang .. " " .. font .. " " .. x.meta.class .. ": " .. used .. " > " .. room)
+				end)
+				-- (the line between the parts stretches: no width of its own)
+				if not hasClass(part, "aom-era-sep") then T.eq(w, 588, lang .. " " .. font .. " part " .. i) end
+			end
+		end)
+	end)
+
+	-- an offer's window with these materials
+	local function offerTree(materials)
+		local k = eventKinds.LIST[1]
+		return petitionUi.content(mockBuiltin(), offers.offer(k, offers.sampleOffer(k, {}), { lang = "en", materials = materials }), {})
+	end
+	local STEEL, PLANKS = { cargo = "a", name = "Steel", icon = "steel.tga", amount = 400 }, { cargo = "b", name = "Planks", icon = "planks.tga", amount = 400 }
+	local NO_ICON, NO_NAME = { cargo = "a", name = "Steel", amount = 400 }, { cargo = "b", icon = "planks.tga", amount = 400 }
+
+	T.test("expo: a material is drawn with its icon and its words, or with the one of them there is", function()
+		for name, t in pairs({
+			both = { { STEEL, PLANKS }, "steel.tga+aom-pt-cargo-text:Steel 400|planks.tga+aom-pt-cargo-text:Planks 400" },
+			["no icon"] = { { NO_ICON }, "aom-pt-cargo-bare:Steel 400" },
+			["no name"] = { { NO_NAME }, "planks.tga+aom-pt-cargo-text:400" },
+			mixed = { { NO_ICON, PLANKS }, "aom-pt-cargo-bare:Steel 400|planks.tga+aom-pt-cargo-text:Planks 400" },
+		}) do
+			local cells = {}
+			eachWidget(offerTree(t[1]), function(x)
+				if not hasClass(x, "aom-pt-cargo") then return end
+				local parts = {}
+				for i, c in ipairs(x.layout.children) do
+					parts[i] = c.w == "ImageView" and tostring(c.path) or c.meta.class:match("aom%-pt%-[%w%-]+") .. ":" .. c.text
+				end
+				cells[#cells + 1] = table.concat(parts, "+")
+			end)
+			-- (eachWidget goes in no order)
+			table.sort(cells, function(a, b) return a:match("%a+ ?4") > b:match("%a+ ?4") end)
+			T.eq(table.concat(cells, "|"), t[2], name)
+		end
+	end)
+
+	T.test("petition: every class of its own has a rule, nothing made is left out of the tree, and the words fit their places", function()
+		local css = petitionCss("heritage_train/petition.css.lua")
+		local all = {}
+		for sel in pairs(css) do for c in sel:gmatch("aom%-pt%-[%w%-]+") do all[c] = true end end
+		local w = petitionGame()
+		w.balance = 5
+		start(w)
+		local win = render(w)
+		-- (the offer's too: with icons, and without)
+		for _, tree in ipairs({ win.content, offerTree({ STEEL, PLANKS }), offerTree({ NO_ICON }) }) do
+			eachWidget(tree, function(x)
+				for c in (x.meta and x.meta.class or ""):gmatch("aom%-pt%-[%w%-]+") do T.truthy(all[c], "no rule for " .. c) end
+			end)
+		end
+		for _, p in ipairs({ w.t.petition.snap(), { sub = "s", head = "h", line = "l", body = "b", keep = {}, force = {}, later = "x" } }) do
+			local B = T.mock.builtin()
+			local tree = petitionUi.content(B.b, p, {})
+			T.eq(#B.outside(tree), 0)
+		end
+		local px = require("hummer_age_of_mobility::/features/aom_window/text_width.lua").px
+		-- base's button: 8 of padding at each side
+		local room = css["Window!aom-era-window !aom-pt-choice"].maxSize[1] - 2 * 8
+		for _, lang in ipairs({ "ja", "en" }) do
+			local S = petition.STRINGS
+			for _, s in ipairs({ view.fill(S.petition_keep[lang], "$12,345,678"), S.petition_force[lang] }) do
+				T.truthy(px(s, lang, 19) <= room, s .. " " .. px(s, lang, 19) .. " > " .. room)
+			end
+		end
+	end)
+end
+
+------------------------------------------------------------------------
+-- the big events (feature expo): the offer's window, the papers in the era
+-- popup's, the rows of the era tab, each in its turn among the others
+------------------------------------------------------------------------
+do
+	local EXPO = "hummer_age_of_mobility::/features/expo/"
+	local papers = require(EXPO .. "papers.lua")
+	local kinds = require(EXPO .. "kinds.lua")
+	local expo = T.feature("expo")
+	local KIND = "expo"
+	local function at(y, m) return y * 12 + m - 1 end
+
+	-- a game in March 1965 with the kind's record of these fields
+	local function expoGame(rec, opts)
+		local w = game(1965, { expo, opts and opts.also }, opts)
+		w.month = 3
+		api.engine.util.getCalendarDate = function() return { year = w.year, month = w.month, day = 1 } end
+		api.type.enum.DateFormat = { LONG = "long" }
+		api.type.Date = { new = function(y, m, d) return { y = y, m = m, d = d } end }
+		api.type.Vec3f = { new = function(x, y, z) return { x = x, y = y, z = z } end }
+		api.util.formatDate = function(d) return d.y .. "/" .. d.m .. "/" .. d.d end
+		api.res.getBaseConfig = function() return { advancedOptions = { landmarkResources = w.factor or 1 } } end
+		api.res.cargoTypeRep = { find = function(name) return name:find("steel") and 11 or name:find("planks") and 12 or -1 end,
+			get = function(id) return id == 11 and { name = "鋼鉄", icon = "steel.tga" } or id == 12 and { name = "板", icon = "planks.tga" } or nil end }
+		w.add(4, "TOWN", { developmentActive = true })
+		w.halls = {}
+		api.engine.system.streetConnectorSystem = { forEachConstructionWithMetadata = function(_, _, _, fn)
+			for _, id in ipairs(w.halls) do fn(id, w.components[id].CONSTRUCTION, -1) end
+		end }
+		w.modules["/game_mechanics/towns/town_util.tl"] = { externalGetTownState = function() return {} end, getRatingSensitivity = function() return 1 end,
+			level2name = function(l) return "Level " .. l end }
+		local s = { phase = "offer", town = 4, townName = "Aytown", offered = at(1965, 1), opensAt = at(1970, 1), n = 1, falls = true }
+		for k, v in pairs(rec or {}) do s[k] = v end
+		w.state.data = w.state.data or { f = {}, v = {} }
+		w.state.data.f.expo, w.state.data.v.expo = { kinds = { [KIND] = s } }, 1
+		w.state.data.f.aom_window = w.state.data.f.aom_window or {}
+		w.state.data.f.aom_window.seen = 2100
+		w.state.data.f.aom_window.hintsOn = false
+		return w
+	end
+	local function start(w)
+		require("hummer_age_of_mobility::/core/perf.lua").shared().expoWindows = nil
+		local t = w.ui()
+		w.t = t
+		w.R.render("AoM_Button", {})
+		w.frame()
+		w.R.render("AoM_Button", {})
+		w.R.runJoins()
+		return t
+	end
+	local function rec(w) return slice(w, "expo").kinds[KIND] end
+	local RECIPE = "AoM_Offer_" .. KIND
+	local function added(w, name)
+		local n = 0
+		for _, a in ipairs(w.W.added) do if a.recipe.recipe == (name or RECIPE) then n = n + 1 end end
+		return n
+	end
+	local function render(w) return w.R.render(RECIPE, {}) end
+	local function buttons(tree)
+		local out = {}
+		eachWidget(tree.content, function(x) if x.w == "Button" then out[#out + 1] = x end end)
+		return out[1], out[2], #out
+	end
+	local function deliver(w)
+		local from, n = #w.sent + 1, 0
+		w.R.runJoins()
+		for i = from, #w.sent do
+			local c = w.sent[i]
+			if c.id == papers.UI_ID then
+				if c.name ~= papers.LOOK then n = n + 1 end
+				w.script().handleEvent(nil, w.state, c.src, c.id, c.name, c.p)
+			end
+		end
+		return n
+	end
+	local function act(w, p) return catchLog(function() w.R.fire(papers.TEST, p) end) end
+
+	T.test("expo X2: the offer's window opens by itself once, with everything on it", function()
+		local w = expoGame()
+		start(w)
+		for _ = 1, 5 do w.frame() end
+		T.eq(added(w), 1)
+		local win = render(w)
+		T.eq(win.title, "号外"); T.eq(win.closable, true); T.truthy(hasClass(win, "aom-era-window"))
+		for _, s in ipairs({ "万国博覧会", "万博を、わが町へ！", "Aytownが開催に名乗り", "1965/1/1", "1970年1月から1年間", "鋼鉄と板を運び込んで", "評判が今の半分に", "評判は下がりません", "閉じても、1965年12月までは" }) do
+			T.truthy(hasText(win.content, s), s)
+		end
+		-- what the site needs: after the body, before the line over the choices
+		local page, sep = win.content.children[2], win.content.children[3]
+		T.truthy(hasClass(sep, "aom-era-sep"))
+		local area = page.layout.children[3]
+		T.eq(#page.layout.children, 3); T.truthy(hasClass(page.layout.children[2], "aom-pt-body")); T.truthy(hasClass(area, "aom-pt-materials"))
+		T.eq(area.layout.children[1].text, "建設に必要な資材")
+		local drawn = {}
+		eachWidget(area.layout.children[2], function(x) if x.w == "ImageView" then drawn[x.path] = true T.eq(x.meta.tooltip, nil) end end)
+		T.truthy(drawn["steel.tga"] and drawn["planks.tga"])
+		T.truthy(hasText(area, "鋼鉄 400") and hasText(area, "板 400"))
+		local accept, decline, n = buttons(win)
+		T.eq(n, 2); T.eq(accept.content.text, "引き受ける"); T.eq(decline.content.text, "断る")
+		eachWidget(win.content, function(x) T.truthy(x.w ~= "ImageView" or not x.path:find("icon3d"), "no train") end)
+	end)
+
+	T.test("expo X2: accepted, or turned down: one command, and the window goes for good", function()
+		for i, phase in ipairs({ "prep", "declined" }) do
+			local w = expoGame()
+			start(w)
+			local b = { buttons(render(w)) }
+			b[i].onClick(); b[1].onClick(); b[2].onClick()
+			T.eq(deliver(w), 1); T.eq(rec(w).phase, phase)
+			w.frame()
+			T.eq(w.t.offers[KIND].isOpen(), false)
+			for _ = 1, 3 do w.frame() end
+			T.eq(added(w), 1); T.eq(deliver(w), 0)
+		end
+	end)
+
+	T.test("expo X2: closed, it is chosen from the era tab's row, also after a load; answered by nobody it closes", function()
+		local w = expoGame()
+		local t = start(w)
+		render(w).onClose()
+		T.eq(deliver(w), 1); T.eq(rec(w).seen, true)
+		t.reset()
+		w.guiState = T.mock.engineState()
+		w.gui = w.script()
+		t = start(w)
+		w.frame()
+		T.eq(added(w), 1, "not by itself")
+		t.open("era")
+		w.R.render("AoM_Window", {})
+		for _, m in ipairs(w.R.mounts) do m() end
+		local win = w.R.render("AoM_Window", {})
+		T.truthy(hasText(win.content, "Aytownが、万国博覧会の開催への協力を求めています（1965年12月まで）。"))
+		local choose
+		eachWidget(win.content, function(x) if x.w == "Button" and x.content and x.content.text == "選ぶ" then choose = x end end)
+		choose.onClick()
+		T.eq(added(w), 2); T.eq(added(w, "AoM_Petition"), 0)
+		rec(w).phase = "declined"
+		w.frame()
+		T.eq(t.offers[KIND].isOpen(), false)
+	end)
+
+	T.test("expo: with the materials free, and a town whose reputation does not fall, the other sentences", function()
+		local w = expoGame({ falls = false })
+		w.factor = 0
+		start(w)
+		local win = render(w)
+		T.eq(hasText(win.content, "鋼鉄"), false); T.eq(hasText(win.content, "今の半分"), false)
+		T.eq(hasText(win.content, "建設に必要な資材"), false); T.eq(#win.content.children[2].layout.children, 2)
+		T.truthy(hasText(win.content, "間に合わないと、開催は中止になります。"))
+	end)
+
+	T.test("expo: one window at a time: the offer waits for the others, the others for the offer", function()
+		local w = expoGame()
+		local t = w.ui()
+		w.R.render("AoM_Button", {})
+		t.open("intro")
+		for _ = 1, 3 do w.frame() end
+		T.eq(added(w), 0)
+		t.close("button")
+		w.R.runJoins()
+		w.frame()
+		T.eq(added(w), 1)
+		w.R.fire(view.EV_SHOW, { decade = 1980 }); w.R.fire(view.EV_SHOW, { event = "expo_open" }); w.R.fire(view.EV_SHOW, { hint = "rail" })
+		T.eq(t.state().popupOpen, false); T.eq(t.state().hintOpen, false)
+		-- the train's petition too
+		local petition = require "hummer_age_of_mobility::/features/heritage_train/petition.lua"
+		w.R.fire(petition.SHOW, { due = true })
+		T.eq(added(w, "AoM_Petition"), 0)
+	end)
+
+	T.test("expo X10: a paper opens once in its phase, is marked in the save when closed, and the next phase has its own", function()
+		local w = expoGame({ phase = "open", opened = at(1965, 3), closesAt = at(1966, 3), visitors = 0, paid = 0, xp = 0, modes = {}, days = { open = { y = 1965, m = 3, d = 1 } }, levelFrom = 5 })
+		local t = start(w)
+		T.eq(added(w), 0); T.eq(t.state().popupEvent, "expo_open")
+		local win = w.R.render("AoM_EraPopup", {})
+		for _, m in ipairs(w.R.mounts) do m() end
+		win = w.R.render("AoM_EraPopup", {})
+		for _, s in ipairs({ "万国博覧会", "万博、開幕！", "Aytownで、門が開く", "これから1年間", "いざ、会場へ！" }) do T.truthy(hasText(win.content, s), s) end
+		t.closePopup("button")
+		w.R.runJoins()
+		for _, c in ipairs(seenCommands(w)) do w.script().handleEvent(nil, w.state, c.src, c.id, c.name, c.p) end
+		T.eq(slice(w, "aom_window").events.expo_open, true)
+		for _ = 1, 3 do w.frame() end
+		T.eq(t.state().popupOpen, false)
+		local r = rec(w)
+		r.phase, r.closed, r.how, r.levelTo, r.days.closed = "closed", at(1966, 3), "time", 5, { y = 1966, m = 3, d = 1 }
+		w.frame()
+		T.eq(t.state().popupEvent, "expo_closed")
+	end)
+
+	-- the popup's window as react makes it anew: with the params it was added
+	-- with and no state of the one before it; what is drawn first, unmounted
+	local function drawn(w)
+		local last = w.W.added[#w.W.added]
+		if w.drawnOf ~= last then
+			w.drawnOf = last
+			for key in pairs(w.R.states) do if key:find("^AoM_EraPopup#") then w.R.states[key] = nil end end
+			w.R.unmounts = {}
+		end
+		return w.R.render("AoM_EraPopup", last.params)
+	end
+	local function mounted(w)
+		drawn(w)
+		for _, m in ipairs(w.R.mounts) do m() end
+		return drawn(w)
+	end
+	local function testShow(w, ev, values) catchLog(function() w.R.fire(view.EV_SHOW, { event = ev, test = true, sample = true, values = values }) end) end
+	local OPEN = { phase = "open", opened = at(1965, 3), closesAt = at(1966, 3), visitors = 0, paid = 0, xp = 0, modes = {}, days = { open = { y = 1965, m = 3, d = 1 } }, levelFrom = 5 }
+
+	T.test("expo: a paper of words has no scroll area and is laid out as the offer; the trains' editions and the decades keep the fixed one", function()
+		local w = expoGame({ phase = "declined" })
+		start(w)
+		for _, key in ipairs(papers.ORDER) do
+			testShow(w, key, { town = "Beeford", noStop = true })
+			local tree = drawn(w).content
+			T.eq(findWidget(tree, "ScrollArea"), nil, key)
+			local parts = popParts(tree)
+			T.eq(#parts, 4); T.truthy(hasClass(parts[1], "aom-era-head")); T.truthy(hasClass(parts[1].layout.children[2], "aom-pt-heading"))
+			T.truthy(hasClass(parts[2], "aom-pt-page")); T.truthy(hasClass(parts[3], "aom-era-sep")); T.truthy(hasClass(parts[4], "aom-era-footer"))
+			T.truthy(hasClass(parts[2].layout.children[1], "aom-xt-page-words"))
+			local story = parts[2].layout.children[2]
+			T.eq(#parts[2].layout.children, 2); T.truthy(hasClass(story, "aom-xt-story"))
+			for _, line in ipairs(story.layout.children) do T.eq(line.meta.class, "aom-era-text, font-scale-body") end
+			T.truthy(popButton(tree).onClick)
+		end
+		local extras = require "hummer_age_of_mobility::/features/aom_window/extras.lua"
+		local function fixed(tree, key)
+			local parts = popParts(tree)
+			T.eq(#parts, 4, key); T.eq(parts[2].w, "ScrollArea", key); T.eq(parts[2].meta.class, "aom-era-scroll", key)
+			T.truthy(hasClass(parts[1].layout.children[2], "aom-era-heading"), key)
+		end
+		for _, key in ipairs(extras.ORDER) do
+			testShow(w, key)
+			local win = mounted(w)
+			T.truthy(hasText(win.content, "号外") or win.title == "号外", key)
+			fixed(win.content, key)
+		end
+		w.R.fire(view.EV_SHOW, { decade = 1950, from = 1 })
+		fixed(ui.eraPopup(mockBuiltin(), nil, {}), "before its read")
+		fixed(mounted(w).content, "1950")
+	end)
+
+	T.test("expo: a paper of words is read before its window is added: whole when first drawn; one that cannot be read leaves what is open", function()
+		local w = expoGame(OPEN)
+		local t = start(w)
+		T.eq(#w.W.added, 1)
+		local win = drawn(w)
+		T.eq(win.title, "号外"); T.truthy(hasText(win.content, "万博、開幕！")); T.truthy(hasText(win.content, "これから1年間"))
+		T.eq(hasText(win.content, "…"), false)
+		local real = api.gui.fireGuiScriptEvent
+		api.gui.fireGuiScriptEvent = function(id, name, p)
+			if name == view.EV_READ and p.popup then error("restricted") end
+			return real(id, name, p)
+		end
+		testShow(w, "games_open")
+		T.eq(#w.W.added, 1); T.eq(t.state().popupEvent, "expo_open"); T.truthy(hasText(drawn(w).content, "万博、開幕！"))
+		api.gui.fireGuiScriptEvent = real
+		-- (nor is the open one a test's from then on); asked for again it comes
+		-- to the front
+		t.openPopup(nil, "expo_open")
+		T.eq(#w.W.added, 1); T.eq(t.state().popup.pending, "expo_open")
+		T.eq(w.W.frontKey, w.W.added[1].key)
+		popButton(drawn(w).content).onClick()
+		w.R.runJoins()
+		T.eq(#seenCommands(w), 1); T.eq(seenCommands(w)[1].p.event, "expo_open")
+	end)
+
+	T.test("expo: a paper that cannot be read is asked for once in a load, not marked: the AoM window still reads, and what is due after it comes", function()
+		for _, how in ipairs({ "raises", "nothing" }) do
+			-- a rule hint is due too: the player has a rail depot
+			local w = expoGame(OPEN, { also = expressF })
+			slice(w, "aom_window").hintsOn = true
+			api.type.enum.TransportMode = TM
+			api.engine.getEntitiesWithComponent = function() return T.mock.userdata({ 1001 }) end
+			addDepot(w, 1001, { "TRAIN" })
+			local real, asked = papers.popup, 0
+			papers.popup = function()
+				asked = asked + 1
+				if how == "raises" then error("no paper") end
+				return nil
+			end
+			local ok, err = pcall(function()
+				local t, shows = nil, 0
+				catchLog(function()
+					t = start(w)
+					for _ = 1, 10 do w.frame() end
+				end)
+				for _, e in ipairs(w.reactEvents) do if e.name == view.EV_SHOW and e.p.event then shows = shows + 1 end end
+				T.eq(asked, 1, how); T.eq(shows, 1, how)
+				T.eq(added(w, "AoM_EraPopup"), 0, how); T.eq(t.state().popupOpen, false, how)
+				T.truthy(t.read(), "the window's own read")
+				T.eq(t.state().hintKey, "rail", how)
+				w.R.runJoins()
+				T.eq(#seenCommands(w), 0, how)
+				-- the next load
+				t.reset()
+				w.guiState = T.mock.engineState()
+				w.gui = w.script()
+				papers.popup = real
+				t = start(w)
+				T.eq(t.state().popupEvent, "expo_open", how)
+			end)
+			papers.popup = real
+			T.truthy(ok, err)
+		end
+	end)
+
+	T.test("expo: a paper whose window cannot be added is not open: nothing is left waiting for it to close", function()
+		local w = expoGame({ phase = "declined" })
+		local t = start(w)
+		local add = w.W.api.addWindow
+		w.W.api.addWindow = function() error("no container") end
+		testShow(w, "expo_open")
+		T.eq(t.state().popupOpen, false)
+		w.W.api.addWindow = add
+		testShow(w, "expo_open")
+		T.eq(t.state().popupOpen, true)
+		-- turned to another: the one before it is gone by then
+		w.W.api.addWindow = function() error("no container") end
+		testShow(w, "games_open")
+		T.eq(t.state().popupOpen, false)
+	end)
+
+	T.test("expo: turned to another paper, or from one to a decade or back, the window is made anew; what was seen is marked at the close, nothing else", function()
+		local w = expoGame(OPEN)
+		local t = start(w)
+		T.eq(t.state().popupEvent, "expo_open"); T.eq(#w.W.added, 1)
+		local first = drawn(w)
+		local gone = w.R.unmounts
+		-- the same one again: nothing is made anew
+		t.openPopup(nil, "expo_open")
+		T.eq(#w.W.added, 1); T.eq(w.W.removed, 0)
+		-- words to words
+		testShow(w, "games_open", { town = "Beeford" })
+		T.eq(#w.W.added, 2); T.eq(w.W.removed, 1); T.truthy(w.W.added[1].key ~= w.W.added[2].key, "else react keeps the window as it stands")
+		-- the engine closes the one before it once the next is there
+		for _, fn in ipairs(gone) do fn() end
+		first.onClose()
+		T.eq(t.state().popupOpen, true); T.eq(t.state().popupEvent, "games_open")
+		w.R.runJoins()
+		T.eq(#seenCommands(w), 0, "not closed by the player")
+		T.truthy(hasText(drawn(w).content, "Beeford"))
+		-- the same paper with other words
+		testShow(w, "games_open", { town = "Beeford", noStop = true })
+		T.eq(#w.W.added, 3)
+		-- words to a decade
+		local second = drawn(w)
+		gone = w.R.unmounts
+		t.openPopup(1950, nil, true)
+		T.eq(#w.W.added, 4); T.eq(w.W.added[4].key, nil); T.eq(w.W.removed, 3)
+		for _, fn in ipairs(gone) do fn() end
+		second.onClose()
+		T.eq(t.state().popupOpen, true); T.eq(t.state().popupDecade, 1950)
+		T.truthy(findWidget(mounted(w).content, "ScrollArea"))
+		-- a decade to a decade: the same window, as before
+		t.openPopup(1940, nil, true)
+		T.eq(#w.W.added, 4); T.eq(w.W.removed, 3)
+		-- and back
+		local third = drawn(w)
+		gone = w.R.unmounts
+		testShow(w, "games_cancelled", { town = "Beeford" })
+		T.eq(#w.W.added, 5)
+		for _, fn in ipairs(gone) do fn() end
+		third.onClose()
+		T.eq(t.state().popupOpen, true)
+		w.R.runJoins()
+		T.eq(#seenCommands(w), 0)
+		popButton(drawn(w).content).onClick()
+		T.eq(t.state().popupOpen, false)
+		w.R.runJoins()
+		local seen = seenCommands(w)
+		T.eq(#seen, 1); T.eq(seen[1].p.event, "expo_open", "shown by itself first"); T.eq(seen[1].p.decade, nil)
+		for _, c in ipairs(seen) do w.script().handleEvent(nil, w.state, c.src, c.id, c.name, c.p) end
+		T.eq(slice(w, "aom_window").events.games_open, nil); T.eq(slice(w, "aom_window").events.games_cancelled, nil)
+		for _ = 1, 3 do w.frame() end
+		T.eq(t.state().popupOpen, false, "not again")
+	end)
+
+	T.test("expo: the fair's paper and the games', due together: one after the other, each marked for itself", function()
+		local w = expoGame(OPEN)
+		local r = T.mock.deepcopy(OPEN)
+		r.town, r.townName, r.offered, r.opensAt, r.n = 4, "Aytown", at(1960, 1), at(1965, 3), 1
+		w.state.data.f.expo.kinds.games = r
+		local t = start(w)
+		for i, key in ipairs({ "expo_open", "games_open" }) do
+			for _ = 1, 2 do w.frame() end
+			T.eq(t.state().popupEvent, key); T.eq(#w.W.added, i)
+			popButton(drawn(w).content).onClick()
+			w.R.runJoins()
+			local seen = seenCommands(w)
+			T.eq(#seen, i); T.eq(seen[i].p.event, key)
+			local c = seen[i]
+			w.script().handleEvent(nil, w.state, c.src, c.id, c.name, c.p)
+		end
+		for _ = 1, 3 do w.frame() end
+		T.eq(t.state().popupOpen, false)
+	end)
+
+	T.test("expo: the tests of the papers: seen marked only for one that has come", function()
+		local w = expoGame({ phase = "cancelled", days = { cancelled = { y = 1965, m = 3, d = 1 } } })
+		for _, key in ipairs({ "expo_open", "expo_cancelled" }) do w.script().handleEvent(nil, w.state, "", view.UI_ID, view.EV_SEEN_TEST, { event = key }) end
+		local events = slice(w, "aom_window").events or {}
+		T.eq(events.expo_open, nil); T.eq(events.expo_cancelled, true)
+	end)
+
+	T.test("expo: each paper by the test event, without an event in the save, marking nothing", function()
+		local w = expoGame({ phase = "declined" })
+		local t = start(w)
+		for _, key in ipairs(papers.ORDER) do
+			catchLog(function() w.R.fire(view.EV_SHOW, { event = key, test = true, values = { town = "Beeford", noStop = true, fell = false } }) end)
+			T.eq(t.state().popupEvent, key)
+			w.R.render("AoM_EraPopup", {})
+			for _, m in ipairs(w.R.mounts) do m() end
+			T.truthy(hasText(w.R.render("AoM_EraPopup", {}).content, "Beeford"), key)
+		end
+		t.closePopup("button")
+		w.R.runJoins()
+		T.eq(#seenCommands(w), 0)
+	end)
+
+	T.test("expo: the offer's test event: opened without an offer, its buttons and its close tell nobody; else the clicks' ways", function()
+		local w = expoGame({ phase = "declined" })
+		local t = start(w)
+		act(w, { act = "open" })
+		T.eq(added(w), 0, "nothing to ask")
+		for i, how in ipairs({ "accept", "decline", "close" }) do
+			act(w, { act = "open", sample = { town = "Beeford", free = true, still = true } })
+			T.eq(added(w), i)
+			T.truthy(hasText(render(w).content, "Beefordが開催に名乗り")); T.eq(hasText(render(w).content, "鋼鉄と板"), false)
+			w.frame()
+			T.truthy(hasText(render(w).content, "Beeford"), "read again the same")
+			act(w, { kind = KIND, act = how })
+			T.eq(t.offers[KIND].isOpen(), false, how); T.eq(deliver(w), 0, how); T.eq(rec(w).phase, "declined")
+		end
+		act(w, { act = "open", kind = "opera", sample = true })
+		T.eq(added(w), 3)
+		w = expoGame()
+		start(w)
+		act(w, { act = "accept" })
+		T.eq(deliver(w), 1); T.eq(rec(w).phase, "prep")
+		-- the test tools off: refused
+		w = expoGame({ phase = "declined" }, { devOff = true })
+		start(w)
+		act(w, { act = "open", sample = true })
+		T.eq(added(w), 0)
+	end)
+
+	T.test("expo: the test hide closes the offer, marking nothing; alone when named", function()
+		local w = expoGame()
+		local t = start(w)
+		w.R.fire(view.EV_HIDE, { petition = true })
+		T.eq(t.offers[KIND].isOpen(), true)
+		w.R.fire(view.EV_HIDE, { offer = true })
+		T.eq(t.offers[KIND].isOpen(), false); T.eq(deliver(w), 0); T.eq(rec(w).seen, nil)
+	end)
+
+	T.test("expo X11: the rows on top of the era tab, under the train's; nothing in a released build", function()
+		local w = expoGame({ phase = "prep" })
+		local t = start(w)
+		t.open("era")
+		t.read()
+		local list = blocks(tabByKey(t.state().snap, "era"), "notice")
+		T.eq(#list, 1); T.eq(list[1].text, "万国博覧会（Aytown）：1970年1月に開幕"); T.eq(list[1].lines[1], "会場：未設置。建設メニューから選んでください。"); T.eq(list[1].button, nil)
+		w.R.render("AoM_Window", {})
+		for _, m in ipairs(w.R.mounts) do m() end
+		T.truthy(hasText(w.R.render("AoM_Window", {}).content, "会場：未設置。"))
+		-- in the calendar's month, not the default year's
+		rec(w).phase, rec(w).closed, rec(w).visitors, rec(w).xp = "closed", at(1964, 4), 5, 50
+		t.read()
+		T.eq(#blocks(tabByKey(t.state().snap, "era"), "notice"), 1)
+		w.month = 4
+		t.read()
+		T.eq(#blocks(tabByKey(t.state().snap, "era"), "notice"), 0)
+		local both = tabByKey(view.snapshot(input({ heritage = { phase = "place", train = {}, given = {} }, expo = { { text = "A" }, { text = "B", warn = "W" } } })), "era").blocks
+		T.eq(both[2].text, "A"); T.eq(both[3].text, "B"); T.eq(both[3].warn, "W")
+		T.released(function()
+			w = expoGame()
+			t = start(w)
+			T.eq(added(w), 0)
+			t.open("era")
+			t.read()
+			T.eq(#blocks(tabByKey(t.state().snap, "era"), "notice"), 0)
+		end)
+	end)
+
+	T.test("expo: a row's warning is yellow and under its lines, its button for its own event", function()
+		local chosen
+		local b = mockBuiltin()
+		local snap = view.snapshot(input({ expo = { { text = "A", lines = { "L" }, warn = "W" }, { text = "B", button = "Go", choose = "games" } } }))
+		local tree = ui.tabContent(b, snap, tabByKey(snap, "era"), { onChoose = function(k) chosen = k end }, { open = {}, page = 1 })
+		local order = {}
+		local go
+		eachWidget(tree, function(x)
+			if x.w == "TextView" and (x.text == "A" or x.text == "L" or x.text == "W") then order[#order + 1] = x.text T.eq(hasClass(x, "aom-notice-warn"), x.text == "W") end
+			if x.w == "Button" and x.content and x.content.text == "Go" then go = x end
+		end)
+		T.eq(table.concat(order), "ALW")
+		go.onClick()
+		T.eq(chosen, "games")
+	end)
+
+	T.test("expo: the papers' words fit their page in every language at every text size", function()
+		local widths = require("hummer_age_of_mobility::/features/aom_window/text_width.lua")
+		for _, lang in ipairs(require("hummer_age_of_mobility::/core/l10n.lua").LANGS) do
+			for _, k in ipairs(kinds.LIST) do
+				for _, paper in ipairs({ "open", "closed", "cancelled" }) do
+					local p = papers.popup({ lang = lang, title = "", event = k.id .. "_" .. paper, test = {}, live = function() return {} end, dateText = function() return "" end })
+					T.truthy(widths.px(p.paper.headline, lang, 34) * 1.05 <= 524, lang .. ": " .. p.paper.headline)
+				end
+				local o = papers.offer(k, papers.sampleOffer(k, {}), { lang = lang })
+				T.truthy(widths.px(o.head, lang, 34) * 1.05 <= 524, lang .. ": " .. o.head)
+			end
+		end
+	end)
+end

@@ -44,6 +44,9 @@ local industryShow = require "hummer_age_of_mobility::/features/industry_upgrade
 -- taken here for the same reason
 local storeTest = require "hummer_age_of_mobility::/features/vehicle_emissions/store_test.lua"
 local attractDialog = require "hummer_age_of_mobility::/features/industry_closure/dialog.lua"
+local offerWindow = require "hummer_age_of_mobility::/features/expo/offer_window.lua"
+local papers = require "hummer_age_of_mobility::/features/expo/papers.lua"
+local petitionWindow = require "hummer_age_of_mobility::/features/heritage_train/petition_window.lua"
 local bannerProbe = require "hummer_age_of_mobility::/features/industry_closure/banner_probe.lua"
 
 -- GUI Lua state, one per game: what the window shows and what is selected
@@ -81,14 +84,19 @@ local popupEventPending = nil
 -- SHOW over it ends the test view), until the event's real SHOW
 local popupEventTest = false
 -- what the test event asked of an extra edition's window ({ sample, picture,
--- model, vehicle, line }: extras.lua popup's test)
+-- model, vehicle, line }: extras.lua popup's test; { values }:
+-- expo/papers.lua popup's)
 local popupEventView = nil
 -- the event window was opened by its button in the era tab: its reads ask
 -- for no pending mark either, and the event's own SHOW waits until it is
 -- closed (so the marks and the queue stay as they were)
 local popupAgain = false
+-- the window's key while a paper of words is in it (openPopup), a new one for
+-- each; nil: the one window of the decades, events and trains' editions
+local popupKey = nil
+local popupKeys = 0
 
-local function knownEvent(key) return events.valid(key) or extras.valid(key) end
+local function knownEvent(key) return events.valid(key) or extras.valid(key) or papers.valid(key) end
 -- the decade of the last SHOW followed ("welcome" for the welcome): SHOW
 -- comes every second until the GUI script has the "shown" answer, and must
 -- not pull the player back each time
@@ -146,9 +154,11 @@ end
 -- part without scrolling; blocks under a closed fold count too, though
 -- they draw nothing), from = <fold key> at that fold's button, or at a
 -- keyed heading (the growth tab's "pyramid" and "towns"; ui.lua
--- tabContent), open = <fold key> opens a folded table. Only
+-- tabContent), open = <fold key> opens a folded table, record =
+-- { line, from, to } puts these names on the statistics tab's top speed
+-- (extras.lua records' test; the save's record stays). Only
 -- what this window shows changes; nothing is sent to the game, and the
--- GUI script never fires such a SHOW. The view of the test (from) goes
+-- GUI script never fires such a SHOW. The view of the test (from, record) goes
 -- with the next tab click or close. Returns whether p was one.
 -- whether SHOW's p asks for a test view (testView or popupTestView), not
 -- the welcome or a decade shown for real
@@ -164,6 +174,11 @@ local function testView(p)
 	local from = tonumber(p.from)
 	sel.from = from and from >= 1 and math.floor(from) or nil
 	if type(p.from) == "string" and not from and p.from ~= "" then sel.from = p.from end
+	sel.record = nil
+	if type(p.record) == "table" then
+		local function name(k) return type(p.record[k]) == "string" and p.record[k] ~= "" and p.record[k] or nil end
+		sel.record = { line = name("line"), from = name("from"), to = name("to") }
+	end
 	-- open: a fold's key, or a list of them (e.g. "expected", "bg_economy",
 	-- "pollution_g3": view.groupKey)
 	local asked = type(p.open) == "string" and { p.open } or (type(p.open) == "table" and p.open or {})
@@ -177,7 +192,7 @@ local function testView(p)
 	end
 	local f = log and log.message or print
 	f("[AgeOfMobility] aom_window: test view: tab " .. p.tab .. ", page " .. sel.page .. ", from " .. (type(sel.from) == "string" and ("fold " .. sel.from) or ("block " .. tostring(sel.from or 1))) ..
-		(#opens > 0 and (", open " .. table.concat(opens, " ")) or ""))
+		(#opens > 0 and (", open " .. table.concat(opens, " ")) or "") .. (sel.record and ", record's names given" or ""))
 	return true
 end
 
@@ -276,9 +291,30 @@ local function openLine(line)
 	return ok
 end
 
+-- The windows with something for the player to choose: the heritage train's
+-- petition and the big events' offers, each a window of its own. One waits
+-- while another of these is open, or another of AoM's, and the decades,
+-- events and hints wait while one is
+local choices = {}
+local function choosing()
+	for _, c in ipairs(choices) do if c.isOpen() then return true end end
+	return false
+end
+local function choiceDeps()
+	return {
+		react = react, builtin = builtin, windowApi = windowApi, same = view.same, say = say, devTests = devTests,
+		busy = function() return windowOpen or popupOpen or hintOpen or welcomeOpen or choosing() end,
+	}
+end
+local petition = petitionWindow.new(choiceDeps())
+choices[1] = petition
+-- the offers by their kind
+local offers = {}
+for _, o in ipairs(offerWindow.all(choiceDeps)) do offers[o.kind], choices[#choices + 1] = o.window, o.window end
+
 -- the snapshot for the current selection; nil keeps what is shown
 local function read()
-	local ok, res = pcall(api.gui.fireGuiScriptEvent, view.UI_ID, view.EV_READ, {})
+	local ok, res = pcall(api.gui.fireGuiScriptEvent, view.UI_ID, view.EV_READ, { record = sel.record })
 	if ok and type(res) == "table" and type(res.tabs) == "table" then
 		lastSnap = res
 		return res
@@ -340,25 +376,36 @@ local AoMWindow, AoMEraPopup, AoMRuleHint
 -- the statistics tab's test events (below the window)
 local statsTestFilter, statsTestLine
 
--- the popup's snapshot of a decade, or of the one-off event ev (then d is
--- not read); nil when there is none to show
-function readPopup(d, ev)
+-- the snapshot of a decade, or of the one-off event ev (then d is not
+-- read); nil when there is none to show. Changes nothing
+local function askPopup(d, ev, again)
 	local param = ev and { popup = true, event = ev, test = popupEventTest or nil, view = popupEventTest and popupEventView or nil,
-		again = popupAgain or nil } or { popup = true, decade = d }
+		again = again or nil } or { popup = true, decade = d }
 	local ok, res = pcall(api.gui.fireGuiScriptEvent, view.UI_ID, view.EV_READ, param)
-	if ok and type(res) == "table" and ev and res.event == ev then
-		popupSnap = res
-		if res.pending == ev then popupEventPending = ev end
-		return res
-	end
-	if ok and type(res) == "table" and not ev and tonumber(res.decade) then
-		popupSnap = res
-		local p = tonumber(res.pending)
-		if p and not (popupPending and popupPending >= p) then popupPending = p end
-		return res
+	if ok and type(res) == "table" then
+		if ev and res.event == ev or not ev and tonumber(res.decade) then return res end
 	end
 	say("popup", "popup read failed: " .. tostring(ok and type(res) or res))
 	return nil
+end
+
+-- res is what the popup shows from now on, and what is due in it is marked
+-- when it closes
+local function takePopup(res, ev)
+	popupSnap = res
+	if ev then
+		if res.pending == ev then popupEventPending = ev end
+		return
+	end
+	local p = tonumber(res.pending)
+	if p and not (popupPending and popupPending >= p) then popupPending = p end
+end
+
+-- the popup's snapshot, taken; nil when there is none to show
+function readPopup(d, ev)
+	local res = askPopup(d, ev, popupAgain)
+	if res then takePopup(res, ev) end
+	return res
 end
 
 -- The fanfare as the popup opens or turns to another decade or event
@@ -417,7 +464,13 @@ end
 
 -- opens the popup on decade d (or the one-off event ev, events.lua), or
 -- turns the open one to it; quiet: no fanfare (a decade button,
--- D-20261210-02); again: by the event's button (popupAgain)
+-- D-20261210-02); again: by the event's button (popupAgain).
+-- A big event's paper (expo/papers.lua) is as high as its words, and a window
+-- is placed by its first size: it is read before its window is added, and
+-- turned to it or from it the window is made anew. Not a close: the marks
+-- (popupPending) stay for when the player closes what is open then.
+-- Returns whether it is shown, and whether it is not because the paper could
+-- not be read
 function openPopup(d, ev, quiet, again)
 	ev = type(ev) == "string" and ev or nil
 	d = not ev and tonumber(d) or nil
@@ -427,31 +480,59 @@ function openPopup(d, ev, quiet, again)
 		say("open", "no window container")
 		return false
 	end
-	if popupOpen then
+	local turned = popupOpen and (d ~= popupDecade or ev ~= popupEvent)
+	local snap
+	if papers.valid(ev) then
+		snap = askPopup(nil, ev, again == true)
+		-- (what is open stays)
+		if not snap then return false, true end
+	end
+	local anew = turned and (snap ~= nil or popupKey ~= nil) or popupOpen and snap ~= nil and not view.same(snap, popupSnap)
+	if popupOpen and not anew then
 		-- read again even on the same decade: one opened from a button while
 		-- the welcome was up has no pending mark yet, and the SHOW that
 		-- follows the welcome must give it one (else it comes after every load)
-		local turned = d ~= popupDecade or ev ~= popupEvent
 		-- (one open by itself stays so when its button is pressed too)
 		if turned then popupSel, popupAgain = { open = {} }, again == true end
 		popupDecade, popupEvent = d, ev
 		if popupRefresh then popupRefresh() end
-		pcall(w.moveSingletonWindowToFront, AoMEraPopup)
+		if popupKey then
+			pcall(w.moveWindowToFront, AoMEraPopup, popupKey)
+		else
+			pcall(w.moveSingletonWindowToFront, AoMEraPopup)
+		end
 		if turned and not quiet then fanfare() end
 		return true
 	end
-	popupDecade, popupEvent, popupSnap, popupPending, popupEventPending = d, ev, nil, nil, nil
-	popupSel, popupAgain = { open = {} }, again == true
+	if not popupOpen then popupPending, popupEventPending = nil, nil end
+	if turned or not popupOpen then popupSel, popupAgain = { open = {} }, again == true end
+	popupDecade, popupEvent, popupSnap = d, ev, nil
+	if snap then takePopup(snap, ev) end
+	-- a key of its own: with the one before it, react would keep the window
+	-- that stands (builtin.lua WindowContainerDelegate: removed and added in
+	-- one step the list is the same)
+	if snap then popupKeys = popupKeys + 1 end
+	popupKey = snap and "aom_paper_" .. popupKeys or nil
 	local ok, err = pcall(function()
-		w.addSingletonWindow(AoMEraPopup, {})
-		w.moveSingletonWindowToFront(AoMEraPopup)
+		if anew then
+			popupRefresh, popupRedraw = nil, nil
+			w.removeAllWindows(AoMEraPopup)
+		end
+		if popupKey then
+			w.addWindow(AoMEraPopup, popupKey, { key = popupKey })
+			w.moveWindowToFront(AoMEraPopup, popupKey)
+		else
+			w.addSingletonWindow(AoMEraPopup, {})
+			w.moveSingletonWindowToFront(AoMEraPopup)
+		end
 	end)
 	if not ok then
 		say("open", "popup not shown: " .. tostring(err))
+		popupOpen = false
 		return false
 	end
 	popupOpen = true
-	if not quiet then fanfare() end
+	if not quiet and (turned or not anew) then fanfare() end
 	return true
 end
 
@@ -557,7 +638,12 @@ AoMRuleHint = react.RegisterWrapperRecipe("AoM_RuleHint", builtin.Window, functi
 	}
 end)
 
-AoMEraPopup = react.RegisterWrapperRecipe("AoM_EraPopup", builtin.Window, function(_params)
+AoMEraPopup = react.RegisterWrapperRecipe("AoM_EraPopup", builtin.Window, function(params)
+	-- Whether this is the window that is open. One another was opened in place
+	-- of is told of its end after that (openPopup): the engine calls onClose
+	-- for a window taken out too, and that is not the player closing the next
+	local key = type(params) == "table" and params.key or nil
+	local function current() return popupKey == key end
 	local data = react.useState(popupSnap)
 	-- opening a folded section changes no snapshot: this makes the new tree
 	local turns = react.useState(0)
@@ -571,6 +657,7 @@ AoMEraPopup = react.RegisterWrapperRecipe("AoM_EraPopup", builtin.Window, functi
 	-- gone without onClose (a load): not marked seen, so it comes again
 	if react.onUnmount then
 		react.onUnmount(function()
+			if not current() then return end
 			popupOpen = false
 			popupRedraw = nil
 		end)
@@ -600,7 +687,7 @@ AoMEraPopup = react.RegisterWrapperRecipe("AoM_EraPopup", builtin.Window, functi
 		movable = true,
 		initialX = 0.5,
 		initialY = 0.5,
-		onClose = function() closePopup("window") end,
+		onClose = function() if current() then closePopup("window") end end,
 		content = ui.eraPopup(builtin, pop, {
 			onClose = function() closePopup("button") end,
 			onMore = function(key)
@@ -690,7 +777,7 @@ local function closeWindow(via)
 	end
 	-- the welcome starts on its first page the next time; a test view ends
 	sel.page = 1
-	sel.from = nil
+	sel.from, sel.record = nil, nil
 	-- the statistics filter only while the window is open; its reader stops
 	sel.statsFilter = nil
 	syncStats()
@@ -701,12 +788,13 @@ end
 
 -- A test event (the remote tool sends neither Esc nor a click), the only
 -- one taken with the development test tools off as well: HIDE closes
--- the window, the era popup and the rule hint, or only the one named
--- ({ window = true } / { popup = true } / { hint = true }), as the test
+-- the window, the era popup, the rule hint and the heritage train's
+-- petition, or only the one named ({ window = true } / { popup = true } /
+-- { hint = true } / { petition = true } / { offer = true }), as the test
 -- views do: nothing is marked seen in the save, and the GUI script is not told the welcome closed, so a welcome or
 -- decade hidden this way comes again after a load. Returns what it closed.
 local function hideAll(p)
-	local only = type(p) == "table" and (p.window == true or p.popup == true or p.hint == true)
+	local only = type(p) == "table" and (p.window == true or p.popup == true or p.hint == true or p.petition == true or p.offer == true)
 	local closed = {}
 	if windowOpen and (not only or p.window == true) then
 		testOpened = true
@@ -725,6 +813,9 @@ local function hideAll(p)
 		hintTest = true
 		closeHint("hide")
 		closed[#closed + 1] = "rule hint"
+	end
+	for _, c in ipairs(choices) do
+		if (not only or p[c == petition and "petition" or "offer"] == true) and c.close(false) then closed[#closed + 1] = c.name end
 	end
 	local f = log and log.message or print
 	f("[AgeOfMobility] aom_window: test hide: " .. (#closed > 0 and table.concat(closed, ", ") or "nothing open") .. " (nothing marked seen)")
@@ -753,7 +844,7 @@ AoMWindow = react.RegisterWrapperRecipe("AoM_Window", builtin.Window, function(_
 			if windowOpen and (welcomeOpen or (lastSnap and lastSnap.welcome)) then welcomeUnsent = true end
 			windowOpen = false
 			windowRedraw = nil
-			sel.statsFilter = nil
+			sel.statsFilter, sel.record = nil, nil
 			-- the reader stops on the next TICK (syncStats there): no game API
 			-- here, an unmount runs in the tree's rebuild (as welcomeUnsent)
 			if openState then pcall(function() openState:set(false) end) end
@@ -792,7 +883,7 @@ AoMWindow = react.RegisterWrapperRecipe("AoM_Window", builtin.Window, function(_
 	local content = ui.content(builtin, data:old(), sel, {
 		onTab = function(key)
 			sel.tab = key
-			sel.from = nil
+			sel.from, sel.record = nil, nil
 			-- the statistics tab shown or left (its reader)
 			syncStats()
 			refresh()
@@ -806,6 +897,8 @@ AoMWindow = react.RegisterWrapperRecipe("AoM_Window", builtin.Window, function(_
 		end,
 		-- an event's or an extra edition's button: its window, as quiet
 		onAgain = function(key) openAgain(key) end,
+		-- the heritage train's choice again, or a big event's (its kind)
+		onChoose = function(kind) (offers[kind] or petition).show() end,
 		onPage = function(n)
 			sel.page = n
 			sel.from = nil
@@ -1030,13 +1123,17 @@ local AoM_Button = react.RegisterPluginRecipe(main_mod_button_area.MainModButton
 		bannerProbe.report()
 	end)
 	-- the button is always there (also while hidden): it hears the sweep
-	react.onEvent("closeAllWindows", function() swept = true end)
+	react.onEvent("closeAllWindows", function()
+		swept = true
+		for _, c in ipairs(choices) do c.sweep() end
+	end)
 	-- the test hide: taken with the development test tools off as well. An
 	-- automated in-game test that loads a map without them still has to
 	-- clear the centre of the screen (the welcome, a decade's popup, an
 	-- event's window, a rule hint) for its frames; it only closes, marks
 	-- nothing, and comes only from an outside tool
 	react.onEvent(view.EV_HIDE, function(_, p) hideAll(p) end)
+	for _, c in ipairs(choices) do c.listen() end
 	-- the statistics tab's test events (dev_tests on; e2e sends no clicks):
 	-- its filter chosen, a line's button pressed, as the player would
 	react.onEvent(view.EV_STATS_FILTER, function(_, p)
@@ -1049,6 +1146,9 @@ local AoM_Button = react.RegisterPluginRecipe(main_mod_button_area.MainModButton
 	end)
 	-- the other test events: only with the development test tools on
 	react.onEvent(view.EV_SHOW, function(_, p)
+		-- what the GUI script shows by itself waits for the choice to be
+		-- closed: it asks again every second
+		if choosing() and type(p) == "table" and not (p.test or p.again or isTestShow(p)) then return end
 		if type(p) == "table" and p.welcome then
 			if not visible:old() then visible:set(true) end
 			local shown = windowOpen
@@ -1113,15 +1213,22 @@ local AoM_Button = react.RegisterPluginRecipe(main_mod_button_area.MainModButton
 				end
 				if not knownEvent(ev) then
 					local f = log and log.message or print
-					f("[AgeOfMobility] aom_window: test view: no event " .. ev:sub(1, 32) .. " (known: " .. table.concat(events.ORDER, ", ") .. ", " .. table.concat(extras.ORDER, ", ") .. ")")
+					f("[AgeOfMobility] aom_window: test view: no event " .. ev:sub(1, 32) .. " (known: " .. table.concat(events.ORDER, ", ") .. ", " .. table.concat(extras.ORDER, ", ") .. ", " .. table.concat(papers.ORDER, ", ") .. ")")
 					return
 				end
 				if not visible:old() then visible:set(true) end
 				-- as its button in the era tab would (e2e sends no clicks)
 				if p.again then return openAgain(ev) end
 				local fresh = not popupOpen
-				popupEventTest, popupEventView = true, { sample = p.sample, picture = p.picture, model = p.model, vehicle = p.vehicle, line = p.line }
-				if openPopup(nil, ev) and fresh then popupTest = true end
+				local wasTest, wasView = popupEventTest, popupEventView
+				popupEventTest, popupEventView = true, { sample = p.sample, picture = p.picture, model = p.model, vehicle = p.vehicle, line = p.line,
+					values = p.values }
+				if not openPopup(nil, ev) then
+					-- (what is open is no test for that)
+					popupEventTest, popupEventView = wasTest, wasView
+					return
+				end
+				if fresh then popupTest = true end
 				local f = log and log.message or print
 				f("[AgeOfMobility] aom_window: test view: event " .. ev .. (fresh and "" or " (over the open popup)") .. " (nothing marked seen)")
 				return
@@ -1136,9 +1243,13 @@ local AoM_Button = react.RegisterPluginRecipe(main_mod_button_area.MainModButton
 			-- open already (the test event's): read again, so the event due
 			-- gets its pending mark
 			popupEventTest = false
-			local shown = openPopup(nil, ev)
-			if shown then
-				endPopupTest()
+			local shown, unread = openPopup(nil, ev)
+			if shown then endPopupTest() end
+			-- A paper that cannot be read is given up until the next load, not
+			-- asked for every second: errors in a row would switch the GUI
+			-- script's reads off for the whole window (core/dispatch.lua), and
+			-- what is due after it would wait. Not marked seen: it was not
+			if shown or unread then
 				pcall(api.gui.fireGuiScriptEvent, view.UI_ID, view.EV_SHOWN, { event = ev })
 			end
 			return
@@ -1208,26 +1319,29 @@ end)
 -- for tests
 local testing = {
 	state = function() return { open = windowOpen, sel = sel, snap = lastSnap, welcomeOpen = welcomeOpen, welcomeUnsent = welcomeUnsent,
-		popupOpen = popupOpen, popupDecade = popupDecade, popup = popupSnap, popupSel = popupSel,
+		popupOpen = popupOpen, popupDecade = popupDecade, popup = popupSnap, popupSel = popupSel, popupKey = popupKey,
 		popupEvent = popupEvent, popupTest = popupTest, popupAgain = popupAgain,
 		hintOpen = hintOpen, hintKey = hintKey, hint = hintSnap, hintTest = hintTest, checks = checks, statsTold = statsTold } end,
 	open = openWindow, close = closeWindow, read = read,
 	openPopup = openPopup, closePopup = closePopup, hide = hideAll, isTestShow = isTestShow,
-	openHint = openHint, closeHint = closeHint,
+	openHint = openHint, closeHint = closeHint, petition = petition, offers = offers,
 	reset = function()
 		windowOpen, openState, sel, lastSnap, followed, said = false, nil, { tab = nil, page = 1, open = {} }, nil, nil, {}
 		welcomeOpen, welcomeUnsent, swept = false, false, false
 		popupOpen, popupDecade, popupSnap, popupRefresh, popupPending = false, nil, nil, nil, nil
 		popupEvent, popupEventPending, popupEventTest, popupAgain = nil, nil, false, false
 		popupSel = { open = {} }
-		popupTest, popupRedraw = false, nil
+		popupTest, popupRedraw, popupKey = false, nil, nil
 		fanfareFiles, fanfareSaid = nil, false
 		hintOpen, hintKey, hintSnap, hintRefresh, hintTest, checks = false, nil, nil, nil, false, {}
 		statsTold, statsFilterTold, windowRedraw = nil, nil, nil
+		for _, c in ipairs(choices) do c.reset() end
 	end,
 }
 
 -- .script.lua resources export through data(); a trailing return is ignored
 function data()
-	return { AoM_Button = AoM_Button, AoM_Window = AoMWindow, AoM_EraPopup = AoMEraPopup, AoM_RuleHint = AoMRuleHint, _testing = testing }
+	local out = { AoM_Button = AoM_Button, AoM_Window = AoMWindow, AoM_EraPopup = AoMEraPopup, AoM_RuleHint = AoMRuleHint, AoM_Petition = petition.recipe, _testing = testing }
+	for kind, w in pairs(offers) do out["AoM_Offer_" .. kind] = w.recipe end
+	return out
 end

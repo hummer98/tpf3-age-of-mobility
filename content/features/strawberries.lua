@@ -48,8 +48,17 @@ local F = {}
 F.id = "strawberries"
 F.name = { ja = "いちご", en = "Strawberries" }
 F.description = {
-	ja = "新しい生鮮の品目「いちご」（期限450秒、肉の半分）を追加します。1個あたりの町の経験値はバニラの野菜の8倍です。バニラで最高速度80km/h以上の貨物車両が初めて出る1910年（それより後に始めたゲームではすぐ）に、その時点で一番大きい町がいちごを求めるようになり、同時に産地の「いちご農園」が1つだけ拓かれます。農園は、いちごを求める町の範囲の外で、その中心から一定の距離（初期設定4km）以上離れた所のうち一番近い、ほかの町のそばに設置されます。その距離の場所が無い小さいマップでは、できるだけ遠い場所に設置されます。決まりに反する需要は外し、農園が閉鎖されたら別の場所に拓き直します。いちごは町の商業の品目の数に入るので、いちごを求める町ではバニラの商業の品目が1つ少なくなります。品目と産地はこの機能をオフにしても残ります。",
-	en = "Adds a new fresh cargo, strawberries (450 s deadline, half of meat's). Each item earns eight times the town experience of vanilla's vegetables. In 1910, when vanilla's first freight vehicle of 80 km/h or more comes out (at once in a game started later), the biggest town starts asking for strawberries, and at the same time a single strawberry farm opens. It goes near another town, at the nearest spot outside the area of any town that wants strawberries and at least a set distance (4 km by default) from its centre; on a small map with no spot that far, it goes to the farthest spot there is. A demand that breaks this is taken off again, and a closed farm opens again elsewhere. Strawberries count among a town's commercial cargo types, so a town that asks for them has one fewer vanilla commercial cargo. The cargo and the farm stay when this feature is off.",
+	ja = table.concat({
+		"生鮮貨物「いちご」と、産地の「いちご農園」を追加します。",
+		"1910年から、いちばん大きい町がいちごを求めるようになります。",
+		"期限は肉の半分と短く、1個あたりの町の経験値は野菜の8倍です。",
+	}, "\n"),
+	en = table.concat({
+		"Adds a perishable cargo, strawberries, and the strawberry farm that grows them.",
+		"From 1910, the biggest town starts asking for strawberries.",
+		"Their deadline is short, half of meat's.",
+		"Each item gives a town eight times the experience of vegetables.",
+	}, "\n"),
 }
 F.defaultEnabled = true
 
@@ -58,8 +67,15 @@ F.params = {
 		key = "min_km",
 		name = { ja = "需要する町から離す距離", en = "Distance from demanding towns" },
 		tooltip = {
-			ja = "いちご農園は、いちごを需要する町の中心からこの距離の内には設置されません（町の範囲の外でも）。期限が短い（450秒）ので、初期設定の4kmは、1910年の速い列車なら急げば間に合い、トラックでは1960年代まで間に合わない距離です。この距離の場所が無い小さいマップでは、できるだけ遠い場所に設置されます。すでにある農園は、設定を変えても動かしません。",
-			en = "The strawberry farm is never placed within this distance of the centre of a town that demands strawberries (outside its area too). The deadline is short (450 s): at the default 4 km, a fast train of 1910 makes it if hurried, and trucks do not until the 1960s. On a small map with no spot this far, the farm goes to the farthest spot there is. A farm already standing stays where it is when this is changed.",
+			ja = table.concat({
+				"いちご農園を、いちごを求める町の中心から何 km 以上離すかを決めます。",
+				"遠いほど、期限のうちに届けるには速い車両が必要です。",
+			}, "\n"),
+			en = table.concat({
+				"The least distance, in km, between the strawberry farm",
+				"and the centre of any town that wants strawberries.",
+				"The farther it is, the faster the vehicles must be to meet the deadline.",
+			}, "\n"),
 		},
 		-- D-20261118-19: 4 km by default. 1 and 2 km are gone (a short hop
 		-- a truck makes in time; small maps are handled by the farthest

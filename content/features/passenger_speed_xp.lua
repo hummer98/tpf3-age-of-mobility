@@ -48,8 +48,18 @@ local F = {}
 F.id = "passenger_speed_xp"
 F.name = { ja = "速達性で町の経験値を増やす", en = "Town XP by trip speed" }
 F.description = {
-	ja = "ほかの町から公共交通で着いた住民の、家から目的地までの速さ（歩く・待つを含み、乗り換え1回につき5分を加算）を、その時代の期待速度（文化圏ごとに10年ごとの表で決まり、高速道路が当たり前になった年代で頭打ちになる。頭打ちになる年代は文化圏で違い、北米・欧州・日本の順）と比べ、直近12か月の平均で、着く速さが期待速度を上回る町ほど、その旅客が着いたときの町の経験値を増やします。バニラの1件あたりの経験値に ×1.0〜1.5 を掛け、期待速度の2倍で最大です。月1回。バニラの経験値は町の評価（項目のうち最も低いもの）に応じて0〜1倍（建物のボーナスがあればその分増える）されるので、評価の低い町と到着の少ない町では増分も小さくなります。旅客の少ない町は、測れる人数が少ないので、ボーナスが弱まります。",
-	en = "Compares the speed of residents arriving by public transport from another town, from home to destination (walking and waiting included, 5 minutes added per change), with the era's expected speed (set by decade in a table per cultural region, levelling off once motorways are commonplace: first in North America, then Europe, then Japan). Towns faster than the expected speed over the last 12 months get more town experience from those arrivals, the faster the more (vanilla's experience per arrival x1.0-1.5, the most at twice the expected speed; monthly). Vanilla's experience is scaled 0-1 by the town's rating (its lowest one; more with a building bonus), so towns with a low rating or few arrivals gain little. Towns with few passengers have fewer to measure, so the bonus is weaker.",
+	ja = table.concat({
+		"ほかの町から公共交通で来る旅客が期待速度より速く着くほど、",
+		"着いた町がその旅客から得る経験値が増えます。",
+		"期待速度の2倍で最大の1.5倍です。",
+		"詳しくは、AoM ウィンドウの「期待速度と速達性」タブで見られます。",
+	}, "\n"),
+	en = table.concat({
+		"The faster passengers from other towns arrive by public transport,",
+		"compared with the expected speed, the more experience the town gets from them.",
+		"The most is x1.5, at twice the expected speed.",
+		"See the \"Expected speed\" tab of the AoM window for details.",
+	}, "\n"),
 }
 F.defaultEnabled = true
 

@@ -18,6 +18,8 @@ local F = {}
 F.id = "template"
 F.name = { ja = "テンプレート", en = "Template" }
 -- tooltip of the on/off switch
+-- The game does not wrap the settings' tooltips: break a longer text into
+-- short lines with "\n" (tests/core/settings_tips_test.lua has the width).
 F.description = { ja = "機能の説明（設定画面のツールチップ）。", en = "What the feature does (settings tooltip)." }
 -- false: off until the player switches it on
 F.defaultEnabled = true

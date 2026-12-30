@@ -1868,12 +1868,7 @@ T.test("next: the capacity unread - the reason gives the date only, no count", f
 end)
 
 T.test("numbers: the texts' days and years come from job and pace; the mod.io text agrees", function()
-	local desc = f.description
 	local lo, hi = job.WAIT_DAYS[1], job.WAIT_DAYS[2]
-	T.truthy(desc.ja:find(lo .. "〜" .. hi .. " 日", 1, true)); T.truthy(desc.en:find(lo .. "-" .. hi .. " days", 1, true))
-	T.truthy(desc.ja:find("建ってから " .. pace.CAP_YEARS .. " 年たつと", 1, true))
-	T.truthy(desc.en:find("attracted " .. pace.CAP_YEARS .. " years after", 1, true))
-	T.truthy(desc.ja:find("初期設定 " .. pace.DEFAULT_YEARS .. " 年", 1, true))
 	local tip = f.params[3].tooltip
 	T.truthy(tip.ja:find("建ってから " .. pace.CAP_YEARS .. " 年たつ前でも", 1, true))
 	local function read(path)

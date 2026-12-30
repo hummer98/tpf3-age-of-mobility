@@ -32,8 +32,18 @@ local F = {}
 F.id = "exposure_pollution_rating"
 F.name = { ja = "公害の感度を時代と文化圏で", en = "Pollution sensitivity by era and cultural region" }
 F.description = {
-	ja = "町の公害の評価はバニラと同じく、町の範囲の公害の総量で決まります。この機能は、住民が公害をどれだけ気にするか（公害の感度）を時代と文化圏で変えます。1900年は現代の水準の25%から始まり、10年単位で文化圏ごとの時期に上がって、欧州は2010年代、北米・日本は2000年代に現代の水準（100%、バニラの難易度の値と同じ）に届きます（文化圏は「時代と文化圏」の設定）。町ごとの公害の感度（難易度の値×時代と文化圏の係数）として送り、評価の境界はバニラと同じです。オフにすると難易度の値に戻ります（オフにせず MOD を外すと最後の値がセーブに残ります）。",
-	en = "A town's pollution rating stays vanilla's: the total pollution over the town's area. This feature changes how much residents mind pollution (the pollution sensitivity) with era and cultural region: 25% of the modern level in 1900, rising by decades at each cultural region's own pace to the modern level (100%, vanilla's difficulty value) in the 2010s in Europe and the 2000s in North America and Japan (the cultural region set in \"Era and cultural region\"). Sent as each town's pollution sensitivity (difficulty x era/cultural region factor); the rating bounds stay vanilla. Switching it off restores the difficulty value (removing the mod without switching it off first leaves the last value in the save).",
+	ja = table.concat({
+		"住民が公害をどれだけ気にするかを、時代と文化圏で変えます。",
+		"1900年は現代の水準の25%で、年代とともに上がります。",
+		"現代の水準に届くのは、北米と日本が2000年代、欧州が2010年代です。",
+		"詳しくは、AoM ウィンドウの「公害と産業」タブで見られます。",
+	}, "\n"),
+	en = table.concat({
+		"Changes how much residents mind pollution, by era and cultural region.",
+		"It is 25% of the modern level in 1900 and rises over the decades.",
+		"North America and Japan reach the modern level in the 2000s, Europe in the 2010s.",
+		"See the \"Pollution and industry\" tab of the AoM window for details.",
+	}, "\n"),
 }
 F.defaultEnabled = true
 

@@ -14,7 +14,8 @@ or the game lists the mod by its snake_case folder name.
 
 Before packing it checks that the JSON files parse and the generated files
 (mod.json, strings.json, build id, modinfo.json) match the features, runs
-the Lua tests and the tool tests, and warns about uncommitted changes, so a
+the Lua tests (--release: a development build is not packed, see
+docs/release.md) and the tool tests, and warns about uncommitted changes, so a
 zip is never built from a broken or unrecorded state. Backup and editor
 files (.*, *~, *.bak, *.orig, *.swp, *.tmp) are left out.
 
@@ -83,7 +84,8 @@ def check(root=ROOT):
     if gen.returncode != 0:
         raise PreflightError(gen.stdout + gen.stderr
                              + "generated files out of date, no zip built")
-    tests = run(["luajit", "tests/run.lua"], root)
+    # --release: a development build (content/core/development.lua) stops it
+    tests = run(["luajit", "tests/run.lua", "--release"], root)
     if tests.returncode != 0:
         raise PreflightError(tests.stdout + tests.stderr
                              + "tests failed, no zip built")

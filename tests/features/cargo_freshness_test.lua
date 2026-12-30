@@ -634,6 +634,106 @@ T.test("12 months: a late buffer's items join their closed month in hist", funct
 	T.eq(model.windowCounts(slice(w2).hist, 12)["1"]["1"], 4)
 end)
 
+-- what a worker writes after its month closed goes into the open month's
+-- record (D-20261230-03)
+
+T.test("month record: what is written after the close is in the two months' sum, every count", function()
+	local w = world()
+	-- town 2: a demand of 2 meat, none for grain, milk's cannot be read
+	w.limits[2] = { [1] = { 0, 2 }, [6] = 5 }
+	local a, b = worker(w), worker(w)
+	w.add(90001, "SIM_CARGO", { cargoType = 99 })
+	-- a keeps one item of each kind unwritten
+	event(a, w, {
+		item(w, 1, 101, 1), item(w, 1, 101, 0.6), item(w, 1, 101, 0.3), item(w, 1, 101, 0.1), item(w, 1, 101, -0.5),
+		item(w, 1, 101, 1, { pickupTime = w.gameTime + 5 }),
+		item(w, 4, 101, 1), item(w, 1, 500, 1), item(w, 1, -1, 1),
+		{ simEntity = 424242, stockListEntity = 101 }, { simEntity = 90001, stockListEntity = 101 },
+	})
+	event(b, w, items(w, 1, 1, 101, 1))
+	later(6, function() event(b, w, {}) end)
+	local before = T.State.deepcopy(slice(w).cur.st)
+	T.eq(before.items, 1, "only b wrote before the close")
+	local clock = w.gameTime
+	closeMonth(w)
+	-- an event a began before the close: a pair at its cap has a read the
+	-- state, and write at the end of it
+	w.gameTime = clock
+	event(a, w, { item(w, 1, 201, 1), item(w, 1, 201, 1), item(w, 1, 201, 1), item(w, 2, 201, 1), item(w, 6, 201, 1) })
+	local after = slice(w).cur.st
+	local all = {
+		items = 17, toTown = 15, toOther = 1, noStock = 1, gone = 1, badCargo = 1,
+		fresh = 12, inDemand = 10, over = 2, noDemand = 1, demandUnknown = 1,
+		rewarded = 8, fareSum = 10.04, fareN = 8, fareMoney = 204, xpRaw = 34.8,
+		late = 1, badTime = 1, industry = 0, industryRewarded = 0,
+		h1 = 1, h2 = 1, h3 = 1, h4 = 1, h5 = 7,
+		reads = 24, capReads = 1,
+	}
+	-- these three are not sums of what arrived
+	local other = { flushes = true, lateItems = true, overPaid = true }
+	for k in pairs(after) do T.truthy(all[k] or other[k], "a count this test does not know: " .. k) end
+	for k, n in pairs(all) do T.near(before[k] + after[k], n, 1e-6, k) end
+end)
+
+T.test("month record: flushes is the number of writes, late ones included", function()
+	local w = world()
+	local a1, a2, b = worker(w), worker(w), worker(w)
+	event(a1, w, items(w, 4, 1, 101, 1))
+	event(a2, w, items(w, 3, 1, 101, 1))
+	event(b, w, items(w, 1, 1, 101, 1))
+	later(6, function() event(b, w, {}) end)
+	closeMonth(w)
+	T.eq(slice(w).month_summary.v.flushes, 1, "b's")
+	a1.update(nil, w.state, 1)
+	T.eq(slice(w).cur.st.flushes, 1)
+	a2.update(nil, w.state, 1)
+	T.eq(slice(w).cur.st.flushes, 2)
+	-- a new worker: b still holds the count of its empty event, a write more
+	local c = worker(w)
+	event(c, w, items(w, 2, 1, 101, 1))
+	closeMonth(w, c)
+	T.eq(slice(w).month_summary.v.flushes, 3, "a1's, a2's and c's")
+end)
+
+T.test("month record: late items are part of the perishable items, never more", function()
+	local w = world()
+	local a1, a2, b = worker(w), worker(w), worker(w)
+	event(a1, w, items(w, 4, 1, 101, 1))
+	-- coal is no perishable: not among the late items either
+	event(a2, w, { item(w, 1, 101, -1), item(w, 4, 101, 1) })
+	closeMonth(w)
+	for _, s in ipairs({ a1, a2 }) do
+		s.update(nil, w.state, 1)
+		local st = slice(w).cur.st
+		T.eq(st.lateItems, st.fresh + st.industry, "nothing of the open month yet")
+	end
+	event(b, w, items(w, 2, 1, 101, 1))
+	closeMonth(w, b)
+	local v = slice(w).month_summary.v
+	T.eq(v.fresh + v.industry, 7); T.eq(v.lateItems, 5)
+end)
+
+T.test("month record: a late write leaves the open month's cap, fares and experience as they were", function()
+	local w = world()
+	w.limits[1][1] = { 0, 210 }
+	local a = worker(w)
+	T.eq(deliver(w, a, 5), 5)
+	closeMonth(w)
+	a.update(nil, w.state, 1)
+	-- another demand in the new month: the old month's must not stand for it
+	w.limits[1][1] = { 0, 212 }
+	local b = worker(w)
+	local r = event(b, w, items(w, 220, 1, 101, 1))
+	-- 212 less the 5 of the closed month
+	T.near(r[1], 1.3, 1e-9); T.near(r[207], 1.3, 1e-9); T.eq(r[208], nil)
+	T.eq(slice(w).cur.used["1"]["1"], 220); T.eq(slice(w).cur.paid["1"]["1"], 207)
+	closeMonth(w, b)
+	T.eq(sentXp(w)[1], 1272, "212 items at 6")
+	T.eq(slice(w).month_summary.v.overPaid, 0)
+	T.eq(w.logsWith("e1/meat 220 of 212 (supply 0) rewarded 12m 212"), 1)
+	T.eq(deliver(w, worker(w), 1), 0, "the 12 months are full")
+end)
+
 T.test("cost: a pair supplied steadily under its 12-month cap is not read near the cap every event", function()
 	local w = world()
 	w.limits[1][1] = { 0, 12000 }

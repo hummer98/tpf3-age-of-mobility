@@ -35,8 +35,20 @@ local F = {}
 F.id = "vehicle_lifespans"
 F.name = { ja = "車両の耐用年数（鉄道は長持ち）", en = "Vehicle lifespans (rail lasts longer)" }
 F.description = {
-	ja = "車両の耐用年数を種類ごとの現実の目安にそろえます。バス・トラック15年、鉄道（機関車・電車・気動車・客車・貨車）35年（設定）、船30年、飛行機25年。トラムの動力車はバニラの値を使い、トラムの動力のない車両は鉄道と同じ年数です。バニラの値の方が長い車両はそのままで、短くはしません。バニラの表示する耐用年数と、車両の経年劣化が始まる時期に効きます。",
-	en = "Sets vehicle lifespans to a realistic guide per kind: buses and trucks 15 years, rail (locomotives, multiple units, coaches and wagons) 35 (a setting), ships 30, planes 25. Powered trams keep their vanilla lifespans; unpowered tram cars take the rail lifespan. A vehicle with a longer vanilla lifespan keeps it; none is shortened. Applies to the lifespan vanilla shows and to when vehicle ageing starts.",
+	ja = table.concat({
+		"車両の耐用年数を、種類ごとの現実の目安まで延ばします。",
+		"バス・トラックは15年、船は30年、飛行機は25年です。",
+		"鉄道の年数は、設定「鉄道車両の耐用年数」で選べます。",
+		"トラムの動力車と、バニラのほうが長い車両は変わりません。",
+		"詳しくは、AoM ウィンドウの「経済」タブで見られます。",
+	}, "\n"),
+	en = table.concat({
+		"Extends vehicle lifespans to a realistic guide for each kind.",
+		"Buses and trucks last 15 years, ships 30 and planes 25.",
+		"For rail, choose the years with the \"Rail vehicle lifespan\" setting.",
+		"Powered trams, and vehicles that last longer in vanilla, do not change.",
+		"See the \"Economy\" tab of the AoM window for details.",
+	}, "\n"),
 }
 F.defaultEnabled = true
 

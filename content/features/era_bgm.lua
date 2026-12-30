@@ -12,8 +12,16 @@ local F = {}
 F.id = "era_bgm"
 F.name = { ja = "時代の BGM", en = "Era music" }
 F.description = {
-	ja = "1900年代から2020年代まで、10年ごとにその時代に流行った様式の BGM（各年代3曲、どの文化圏も同じ）を流す。新しい年代になったとき・ゲームを始めたとき・セーブを読み込んだときに、その年代のプレイリストへ切り替える。BGM はゲームのジュークボックスで「AoM 1900年代」などとして手で選ぶこともできる。",
-	en = "Plays music in the style popular in each decade from the 1900s to the 2020s (three tracks per decade, the same in every cultural region). Switches to the decade's playlist when a new decade starts, at the start of a game and when a save is loaded. The playlists (\"AoM 1900s\" and so on) can also be picked by hand in the game's jukebox.",
+	ja = table.concat({
+		"10年ごとに、その時代に流行した様式の BGM に切り替えます。",
+		"1900年代から2020年代まで、各年代に3曲あります。",
+		"ゲームのジュークボックスで、年代のプレイリストを選ぶこともできます。",
+	}, "\n"),
+	en = table.concat({
+		"Every ten years, the music changes to a style popular in that era.",
+		"There are three tracks for each decade from the 1900s to the 2020s.",
+		"You can also pick a decade's playlist in the game's jukebox.",
+	}, "\n"),
 }
 F.defaultEnabled = true
 

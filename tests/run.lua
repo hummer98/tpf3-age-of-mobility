@@ -1,5 +1,7 @@
 -- Offline tests for Age of Mobility Rework.
 --   luajit tests/run.lua
+--   luajit tests/run.lua --release   the same before a release (tools/package.py):
+--                                    stops at once in a development build
 -- Runs tests/core/*_test.lua, then tests/features/*_test.lua. A test file
 -- gets the harness T as its chunk argument (local T = ...) and calls
 -- T.test(name, fn); nothing here needs editing when a feature is added.
@@ -82,6 +84,25 @@ function T.fresh()
 	T.engine = require "hummer_age_of_mobility::/core/engine.lua"
 	T.core = require "hummer_age_of_mobility::/core/core.lua"
 	T.unhidden = {}
+	-- the features still being made are tested in either build
+	-- (content/core/development.lua); T.released for the other one
+	T.registry.DEVELOPMENT = true
+end
+
+-- fn() as in a released build
+function T.released(fn)
+	local R = T.registry
+	R.DEVELOPMENT = false
+	local ok, err = pcall(fn)
+	R.DEVELOPMENT = true
+	if not ok then error(err, 0) end
+end
+
+-- fn() as in a development build, then as in a released one: what is out
+-- is the same in both
+function T.eitherBuild(fn)
+	fn()
+	T.released(fn)
 end
 
 -- fn() as in a game in the language code (text.language)
@@ -203,6 +224,18 @@ local function runDir(sub)
 		end
 	end
 	current = ""
+end
+
+if arg and arg[1] == "--release" then
+	T.test("release: content/core/development.lua is off", function()
+		local v = require "hummer_age_of_mobility::/core/development.lua"
+		if v ~= false then error("it returns " .. tostring(v) .. ": what is still being made would run in a player's game. Return false there, then luajit tools/generate.lua (docs/release.md)", 0) end
+	end)
+	-- (no need to wait for the others)
+	if failures > 0 then
+		print(string.format("\n%d passed, %d failed", passes, failures))
+		os.exit(1)
+	end
 end
 
 runDir("core")

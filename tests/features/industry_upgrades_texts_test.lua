@@ -305,12 +305,6 @@ T.test("texts: no 【要確認】, TO CONFIRM or {p..} placeholder of the draft 
 		end
 	end
 	walk(tabs, "tabs")
-	-- the description in the draft's words (the boost by group; the raw
-	-- industries' through workers and food, U6)
-	T.truthy(f.description.ja:find("加工産業の増産はバニラのブースターと同じく", 1, true))
-	T.eq(f.description.ja:find("原料産業は食品・繊維・紙の工場と同じ", 1, true), nil, "the bridge's words gone")
-	T.truthy(f.description.ja:find("原料産業の増産は労働者の定員を増やし", 1, true))
-	T.truthy(f.description.en:find("raw industry the boost raises the number of workers", 1, true))
 	T.eq(f.description.ja:find("板材", 1, true), nil, "the cargo of before")
 	-- the agreed words (D-20261118-18 and the rest): 「ペナルティ」 in the how
 	-- texts, saying whose (D4: the industry gets none)
@@ -330,15 +324,18 @@ end)
 -- vanilla's (産業ウィンドウ, its parts セクション / section)
 T.test("texts: the raw boost's food is one the map's climate has; the industry window's sections", function()
 	-- マップ, as vanilla's menus say (aom-text, 2026-11-26)
-	for _, t in ipairs({ f.description, view.STRINGS.boost_how_raw }) do
+	for _, t in ipairs({ view.STRINGS.boost_how_raw }) do
 		T.truthy(t.ja:find("そのマップの気候で手に入り", 1, true), t.ja)
 		T.eq(t.ja:find("地図", 1, true), nil, t.ja)
 		T.truthy(t.en:find("any one of the foods the map's climate has that it does not make", 1, true), t.en)
 		T.eq(t.ja:find("魚・肉・野菜・缶詰", 1, true), nil)
 		T.eq(t.en:find("fish, meat, vegetables and canned food", 1, true), nil)
 	end
-	T.truthy(f.description.ja:find("産業ウィンドウの「公害対策」「増産」「在庫の増強」のセクションから", 1, true))
-	T.truthy(f.description.en:find("\"Storage\" sections fit", 1, true))
+	-- the description names the sections as the window does
+	for _, k in ipairs({ "pollution_heading", "boost_heading", "storage_heading" }) do
+		T.truthy(f.description.ja:find("「" .. view.STRINGS[k].ja .. "」", 1, true), k)
+		T.truthy(f.description.en:find('"' .. view.STRINGS[k].en .. '"', 1, true), k)
+	end
 end)
 
 -- storage enlarges every stock of the industry (D-20261126-27, replacing

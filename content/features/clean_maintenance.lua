@@ -20,8 +20,18 @@ local F = {}
 F.id = "clean_maintenance"
 F.name = { ja = "低公害型のメンテナンス設備", en = "Clean maintenance buildings" }
 F.description = {
-	ja = "道路・鉄道・船のメンテナンス設備に、公害と騒音が少なく維持費が高い低公害型を追加する。1970年から建てられ、建設メニューで標準型の隣に並び、アイコンに緑の葉のバッジが付く。道路と鉄道の低公害型は、75m四方の敷地の中央に建物があり、その周りを森が囲む。木は周りの公害も少し減らす。船の低公害型の見た目は標準型と同じ。どれも働きは標準型と同じで、建てた後に型は変えられない。",
-	en = "Adds a clean type of the road, rail and water maintenance buildings, with less pollution and noise and a higher upkeep. It can be built from 1970; in the build menu it sits next to the standard one, its icon marked with a green leaf. The clean road and rail buildings stand in the middle of a 75 m by 75 m site, surrounded by trees, which also reduce nearby pollution a little. The clean ship maintenance building looks like the standard one. They all work like the standard buildings, and the type cannot be changed once built.",
+	ja = table.concat({
+		"低公害型のメンテナンス設備を、道路・鉄道・船に追加します。",
+		"標準型より公害と騒音が少なく、維持費が高くなります。",
+		"1970年から建てられます。建設メニューの緑の葉のバッジが目印です。",
+		"詳しくは、AoM ウィンドウの「公害と産業」タブで見られます。",
+	}, "\n"),
+	en = table.concat({
+		"Adds clean maintenance buildings for road, rail and water.",
+		"They make less pollution and noise than the standard ones, but their upkeep is higher.",
+		"Available from 1970. Look for the green leaf badge in the build menu.",
+		"See the \"Pollution and industry\" tab of the AoM window for details.",
+	}, "\n"),
 }
 F.defaultEnabled = true
 

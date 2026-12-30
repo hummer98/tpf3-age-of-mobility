@@ -21,8 +21,9 @@ Age of Mobility Rework（モビリティの時代、modId `hummer_age_of_mobilit
 | `tools/feature_template.lua`, `tools/feature_test_template.lua` | 機能とテストのひな形 | 写して使う |
 | `M.META.features` in `tools/generate.lua` | MOD 一覧・mod.io の説明に出る、機能ごとの一言（無ければ機能名だけ載り、テストが落ちる。例外は meta_test.lua の `NO_LINE` と隠した機能） | 機能を足す人（1行。commit_feature.sh の追加のパスにこのファイルを足す） |
 | `docs/modio_description.md` | mod.io のページの文（en / ja）。どの機能も、en・ja の表に行が要る（例外は上の行と同じ。テストが確かめる） | メンテナー（コントリビューターが機能を足すか機能名を変えたら行を直し、commit_feature.sh の追加のパスにこのファイルを足す） |
+| `content/core/development.lua` | 開発版かどうか（リポジトリでは `true`、公開する木では `false`）。作りかけの機能（`hidden = true` と `developing = true`）は開発版でだけ動く（`docs/release.md`） | メンテナーのみ |
 | `_metadata/0.png`, `tools/package.py`, `tools/stage.py`, `tests/test_*.py` | 表紙画像（1920x1080）、配布 zip とゲーム内アップロード用のコピー、その道具のテスト（`python3 -m unittest discover -s tests`） | メンテナー |
-| `content/core/version.lua`, `CHANGELOG.md`, `tools/release.py` | 版の番号（`mod.json` の revision はここから生成）、変更の記録（英語。変更は `## [Unreleased]` に書きためる）、release の道具（版を上げ、タグと GitHub の release を作る。`docs/release.md`） | メンテナー。版は `tools/release.py` だけが上げる。CHANGELOG の Unreleased は、変更を取り込む（マージする）ときにメンテナーが書く（`tools/commit_feature.sh` のコミットには入れない。コントリビューターは変更の一言をプルリクエストの説明に書く） |
+| `content/core/version.lua`, `CHANGELOG.md`, `tools/release.py` | 版の番号（`mod.json` の revision はここから生成）、変更の記録（英語。変更は `## [Unreleased]` に書きためる。作りかけの機能は、公開するときまで書かない）、release の道具（版を上げ、タグと GitHub の release を作る。`docs/release.md`） | メンテナー。版は `tools/release.py` だけが上げる。CHANGELOG の Unreleased は、変更を取り込む（マージする）ときにメンテナーが書く（`tools/commit_feature.sh` のコミットには入れない。コントリビューターは変更の一言をプルリクエストの説明に書く） |
 
 土台に足りない部品（モックの api、共通の補助関数など）があれば、自分の機能ファイルかテストファイルの中に書き、メンテナーに伝えてください（プルリクエストの説明など）。土台はメンテナーが直します。`content/core/` と `tests/mock_api.lua` は直接編集しません。
 
@@ -179,6 +180,7 @@ return F
 
 ## 公開（メンテナー）
 
+0. `content/core/development.lua` を `return false` にする（作りかけの機能を止める）。`true` のままでは 2 と 3 が止まる。公開のあと `true` に戻す。手順は `docs/release.md` の「開発版と公開版の切り替え」。
 1. `tools/generate.lua` の `M.META.revision` を上げ（mod.io の更新ごと）、`luajit tools/generate.lua`、テストを通してコミット。
 2. `python3 tools/package.py` で `dist/hummer_age_of_mobility_1.zip`（mod.json・strings.json・content/・_metadata/ と、LICENSE を LICENSE.txt として。ゲームの検証が拡張子なしのファイルを拒むので、名前に .txt を付ける）。
 3. `python3 tools/stage.py` で `local/staging_area/hummer_age_of_mobility_1` を作り直す（初回だけ `--first-upload`。2回目以降はゲームが書いた `_metadata/mod.io_fileid.txt` を残す）。ゲーム内で MODハブ > マイMOD > 再検証 > 更新。

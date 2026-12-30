@@ -16,8 +16,7 @@ M.CORE_MODULES = {
 	"hummer_age_of_mobility::/core/price_index.lua",
 }
 
--- The translatable texts: { key = { ja, en, kind = "strings" | "runtime",
--- langs = the languages that need it (nil: all) } }
+-- The translatable texts: { key = { ja, en, kind = "strings" | "runtime" } }
 -- and the keys in order (strings.json's, then the run-time ones sorted).
 -- rows: generate.lua's strings.json rows of en and ja (same keys, same
 -- order); features: the loaded features (their F.runtimeStrings).
@@ -32,7 +31,7 @@ function M.catalog(rowsEn, rowsJa, features, requireFn)
 	local rt = {}
 	local function put(key, t)
 		if byKey[key] == nil then
-			byKey[key] = { en = t.en, ja = t.ja, kind = "runtime", langs = t.langs }
+			byKey[key] = { en = t.en, ja = t.ja, kind = "runtime" }
 			rt[#rt + 1] = key
 		end
 	end
@@ -759,6 +758,15 @@ local function lineCount(s)
 	return n + 1
 end
 
+-- whether key is a setting's tooltip ("<feature>_tip",
+-- "<feature>__<param>_tip"). The game does not wrap those, so their lines
+-- are broken by hand to fit the screen and match nothing: a longer
+-- language may need more of them than the English
+-- (tests/core/settings_tips_test.lua has the width)
+function M.isSettingTip(key)
+	return key:find("_tip$") ~= nil and not key:find("__s__", 1, true) and not key:find("__r__", 1, true)
+end
+
 -- the width of s on screen in Latin letters: a character of three or four
 -- bytes in UTF-8 (CJK, kana, hangul) counts two
 function M.width(s)
@@ -838,15 +846,16 @@ local function maySame(key, lang, same)
 end
 
 -- the lines of s that are still the English's: all of a one-line text, any
--- line with words of a longer one. Returns the first, or nil
+-- line with words of a longer one, wherever the English has it (a setting's
+-- tooltip may break its lines elsewhere). Returns the first, or nil
 -- (lines: tools/locale_same.lua's, for lang)
 function M.leftEnglish(s, en, lang, lines)
 	local a, b = {}, {}
 	for l in (s .. "\n"):gmatch("(.-)\n") do a[#a + 1] = l end
-	for l in (en .. "\n"):gmatch("(.-)\n") do b[#b + 1] = l end
-	for i, l in ipairs(a) do
+	for l in (en .. "\n"):gmatch("(.-)\n") do b[l] = true end
+	for _, l in ipairs(a) do
 		local ok = type(lines) == "table" and lines[l]
-		if l == b[i] and M.hasWords(l) and not (ok == true or (type(ok) == "table" and ok[lang])) then return l end
+		if b[l] and M.hasWords(l) and not (ok == true or (type(ok) == "table" and ok[lang])) then return l end
 	end
 	return nil
 end
@@ -1206,10 +1215,6 @@ function M.loadChecks(root)
 	return out
 end
 
--- whether lang needs a translation of c (a catalogue text): langs, when it
--- has it, names those that do (aom_window/stats.lua MONEY)
-local function asked(c, lang) return type(c.langs) ~= "table" or c.langs[lang] == true end
-
 -- Checks one language's table t against the catalogue: { errors =
 -- {"..."}, warnings = {"..."}, missing = {keys}, stale = {keys}, unknown =
 -- {keys the catalogue does not have: warned, never used} } (missing and
@@ -1217,7 +1222,7 @@ local function asked(c, lang) return type(c.langs) ~= "table" or c.langs[lang] =
 -- { text = "...", src = "<8 hex digits>" }, other {n} than the English,
 -- other numbers than the English, another number of lines than the
 -- English (lines are matched one by one: the vehicle lines, the game
--- lines). For a stale entry these are warnings: it was made from another
+-- lines), but for a setting's tooltip (M.isSettingTip). For a stale entry these are warnings: it was made from another
 -- English, and it is listed as stale to be translated again anyway (a
 -- changed number in the English must not stop the build). with: M.loadChecks'
 -- tables for the further checks (nil: none of them): a character the
@@ -1255,13 +1260,12 @@ function M.check(byKey, order, lang, t, with)
 			end
 			if holes(e.text) ~= holes(en) then bad("{n} differ from the English: {" .. holes(e.text) .. "} vs {" .. holes(en) .. "}") end
 			if not M.sameNumbers(e.text, en, lang) then bad("numbers differ from the English: " .. numbers(e.text) .. " vs " .. numbers(en)) end
-			if lineCount(e.text) ~= lineCount(en) then bad("lines differ from the English: " .. lineCount(e.text) .. " vs " .. lineCount(en)) end
+			if lineCount(e.text) ~= lineCount(en) and not M.isSettingTip(k) then bad("lines differ from the English: " .. lineCount(e.text) .. " vs " .. lineCount(en)) end
 			local glyphs = M.missingGlyphs(e.text, lang, with.fonts)
 			if #glyphs > 0 then bad("the game's font for " .. lang .. " does not have " .. table.concat(glyphs, ", ") .. " (drawn as \"?\")") end
 			local left = with.same and not maySame(k, lang, with.same) and M.leftEnglish(e.text, en, lang, with.same.lines)
 			if left then bad("still the English: \"" .. left:sub(1, 60) .. "\" (meant so: add the key to tools/locale_same.lua)") end
 			local function warn(why) r.warnings[#r.warnings + 1] = lang .. ": " .. k .. ": " .. why end
-			if not asked(c, lang) then warn("not shown in " .. lang .. ": not used") end
 			for _, x in ipairs(M.termsMissed(e.text, en, lang, with.terms)) do
 				warn("\"" .. x[1] .. "\" is \"" .. table.concat(x[2], "\" / \"") .. "\" in the glossary (docs/terms_i18n.md)")
 			end
@@ -1284,8 +1288,7 @@ function M.check(byKey, order, lang, t, with)
 	for _, k in ipairs(order) do
 		local e = t[k]
 		local _, state = l10n.resolve(e, k, byKey[k].en)
-		if state == "missing" and not asked(byKey[k], lang) then -- never shown there
-		elseif state == "missing" then r.missing[#r.missing + 1] = k
+		if state == "missing" then r.missing[#r.missing + 1] = k
 		elseif state == "stale" then r.stale[#r.stale + 1] = k end
 	end
 	return r

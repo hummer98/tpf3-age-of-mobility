@@ -62,13 +62,21 @@ local F = {}
 
 F.id = "industry_upgrades"
 F.name = { ja = "産業のアップグレード（公害対策・増産・在庫）", en = "Upgrades (pollution control, boost, storage)" }
--- aom-text's wording of 2026-11-20 (D-20261120-26, M.other's), U6's: a raw
--- industry's boost through workers and food (raw_boost.lua), aom-text's
--- M.u6 for its sentences (food and workers both, D-20261120-26's addition
--- of 2026-11-21), put as the code works (provisional, aom-text).
+-- aom-text's wording (D-20261229-01): how each works is told in the window's
+-- sections (view.lua how) and the AoM window's industry tab
 F.description = {
-	ja = "産業ウィンドウの「公害対策」「増産」「在庫の増強」のセクションから、産業に公害対策・増産・在庫の増強を付けられる（産業の建て替え）。公害対策は、レベルごとの貨物を消費している間だけ公害と騒音を下げる（貨物は、候補の順で、そのマップにある産業が作る最初の1つ。その産業が扱う貨物と、増産の貨物は除く。レベルが進むほど種類が増える。加工産業と原料産業で貨物が違う）。加工産業の増産はバニラのブースターと同じく、工場の種類ごとの貨物（レベル1〜4 はレンガ・セメント・板・砂・化学物質のどれかで、レベル3・4 は石炭も、レベル5 からは燃料・道具・機械など、レベル7 は車両なども）を消費している間だけ生産を上げ、公害も増える（レベル1で ×1.75 からレベル7で ×12）。工場が自分で扱う貨物は求めない。要る貨物は導入するときに決まり、レベルを上げても変わらない（その貨物を作る産業がマップから無くなったときだけ、ほかの候補に替わる）。原料産業の増産は労働者の定員を増やし、食料（そのマップの気候で手に入り、その産業が作らないもののどれか1つ）を消費している間だけ、増えた分の生産が効く（取引量は要らない）。直近2年に路線で着いた労働者が10人いればバニラの労働者のボーナスが付き、10人を超えた人数に応じて増産が効き、レベルごとの人数（レベル1で15人）で最大になる。公害も人数に応じて増え、その人数で加工産業と同じ倍率になる。食料だけが途切れればバニラの労働者のボーナスだけが残り、労働者が10人に届かなければどちらも効かない。在庫の増強は貨物も取引量も要らずに在庫を増やす。加工産業の増産は、その産業の取引量が貯まってから受け付ける（取引量 = 出荷した産物の個数。レベル1は生産能力の0.5年分の個数で、レベルが上がるほど多くなり、レベル7は21年分を使う）。貨物が途切れればバニラに戻るだけ。費用は設置と毎月の維持費（在庫の増強の設置費は、そのレベルの維持費の2年分）。在庫の増強と増産の額は産業の生産能力に、公害対策の維持費は産業の公害の大きさに比例する（バニラの運賃と公害の単価から）。原料産業がもともと持つバニラのブースターも、そのまま効く。公害の係数がオフだと公害対策は付けられない。この機能をオフにすると、付けたものは外され（建て替え）、係数も消える。公害対策はレベル1から入れ、その年までに出たレベルまで上げられ、入れた対策は時代が進んでも残る。公害対策・増産・在庫の増強は1回に1レベルずつ。増産の取引量は必要取引量（次のレベルに要る量）までしかたまらず、次のレベルが出る年まではたまらない。上げると使い、上げた後の取引で次の分をためる。",
-	en = "The industry window's \"Pollution control\", \"Output boost\" and \"Storage\" sections fit pollution control, an output boost or bigger storage to the industry (the industry is rebuilt). Pollution control lowers pollution and noise only while it consumes its level's cargo (the first of the candidates, in order, that an industry on the map makes, leaving out the cargo the industry uses or makes and the boost's cargo; the higher the level, the more cargo types; processing and raw industries take different cargo). At a processing industry the boost works like a vanilla booster: production rises only while it consumes the cargo of its kind of works (levels 1-4 one of bricks, cement, planks, sand or chemicals, with coal too at levels 3-4; from level 5 fuel, tools, machines and the like, at level 7 vehicles and the like too), and pollution rises too (x1.75 at level 1 up to x12 at level 7). A works is never asked for a cargo it already uses or makes. The cargo is chosen when it is fitted and stays as the levels go up, unless no industry on the map makes it any more and another candidate is made. At a raw industry the boost raises the number of workers it takes, and the extra output comes only while it consumes food (any one of the foods the map's climate has that it does not make) (no trade volume needed); with 10 workers arriving by line in the last two years vanilla\'s worker bonus is given, and the boost grows with the number over 10, full at a number by level (15 at level 1). Pollution rises with the workers too, up to a processing industry's factor. When only the food runs out, vanilla\'s worker bonus is all that stays; with fewer than 10 workers, neither works. Storage enlarges the stocks with neither cargo nor trade volume. A processing industry's boost is taken only once its trade volume is high enough: what you ship, counted as items (0.5 years of its vanilla production capacity for the 1st level, more for each level after, 21 for the 7th), and a level up spends it. When the cargo runs out the industry is back to vanilla. It costs a fitting and a monthly upkeep (storage's fitting: two years of the level's upkeep). Storage's and the boost's money follow the industry's capacity, pollution control's upkeep its pollution (from vanilla's freight fare and a price per unit of pollution). The vanilla boosters raw industries are built with work as before. Without pollution factors on, no pollution control can be fitted. With this feature switched off, the upgrades are removed (rebuild) and their factors cleared. Pollution control is fitted at level 1 and can be raised up to the highest level out by the current year, and a fitted measure stays as the years pass. Pollution control, the boost and storage all go up one level at a time; the boost's trade volume builds up only to the required trade volume (what the next level needs) and only once the next level is out; a level up spends it, and the trade after it saves for the next.",
+	ja = table.concat({
+		"産業ウィンドウに「公害対策」「増産」「在庫の増強」を追加します。",
+		"公害対策と増産は、産業が必要な貨物を消費している間だけ効きます。",
+		"公害対策を使うには、「公害の係数」もオンにしてください。",
+		"詳しくは、AoM ウィンドウの「公害と産業」タブで見られます。",
+	}, "\n"),
+	en = table.concat({
+		"Adds \"Pollution control\", \"Output boost\" and \"Storage\" to the industry window.",
+		"Pollution control and the boost work only while the industry consumes the cargo needed.",
+		"Pollution control also needs \"Pollution factors\" switched on.",
+		"See the \"Pollution and industry\" tab of the AoM window for details.",
+	}, "\n"),
 }
 F.defaultEnabled = true
 

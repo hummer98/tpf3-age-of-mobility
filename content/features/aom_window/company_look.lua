@@ -179,7 +179,11 @@ function M.look(now, get)
 					local who = t.look()
 					who.line = world.lineName(t.line)
 					date = date or world.date()
-					if record then company.raise(c, "speed", kmh, who, date) end
+					if record then
+						-- only now: the stops are not read at an ordinary look
+						who.from, who.to = t.ends()
+						company.raise(c, "speed", kmh, who, date)
+					end
 					local kept = company.follow(c, id, kmh, who, date, now)
 					changed = changed or record or kept
 				end

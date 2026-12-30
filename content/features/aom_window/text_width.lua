@@ -72,6 +72,25 @@ function M.drawn(s, lang, size)
 	return w
 end
 
+-- The width of s in one line as the game's wrap counts it: every piece up to
+-- where the line may break (a space, a hyphen, any character of Chinese,
+-- Japanese and Korean) rounded up to a half (worked out from e2e pictures,
+-- 2026-12-26). More breaks than the game has only count it a little wide.
+function M.oneLine(s, lang, size)
+	local w, piece = 0, ""
+	local function add()
+		if piece ~= "" then w = w + math.ceil(M.drawn(piece, lang, size) * 2 - 1e-9) / 2 end
+		piece = ""
+	end
+	for ch in s:gmatch(LETTER) do
+		if #ch > 2 then add() end
+		piece = piece .. ch
+		if #ch > 2 or ch == " " or ch == "-" then add() end
+	end
+	add()
+	return w
+end
+
 -- room a line keeps free: the game's lines were within 1.3 of the sum (above)
 M.SLACK = 2
 

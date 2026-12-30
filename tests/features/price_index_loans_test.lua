@@ -549,7 +549,7 @@ T.test("U7 B1 m: 34.8e8 at P 6.509 -> T 17.4e8, S ~3.06e8, m ~5.69; none, bad or
 	T.eq((loans.incomeFactor(34.8e8, 0)), 1)
 end)
 
-T.test("U7 texts: the share in percent from INCOME_SHARE; the description says it", function()
+T.test("U7 texts: the share in percent from INCOME_SHARE", function()
 	T.eq(loans.incomeSharePercent(), 50)
 	local saved = loans.INCOME_SHARE
 	loans.INCOME_SHARE = 0.4
@@ -558,9 +558,6 @@ T.test("U7 texts: the share in percent from INCOME_SHARE; the description says i
 	local p36 = loans.incomeSharePercent()
 	loans.INCOME_SHARE = saved
 	T.eq(p40, 40); T.eq(p36, 36, "rounded")
-	-- the feature's description (built at load from the same constant)
-	T.truthy(f.description.ja:find("直近12か月の運賃・貨物の収入のおよそ50%になるまで引き上げます。", 1, true), f.description.ja)
-	T.truthy(f.description.en:find("would add up to about 50% of the last 12 months' fare and freight income. ", 1, true), f.description.en)
 end)
 
 T.test("U7 B1 S: the middles of vanilla's four ranges (the fake util's literals) x 0.4 x P", function()

@@ -174,15 +174,13 @@ local function lineList(b, t3, list, tip, onLine)
 	end
 	for i, r in ipairs(list.rows) do
 		local id = r.id
-		-- the column's width is in its class, the size in base's alone
-		local function amount(key, cls) return sized(b, r[key], cls, r.small[key] and "annotation" or "body") end
 		rows[#rows + 1] = tableRow(b, i, {
 			text(b, r.name, class("name")),
 			-- the mode's name in the icon's tooltip (D-20261225-02)
 			r.icon and b.Component{ meta = { class = "aom-stat-t3-mode", tooltip = r.mode },
 				layout = row(b, { b.ImageView{ meta = { class = "aom-stat-t3-icon" }, path = r.icon } }) } or space(b, "aom-stat-t3-mode"),
-			text(b, r.vehicles, class("veh")), amount("income", class("num")), amount("cost", class("num")),
-			amount("balance", coloured(class("signed"), r.balanceCls)),
+			text(b, r.vehicles, class("veh")), text(b, r.income, class("num")), text(b, r.cost, class("num")),
+			text(b, r.balance, coloured(class("signed"), r.balanceCls)),
 			box(b, "aom-stat-t3-btn", row(b, { b.Button{
 				meta = { class = "aom-stat-open, " .. M.SECONDARY, tooltip = tip },
 				content = b.ImageView{ meta = { class = "aom-stat-open-icon" }, path = M.LINE_ICON },
@@ -195,7 +193,8 @@ end
 
 -- The company's records (extras.records) side by side: the speed, the train
 -- that ran it, its line (the name of then: the line may be gone, so no
--- button) and the year; a record not set yet is a "-" alone.
+-- button), the stations it was between when they do not fit behind the
+-- line's name, and the year; a record not set yet is a "-" alone.
 local function records(b, items)
 	local out = {}
 	for i, it in ipairs(items) do
@@ -212,6 +211,7 @@ local function records(b, items)
 			rows[#rows + 1] = row(b, train)
 		end
 		if it.line then rows[#rows + 1] = text(b, it.line, "aom-stat-rec-line") end
+		if it.leg then rows[#rows + 1] = text(b, it.leg, "aom-stat-rec-line") end
 		if it.year then rows[#rows + 1] = sized(b, it.year, "aom-stat-rec-note", "annotation") end
 		out[i] = box(b, "aom-stat-rec", column(b, rows))
 	end

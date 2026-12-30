@@ -11,8 +11,6 @@
 -- as the finance table and the bill ring keep them. Sign of the outputs: a
 -- cost is a positive amount, a balance is income - cost.
 local billRing = require "hummer_age_of_mobility::/core/bill_ring.lua"
-local text = require "hummer_age_of_mobility::/core/text.lua"
-local l10n = require "hummer_age_of_mobility::/core/l10n.lua"
 local number = require "hummer_age_of_mobility::/core/number.lua"
 
 local M = {}
@@ -566,50 +564,14 @@ end
 -- amounts as the tab writes them
 ------------------------------------------------------------------------
 
--- An amount in a unit, {1} the figure: ja "4.12 億" / "1,508 万", en
--- "$412M" / "$15.1M" / "$966K" (aom-design, the goal's figures), and the
--- amounts below the smallest unit (plain). Run-time texts of aom_window
--- ("money_<name>", M.moneyStrings), so a language writes the unit and the
--- currency its own way ("{1} Mio. $"). Two scales: ja, zh and ko count in
--- ten thousands and hundred millions (e4, e8), the others in thousands,
--- millions and billions (k, m, b); langs: the languages that translate a
--- unit (tools/locale.lua), so nobody is asked for one never shown.
-local MYRIAD = { ko = true, zh_CN = true, zh_TW = true }
-local WESTERN = {}
-for _, l in ipairs(l10n.LANGS) do
-	if not l10n.SOURCE[l] and not MYRIAD[l] then WESTERN[l] = true end
-end
-M.MONEY = {
-	plain = { ja = "{1}", en = "${1}" },
-	k = { ja = "${1}K", en = "${1}K", langs = WESTERN },
-	m = { ja = "${1}M", en = "${1}M", langs = WESTERN },
-	b = { ja = "${1}B", en = "${1}B", langs = WESTERN },
-	e4 = { ja = "{1} 万", en = "${1} ten thousand", langs = MYRIAD },
-	e8 = { ja = "{1} 億", en = "${1} hundred million", langs = MYRIAD },
-}
-local MONEY_ID = "aom_window"
-
--- M.MONEY as { key = { ja, en } } for the feature's F.runtimeStrings
-function M.moneyStrings()
-	local out = {}
-	for name, t in pairs(M.MONEY) do out["money_" .. name] = t end
-	return out
-end
-
--- the units of lang, largest first: { { size, text with {1} } }. ko and zh
--- without both of their own units translated yet: the English ones, as
--- every untranslated text
-local function unitsOf(lang)
-	if lang == "ja" then return { { 1e8, M.MONEY.e8.ja }, { 1e4, M.MONEY.e4.ja } } end
-	if MYRIAD[lang] then
-		local function own(name) return l10n.lookup(lang, text.runtimeKey(MONEY_ID, "money_" .. name), M.MONEY[name].en) end
-		local e8, e4 = own("e8"), own("e4")
-		if e8 and e4 then return { { 1e8, e8 }, { 1e4, e4 } } end
-	end
-	local function unit(name) return text.runtime(MONEY_ID, "money_" .. name, M.MONEY[name], lang) end
-	return { { 1e9, unit("b") }, { 1e6, unit("m") }, { 1e3, unit("k") } }
-end
-local MINUS = "\226\136\146" -- U+2212, the tab's minus sign
+-- "$412M" / "$15.1M" / "$-966K" in every language, as the game's screens
+-- write money (D-20261228-16): the minus after the "$", no "+" (a balance
+-- has its colour); the decimal mark and the separators are the language's
+-- (core/number.lua). Not api.util.formatMoney: it
+-- follows the player's Money Number Format, and in full an amount does not
+-- fit the columns (at the large font "$412,000,000" is about 119 wide in
+-- English, table 3's column 80, table 1's 106).
+local UNITS = { { 1e9, "B" }, { 1e6, "M" }, { 1e3, "K" } } -- largest first
 
 -- x (>= 1) in three significant digits: "4.12", "41.2", "412"; 1,000 and
 -- more as a whole number with separators ("1,508"), in lang. Returns the text and the
@@ -624,51 +586,23 @@ local function sig3(x, lang)
 	return number.decimal(r, d, lang), r
 end
 
--- v written with units ({ { size, text } }, largest first; M.money has the
--- form). Returns the text and the amount it says, without its sign.
-local function write(v, lang, plus, units)
+-- v in lang: three significant digits in a unit, 1,000 billion and more as
+-- a whole number with separators; below a thousand a whole number.
+function M.money(v, lang)
 	v = num(v) or 0
-	local sign = v < 0 and MINUS or (plus and v > 0 and "+" or "")
+	local head = v < 0 and "$-" or "$"
 	local a = math.abs(v)
-	for i, u in ipairs(units) do
-		if a >= u[1] or (i == #units and math.floor(a + 0.5) >= u[1]) then
+	for i, u in ipairs(UNITS) do
+		if a >= u[1] or (i == #UNITS and math.floor(a + 0.5) >= u[1]) then
 			local figure, r = sig3(a / u[1], lang)
-			local said = r * u[1]
-			-- rounded up into the unit above (9,999.6 万 -> 1.00 億)
-			local up = units[i - 1]
-			if up and said >= up[1] then figure = sig3(said / up[1], lang); u = up end
-			return sign .. text.fill(u[2], figure), said
+			-- rounded up into the unit above (999.5K -> 1.00M)
+			local up = UNITS[i - 1]
+			if up and r * u[1] >= up[1] then figure = sig3(r * u[1] / up[1], lang); u = up end
+			return head .. figure .. u[2]
 		end
 	end
 	local i = math.floor(a + 0.5)
-	if i == 0 then sign = "" end
-	return sign .. text.fill(text.runtime(MONEY_ID, "money_plain", M.MONEY.plain, lang), number.whole(i, lang)), i
-end
-
--- v in lang (its units: unitsOf), with a "-" (U+2212) in front of a
--- negative amount and, when plus is true, a "+" in front of a positive
--- one. Three significant digits in a unit (ja 億・万, en B・M・K);
--- 1,000 and more of the largest unit, and ja's 万 from 1,000 万, as a
--- whole number with commas; below the smallest unit a whole number.
-function M.money(v, lang, plus)
-	return (write(v, lang, plus, unitsOf(lang)))
-end
-
--- The languages whose billion is too long for table 3's columns
--- (window.css.lua ST.T3_LANG): there it goes a font step smaller, and in
--- Spanish in millions too ("1.420 M $" for "1,42 mil M $"). In Russian
--- millions are no shorter ("1 420 млн $").
-M.LINE_BILLION = { es = "millions", ru = "billions" }
-
--- an amount of table 3 as M.money writes it, and whether it is to be
--- smaller: by the amount written, so one rounded up to a billion is
-function M.lineMoney(v, lang, plus)
-	local how = M.LINE_BILLION[lang]
-	if not how then return M.money(v, lang, plus), false end
-	local units = unitsOf(lang)
-	if how == "millions" then table.remove(units, 1) end
-	local s, said = write(v, lang, plus, units)
-	return s, said >= 1e9
+	return (i == 0 and "$" or head) .. number.whole(i, lang)
 end
 
 return M

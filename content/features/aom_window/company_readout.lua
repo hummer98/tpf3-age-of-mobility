@@ -4,7 +4,8 @@
 -- game. Everything comes from the game script's saved state, where the
 -- workers put what they found (company_look.lua).
 --
---   readout() -> { speed, service (the two records), marks, runs (the
+--   readout() -> { speed, service (the two records; speed with from, to
+--     where the two stations are known), marks, runs (the
 --     trains followed toward a milestone), editions (the keys with an
 --     edition, in their order), seen (the events and editions closed),
 --     look = { at, trains, candidates, read (trains read in that look),

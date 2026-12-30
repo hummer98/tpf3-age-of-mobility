@@ -38,4 +38,6 @@ return {
 	"ship_rework",
 	"industry_unlock",
 	"cargo_base_fare",
+	"heritage_train",
+	"expo",
 }

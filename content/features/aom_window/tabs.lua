@@ -320,7 +320,7 @@ M.TABS = {
 				-- road and rail stand in a wood and follow the setting; the
 				-- ship's keeps its factor (D-20261227-06)
 				row({ "clean_maintenance" }, { ja = "低公害型のメンテナンス設備（道路・鉄道）", en = "Clean maintenance buildings (road, rail)" },
-					{ ja = "1970年から、建設メニューで標準型の隣にある低公害型（緑の葉のバッジ）を建てられます。75m四方の敷地を森が囲み、公害と騒音は標準型の {1} です。森は周りの公害も少し減らします。維持費は高くなります", en = "From 1970, a clean type, marked with a green leaf, can be built next to the standard one in the build menu. It stands in the middle of a 75 m by 75 m site, surrounded by trees. Its pollution and noise are {1} compared with the standard type, and the trees also reduce nearby pollution a little. Its upkeep is higher" }, { "clean_maintenance", "emissions" }),
+					{ ja = "1970年から、建設メニューで標準型の隣にある低公害型（緑の葉のバッジ）を建てられます。建物は75m四方の敷地の中央にあり、周りを森が囲みます。公害と騒音は標準型の {1} で、森が周りの公害も少し減らします。維持費は高くなります", en = "From 1970, a clean type, marked with a green leaf, can be built next to the standard one in the build menu. It stands in the middle of a 75 m by 75 m site, surrounded by trees. Its pollution and noise are {1} compared with the standard type, and the trees also reduce nearby pollution a little. Its upkeep is higher" }, { "clean_maintenance", "emissions" }),
 				values(row({ "clean_maintenance" }, { ja = "低公害型のメンテナンス設備（船）", en = "Clean maintenance building (ships)" },
 					{ ja = "1970年から低公害型（緑の葉のバッジ）を建てられます。公害と騒音は標準型の {1} で、維持費は高くなります", en = "From 1970, a clean type, marked with a green leaf, can be built. Its pollution and noise are {1} compared with the standard type, and its upkeep is higher" }), cleanShipFactor),
 				row({ "clean_depot" }, { ja = "低公害型の車庫", en = "Clean depots" },
@@ -342,7 +342,7 @@ M.TABS = {
 				row({ "industry_closure" }, { ja = "誘致できる産業", en = "Industries that can be attracted" },
 					{ ja = "もうマップにある種類か、産物の需要か使い道がある種類です。「町のピラミッドで産業を解禁」がオンなら、解禁された種類だけになります。選べない種類には、理由が出ます", en = "Types already on the map, or whose output the map has a demand or a use for. With \"Industries unlocked by the town pyramid\" on, unlocked types only. A type that cannot be picked shows the reason" }),
 				nums(row({ "industry_closure" }, { ja = "次の誘致", en = "The next attraction" },
-					{ ja = "誘致した産業が建ってから {4} 年たつと、次を誘致できます。その産業から生産能力の {1} 年分を運び出すと、それより早く誘致できます", en = "The next industry can be attracted {4} years after the last one attracted was built, or sooner once {1} years of its capacity have been shipped from it" }, { "industry_closure", "attract_ship_years" })),
+					{ ja = "誘致した産業が建ってから {4} 年たつと、次を誘致できます。その産業から生産能力の {1} 年分を運び出すと、それより早く誘致できます。運び出した量には、増産やブースターで増えた分も数えます", en = "The next industry can be attracted {4} years after the last one attracted was built, or sooner once {1} years of its capacity have been shipped from it. Output added by the output boost or a vanilla booster counts too" }, { "industry_closure", "attract_ship_years" })),
 				-- the right side follows industry_closure's switch: without the
 				-- attraction there is no Prospecting tab to point at
 				row({ "prospecting_off" }, { ja = "バニラの資源調査", en = "Vanilla's prospecting" },
@@ -404,6 +404,9 @@ M.TABS = {
 				row({ "cargo_freshness" }, { ja = "生鮮貨物（期限の短い貨物）", en = "Perishable cargo (with a short deadline)" }, nil, nil, "fresh"),
 				row({ "cargo_freshness" }, { ja = "町へ早く届ける", en = "Reaching a town quickly" },
 					{ ja = "車両に積んでから町に届くまでが短いほど、運賃と町の経験値が増えます。期限の半分以上を残して届くと最大の×1.3、残りが少ないほど下がります（初期設定）。駅で待った時間は数えません。期限に遅れると割増は付かず、バニラと同じく町の「配達」の評価が下がります", en = "The sooner perishable cargo reaches a town after loading, the higher the fare and the more town experience. With half or more of the deadline left it is at its best, x1.3, and it falls as less is left (default settings). Waiting at the station does not count. Late cargo earns no surcharge and, as in vanilla, lowers the town's delivery rating" }),
+				-- only while strawberries are on: off, the map has none
+				whenOn(row({ "strawberries" }, { ja = "いちごの期限", en = "Strawberries' deadline" },
+					{ ja = "肉の期限の半分です", en = "Half of meat's" })),
 				row({ "cargo_freshness" }, { ja = "割増と経験値の付く個数", en = "How many items earn the surcharge and experience" },
 					{ ja = "町と品目ごとに、直近12か月の需要の量までです", en = "For each town and cargo type, up to the demand over the last 12 months" }),
 			} },
@@ -490,7 +493,7 @@ M.TABS = {
 				row({ "vehicle_aging" }, { ja = "列車とトラムの経年劣化", en = "Ageing of trains and trams" },
 					{ ja = "動力のある車両の年数だけで決まります。機関車をすべて買い替えれば、客車や貨車が古いままでも元に戻ります", en = "Follows the age of the powered vehicles only. Replace all the locomotives and it resets, even if the coaches and wagons are old" }),
 				-- "at least": a vehicle with a longer vanilla lifespan keeps it
-				row({ "vehicle_lifespans" }, { ja = "鉄道の車両の耐用年数", en = "Lifespan of rail vehicles" },
+				row({ "vehicle_lifespans" }, { ja = "鉄道の車両と、トラムの動力のない車両の耐用年数", en = "Lifespan of rail vehicles and unpowered tram cars" },
 					{ ja = "最低{1}です", en = "At least {1}" }, { "vehicle_lifespans", "rail_years" }),
 				row({ "vehicle_lifespans" }, { ja = "船・飛行機・バスとトラックの耐用年数", en = "Lifespan of ships, planes, buses and trucks" },
 					{ ja = "船は最低30年、飛行機は最低25年、バスとトラックは最低15年です", en = "At least 30 years for ships, 25 for planes, 15 for buses and trucks" }),
@@ -503,6 +506,14 @@ M.TABS = {
 					{ ja = "オファーの額は、物価指数に合わせて上がります。収入の多い会社ではさらに上がり、4種類（$〜$$$$）を1つずつ借りると、合計が直近12か月の運賃と貨物の収入のおよそ{1}%になります", en = "The offers rise with the price index. For a company with a large income they rise further: one of each of the four kinds ($ to $$$$) adds up to about {1}% of the last 12 months' fare and freight income" }), loanIncomeShare),
 				row({ "price_index" }, { ja = "ゲームプレイ設定の「インフレ」", en = "The \"Inflation\" gameplay setting" },
 					{ ja = "物価と人件費の上がる速さを決めます。「なし」では、どちらも上がりません。難易度を選ぶと、それに合わせて決まります", en = "Sets how fast prices and wages rise. With \"None\", neither rises. Choosing a difficulty sets it too" }),
+			} },
+			-- last, so that the rows above keep their numbers (the keys of
+			-- their translations)
+			{ title = { ja = "船と港", en = "Ships and ports" }, rows = {
+				row({ "ship_rework" }, { ja = "船の運行費", en = "Ships' running costs" },
+					{ ja = "速い船ほど高く、大きい船ほど運ぶ量あたりでは安くなります", en = "Faster ships cost more to run; bigger ships cost less per unit carried" }),
+				row({ "ship_rework" }, { ja = "漁場", en = "Fishing grounds" },
+					{ ja = "小型船だけが着けます", en = "Only small ships can use them" }),
 			} },
 		},
 		live = "economy",
@@ -524,6 +535,8 @@ M.TABS = {
 	{
 		key = "era",
 		title = { ja = "時代と文化圏", en = "Era & region" },
+		-- the heritage train's choice while it waits (view.lua top.era)
+		top = "era",
 		background = {
 			{ sub = { ja = "移り変わる当たり前", en = "Changing norms" } },
 			{
@@ -883,6 +896,8 @@ M.UI = {
 	st_group_b = { ja = "食品・繊維・紙の工場", en = "Food, textile and paper works" },
 	st_group_c = { ja = "木工の工場", en = "Woodworking works" },
 	st_group_d = { ja = "機械の工場", en = "Machinery works" },
+	-- (st_group_with: also the top speed's line and stations on the
+	-- statistics tab, extras.lua records)
 	st_group_with = { ja = "{1}（{2}）", en = "{1} ({2})" },
 	st_group_sep = { ja = "・", en = ", " },
 	-- under the levels tables: how the cargo listed becomes an industry's
@@ -953,7 +968,8 @@ M.UI = {
 	stats_losing = { ja = "赤字の路線（{1} / {2} 本、計 {3}）", en = "Lines making a loss ({1} of {2}, total {3})" },
 	stats_losing_plain = { ja = "赤字の路線", en = "Lines making a loss" },
 	stats_losing_none = { ja = "赤字の路線はありません", en = "No lines are making a loss" },
-	-- {1}: the lines in that list (5 unless there are fewer), then as above
+	-- {1}: the lines in that list (5 unless there are fewer; a single one
+	-- has the title without figures), then as above
 	stats_t3_top = { ja = "収支の高い路線（上位 {1}）", en = "Top {1} lines by balance" },
 	stats_top_plain = { ja = "収支の高い路線", en = "Top lines by balance" },
 	stats_profit_none = { ja = "黒字の路線はありません", en = "No lines are making a profit" },

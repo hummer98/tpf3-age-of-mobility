@@ -136,6 +136,8 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(out, ["291 passed, 0 failed", "Ran 4 tests in 0.1s: OK"])
         self.assertEqual([c[1] if c[0] == "luajit" else c[0] for c in calls][:2],
                          ["tools/generate.lua", "tests/run.lua"])
+        # a development build is not packed
+        self.assertEqual(calls[1], ["luajit", "tests/run.lua", "--release"])
 
     def test_check_warns_about_a_dirty_tree(self):
         patch, _ = self.runs({"git": ok(" M mod.json\n")})

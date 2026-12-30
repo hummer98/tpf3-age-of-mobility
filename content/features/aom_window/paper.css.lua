@@ -78,6 +78,15 @@ function data()
 	a("TextView!aom-xt-foot-unit", { gravity = { 0, 0.5 }, margin = { 0, 0, 0, 5 }, color = INK })
 	a("TextView!aom-xt-headline", centred({ maxSize = { INNER, -1 }, fontWeight = "Bold" }))
 	a("TextView!aom-xt-middle", centred())
+	-- the line under a headline that has a town's name in it: it may wrap
+	a("TextView!aom-xt-subhead", centred({ textAutoWrap = true, maxSize = { INNER, -1 }, margin = { 4, 0, 4, 0 } }))
+	-- a page of words alone: room over and under them
+	a("!aom-xt-page-words", { minSize = { INNER, -1 }, maxSize = { INNER, -1 } })
+	a("TextView!aom-xt-words-first", { margin = { 18, 0, 0, 0 } })
+	a("TextView!aom-xt-words-last", { margin = { 4, 0, 22, 0 } })
+	-- its story under it (era_popup.css.lua's aom-era-text has 1 over a line and
+	-- 3 under it): 8 at both ends
+	a("!aom-xt-story", { margin = { 7, 0, 5, 0 } })
 	a("TextView!aom-xt-middle-bold", centred({ fontWeight = "Bold" }))
 	a("!aom-xt-middle-row", { gravity = { 0.5, 0 } })
 	-- across its column: a column is only as wide as its words, at the

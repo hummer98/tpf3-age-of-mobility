@@ -2308,8 +2308,6 @@ T.test("A12 raw workers linear: the changed texts no longer speak of half the ca
 	local d = T.feature("industry_upgrades").description
 	for _, old in ipairs({ "定員の半分", "半分に届" }) do T.eq(d.ja:find(old, 1, true), nil, "description: " .. old) end
 	T.eq(d.en:find("half the capacity", 1, true), nil, "description: half the capacity")
-	T.truthy(d.ja:find("直近2年に路線で着いた労働者が10人いればバニラの労働者のボーナスが付き", 1, true), d.ja)
-	T.truthy(d.en:find("with 10 workers arriving by line in the last two years", 1, true), d.en)
 	-- the AoM window's row "Boost at a raw industry" too (tabs.lua,
 	-- D-20261225-12's texts)
 	local tabs = require "hummer_age_of_mobility::/features/aom_window/tabs.lua"

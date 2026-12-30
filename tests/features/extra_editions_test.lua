@@ -13,6 +13,7 @@ local tabs = require(ROOT .. "tabs.lua")
 local ui = require(ROOT .. "ui.lua")
 local text = require "hummer_age_of_mobility::/core/text.lua"
 
+local LANGS = require("hummer_age_of_mobility::/core/l10n.lua").LANGS
 local TIER = { ja = { express = "急行", limited = "特急", super = "超特急" }, en = { express = "Express", limited = "Limited express", super = "Super express" } }
 
 local function mark(n, kmh, y, m, d, more)
@@ -202,6 +203,137 @@ T.test("records: both with train, line and year; a dash without one; the average
 	T.eq(has(tree(nil), "会社の最高記録"), false)
 end)
 
+-- the width of a record's texts on the statistics tab (window.css.lua)
+local function recordWidth()
+	local rules = {}
+	local env = setmetatable({}, { __index = _G })
+	env.require = function(name)
+		if name == "::/gui/main/stylesheetutil.lua" then return { makeAdder = function() return function(sel, t) rules[sel] = t end end } end
+		return require(name)
+	end
+	assert(loadfile(T.root .. "/content/features/aom_window/window.css.lua", "t", env))()
+	env.data()
+	local r = rules["Window!aom-window TextView!aom-stat-rec-line"]
+	T.eq(r.textAutoWrap, true)
+	return r.maxSize[1]
+end
+local BODY = { small = 14, medium = 17, large = 19 }
+
+local function topSpeed(more, given)
+	local c = full()
+	c.speed, c.service = mark(nil, 287.4, 1998, 3, 9, more), mark(nil, 163.2, 1993, 9, 1, more)
+	return extras.records(c, true, input("x", given))
+end
+
+T.test("records: the top speed's two stations behind its line's name; without them, or with half of them, as before", function()
+	local ends = { line = "東西本線", from = "新大阪", to = "岡山" }
+	local r = topSpeed(ends)
+	T.eq(r.items[1].line, "東西本線（新大阪 → 岡山）"); T.eq(r.items[1].leg, nil); T.eq(r.items[1].year, "1998年")
+	T.eq(r.items[2].line, "東西本線", "not on the average running speed"); T.eq(r.items[2].leg, nil)
+	T.eq(topSpeed({ from = "Leeds", to = "York" }, { lang = "en", font = "large" }).items[1].line, "Main line (Leeds → York)")
+	-- (a name is no pattern and no place to fill in)
+	T.eq(topSpeed({ line = "%1 {2}", from = "{1}", to = "100%" }, { lang = "en" }).items[1].line, "%1 {2} ({1} → 100%)")
+	for i, x in ipairs({ {}, { from = "Leeds" }, { to = "York" } }) do
+		local a = topSpeed(x).items[1]
+		T.eq(a.line, "Main line", "half " .. i); T.eq(a.leg, nil)
+	end
+	local c = full()
+	c.speed = company.clean({ speed = { kmh = 90, from = "Leeds", to = "York" } }).speed
+	local a = extras.records(c, true, input("x")).items[1]
+	T.eq(a.line, nil, "no line, no stations"); T.eq(a.leg, nil)
+	-- the editions say nothing of them
+	c = full()
+	c.speed = mark(nil, 301, 2018, 3, 9, ends)
+	for _, key in ipairs(extras.ORDER) do
+		local p = extras.popup(input(key, { company = c }))
+		T.eq(has(p, "新大阪"), false); T.eq(p.paper.line, "Main line")
+	end
+end)
+
+T.test("records: line and stations in one line when they fit, else the stations in a row of their own; every name whole, in 13 languages at every text size", function()
+	local W = require(ROOT .. "text_width.lua")
+	local room = recordWidth()
+	T.eq(extras.REC_LINE_W, room, "the width the sheet gives")
+	local statsUi = require(ROOT .. "stats_ui.lua")
+	local model = require(ROOT .. "stats_view.lua").model(nil, "ja", input("x").ui)
+	local names = {
+		{ line = "Main line", from = "Leeds", to = "York", rows = 1 },
+		{ line = "Newcastle upon Tyne - Edinburgh Waverley Express", from = "Newcastle upon Tyne Central Station", to = "Edinburgh Waverley Station", rows = 2 },
+		{ line = ("Frankfurt am Main - Bremerhaven "):rep(4) .. "1", from = ("Санкт-Петербург Главный "):rep(4) .. "2", to = ("Łódź Fabryczna "):rep(5) .. "3", rows = 2 },
+		{ line = ("東京国際空港連絡急行線"):rep(5), from = ("新大阪中央駅"):rep(5), to = ("岡山貨物"):rep(6), rows = 2, cjk = true },
+		{ line = ("서울특별시 부산광역시 "):rep(5) .. "1", from = ("부산항만역"):rep(5), to = ("서울중앙역"):rep(5), rows = 2, cjk = true },
+	}
+	for _, lang in ipairs(LANGS) do
+		for font, size in pairs(BODY) do
+			local ui2 = function(k) return text.get("aom_window", k, tabs.UI[k], lang) end
+			for i, n in ipairs(names) do
+				local what = lang .. " " .. font .. " " .. i
+				local r = topSpeed(n, { lang = lang, font = font, ui = ui2 })
+				local a = r.items[1]
+				if n.rows == 1 then
+					T.eq(a.leg, nil, what)
+					T.truthy(W.oneLine(a.line, lang, size) <= room, what)
+					for _, s in ipairs({ n.line, n.from .. " → " .. n.to }) do T.truthy(a.line:find(s, 1, true), what) end
+				else
+					T.eq(a.line, n.line, what); T.eq(a.leg, n.from .. " → " .. n.to, what)
+				end
+				-- what the game may not break is never wider than the column
+				for _, s in ipairs({ a.line, a.leg }) do
+					for word in s:gmatch("[^ ]+") do
+						if not n.cjk then T.truthy(W.drawn(word, lang, size) <= room, what .. " " .. word) end
+					end
+				end
+				local B = T.mock.builtin()
+				local tree = B.tree(statsUi.content(B.b, model, {}, {}, ui, r))
+				T.truthy(has(tree, a.line), what)
+				if a.leg then T.truthy(has(tree, a.leg), what) end
+				T.eq(r.items[2].line, n.line, what); T.eq(r.items[2].leg, nil)
+			end
+			-- at the edge: a letter more goes to the second row, none is lost
+			local before
+			for k = 1, 90 do
+				local a = topSpeed({ line = ("a"):rep(k), from = "B", to = "C" }, { lang = lang, font = font, ui = ui2 }).items[1]
+				local whole = text.fill(ui2("st_group_with"), ("a"):rep(k), "B → C")
+				T.eq(a.leg == nil, W.oneLine(whole, lang, size) <= room, lang .. " " .. font .. " " .. k)
+				if before == false then T.truthy(a.leg, "never back to one line") end
+				before = a.leg == nil
+			end
+			T.eq(before, false)
+		end
+	end
+	-- a text size that cannot be read: as the large one
+	local n = { line = ("a"):rep(60), from = "B", to = "C" }
+	T.truthy(topSpeed(n, { lang = "en", font = "large" }).items[1].leg)
+	T.truthy(topSpeed(n, { lang = "en" }).items[1].leg)
+	T.eq(topSpeed(n, { lang = "en", font = "small" }).items[1].leg, nil)
+end)
+
+T.test("a line's width as the game's wrap counts it: each piece up to where it may break rounded up to a half", function()
+	local W = require(ROOT .. "text_width.lua")
+	T.eq(W.oneLine("", "en", 17), 0)
+	local function up(s, lang) return math.ceil(W.drawn(s, lang, 17) * 2 - 1e-9) / 2 end
+	T.near(W.oneLine("Leeds", "en", 17), up("Leeds", "en"), 1e-9)
+	T.near(W.oneLine("Leeds York-Hull", "en", 17), up("Leeds ", "en") + up("York-", "en") + up("Hull", "en"), 1e-9)
+	T.near(W.oneLine("한국 a", "ko", 17), up("한", "ko") + up("국", "ko") + up(" ", "ko") + up("a", "ko"), 1e-9)
+	T.truthy(W.oneLine("\255\254", "en", 17) >= 0, "not UTF-8: no error")
+end)
+
+T.test("records: a test view's names in place of the record's, the record as it was", function()
+	local c = full()
+	c.speed, c.service = mark(nil, 287.4, 1998, 3, 9, { from = "P", to = "Q" }), mark(nil, 163.2, 1993, 9, 1)
+	local function shown(test, own) return extras.records(own or c, true, input("x", { lang = "en", test = test })).items end
+	local a = shown({ line = "L", from = "A", to = "B" })
+	T.eq(a[1].line, "L (A → B)"); T.eq(a[1].value, "287.4"); T.eq(a[2].line, "Main line")
+	T.eq(shown({ line = "L" })[1].line, "L", "no stations given: the look without them")
+	T.eq(shown({ from = "A", to = "B" })[1].line, "Main line (A → B)")
+	T.eq(c.speed.line, "Main line"); T.eq(c.speed.from, "P")
+	-- a company without a record: figures of a sample
+	a = shown({ line = "L", from = "A", to = "B" }, company.clean(nil))
+	T.eq(a[1].line, "L (A → B)"); T.eq(a[1].value, "301.8"); T.eq(a[2].value, "—")
+	T.eq(shown(nil, company.clean(nil))[1].value, "—")
+	T.eq(extras.SAMPLE.speed300.line, nil)
+end)
+
 T.test("the paper: every widget in its tree, the figures and names on it, every class with a rule", function()
 	local rules = {}
 	local env = setmetatable({}, { __index = _G })
@@ -305,7 +437,6 @@ local FONT = {
 	medium = { ["title-0"] = 39, ["title-1"] = 32, ["title-2"] = 26, headline = 19, body = 17, annotation = 15 },
 	large = { ["title-0"] = 41, ["title-1"] = 34, ["title-2"] = 28, headline = 21, body = 19, annotation = 17 },
 }
-local LANGS = require("hummer_age_of_mobility::/core/l10n.lua").LANGS
 local function lineHeight(size, lang)
 	local cjk = lang == "ja" or lang == "ko" or lang == "zh_CN" or lang == "zh_TW"
 	if cjk and lang ~= "ja" then size = math.floor(size * 0.81 * 2 + 0.5) / 2 end

@@ -67,8 +67,18 @@ local F = {}
 F.id = "vehicle_emissions"
 F.name = { ja = "車両の公害と騒音", en = "Vehicle pollution and noise" }
 F.description = {
-	ja = "車両の公害・騒音を駆動方式と年式で決め直す。陸の車両では、電気はほぼ公害なし、内燃機関（ガソリン・ディーゼル）、蒸気の順に汚い。同じ方式なら新しい車両ほど同じ人数あたりきれいで静か。道路の内燃機関の車両は1990・2000・2010年代（北米・日本は10年早い。文化圏は「時代と文化圏」の設定）に排ガスが段階的に減り、ディーゼル列車は遅れて少しだけ減る。道路・トラム・鉄道の電気と内燃機関の車両は、1970・1990・2010年代に静かになる。電気のトラムと内燃機関のバスは、同じ時代の型の中でも、バニラで騒音の大きい型ほどうるさく、小さい型ほど静かになる（0.67〜1.5倍）。バラ積みの貨車（鉄道・トラム）とダンプは、止まっていても粉じん（公害）を出す。1990年代から減り、2010年代以降はほぼ出ない（穀物・セメント専用の貨車（ほかの MOD など）は軽め、汎用・有蓋・液体・長物の貨車は出さない）。全体の大きさは、道路の車両の平均がバニラと同じになるよう合わせてある（欧州の段階で）。",
-	en = "Vehicles' pollution and noise follow their drive and year. Among land vehicles, electric is nearly clean, then combustion (petrol and diesel), then steam. Within a drive, newer vehicles are cleaner and quieter per passenger. Road combustion vehicles' exhaust falls in steps in the 1990s, 2000s and 2010s (ten years earlier in North America and Japan; the cultural region is \"Era and cultural region\"'s cultural region); diesel trains' later and less. Electric and combustion vehicles on road, tram and rail get quieter in the 1970s, 1990s and 2010s. Electric trams and combustion buses also differ by model within an era: models vanilla rates louder than others of their time are louder, quieter ones are quieter (x0.67 to x1.5). Open bulk wagons (rail and tram) and dump trucks raise dust even when standing; less from the 1990s, almost none from the 2010s (wagons made for grain or cement only, as in other mods, less; universal, box, tank and flatbed wagons none). Overall, road vehicles average the same as vanilla (with Europe's steps).",
+	ja = table.concat({
+		"車両の公害と騒音を、駆動方式と登場した年で決めます。",
+		"陸の車両の公害は蒸気がいちばん多く、電気はほとんど出しません。",
+		"同じ駆動方式なら、新しい車両ほど、乗る人数あたりの公害と騒音が減ります。",
+		"詳しくは、AoM ウィンドウの「公害と産業」タブで見られます。",
+	}, "\n"),
+	en = table.concat({
+		"A vehicle's pollution and noise follow its drive and the year it came out.",
+		"Among land vehicles, steam pollutes the most and electric hardly at all.",
+		"Within a drive, newer vehicles make less pollution and noise per passenger.",
+		"See the \"Pollution and industry\" tab of the AoM window for details.",
+	}, "\n"),
 }
 F.defaultEnabled = true
 
@@ -105,8 +115,17 @@ F.params = {
 		key = "dust",
 		name = { ja = "バラ積みの粉じん", en = "Bulk load dust" },
 		tooltip = {
-			ja = "バラ積みの貨車（鉄道・トラム）とダンプが、止まっていても出す公害（粉じん）の倍率。×1.0 で1両あたりトラック1台の巡航の約1/8（1989年までの車両。1990年代 6割、2000年代 3割、2010年以降ほぼ 0）。×0 で出さない。全体の倍率も掛かる。ほかの MOD の貨車も同じ判定（設定「ほかの MOD の車両」が「そのまま」なら付かない）。",
-			en = "Multiplier on the pollution (dust) that open bulk wagons (rail and tram) and dump trucks give off, standing or running. At x1.0 a wagon gives about 1/8 of a truck at cruise (vehicles up to 1989; 60% in the 1990s, 30% in the 2000s, almost none from 2010). x0: none. The overall multiplier applies too. Other mods' wagons by the same rule (none when \"Other mods' vehicles\" is \"As they are\").",
+			ja = table.concat({
+				"バラ積みの貨車とダンプが、止まっていても出す粉じんの倍率です。",
+				"×0 にすると出しません。",
+				"1990年代に登場する車両から減り、2010年代以降の車両ではほぼ出ません。",
+			}, "\n"),
+			en = table.concat({
+				"Multiplier on the dust that open bulk wagons and dump trucks give off,",
+				"even when standing.",
+				"At x0 they give off none.",
+				"Vehicles introduced from the 1990s on give off less, from the 2010s on almost none.",
+			}, "\n"),
 		},
 		values = {
 			{ value = 0, ja = "×0（出さない）", en = "x0 (none)" },

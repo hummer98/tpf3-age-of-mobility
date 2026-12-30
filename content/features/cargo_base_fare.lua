@@ -43,8 +43,18 @@ local F = {}
 F.id = "cargo_base_fare"
 F.name = { ja = "貨物の基本料金", en = "Cargo base charge" }
 F.description = {
-	ja = "貨物の運賃に、1個ごとの基本料金を追加します。運賃は「基本料金 ＋ 距離に比例するバニラの運賃」になります。基本料金は、貨物が届け先（町でも産業でも）に着いたときに付き、品目によらず同じ額です（初期設定は1900年の額で1,900、バニラの運賃のおよそ 0.5 km 分。物価指数が掛かります）。倉庫で積み替えても1個につき1回です。",
-	en = "Adds a base charge per item to cargo fares, so a fare is the base charge plus vanilla's distance price. The charge is added when the item reaches its destination, a town or an industry, and is the same for every cargo type (by default 1,900 in 1900 money, about vanilla's fare for 0.5 km; the price index applies). Cargo that goes through a warehouse still gets it only once.",
+	ja = table.concat({
+		"貨物の運賃に、1個ごとの基本料金を追加します。",
+		"品目や距離によらず同じ額で、届け先に着いたときに受け取ります。",
+		"初期設定では、バニラの運賃のおよそ 0.5 km 分です。",
+		"詳しくは、AoM ウィンドウの「経済」タブで見られます。",
+	}, "\n"),
+	en = table.concat({
+		"Adds a base charge for each item to cargo fares.",
+		"It is the same for every cargo and distance, and is paid on arrival.",
+		"By default it is worth about 0.5 km of vanilla's fare.",
+		"See the \"Economy\" tab of the AoM window for details.",
+	}, "\n"),
 }
 F.defaultEnabled = true
 

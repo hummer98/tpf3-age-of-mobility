@@ -26,8 +26,18 @@ local F = {}
 F.id = "industry_spawn_weights"
 F.name = { ja = "産業の出る場所に理由を持たせる", en = "Industries placed with a reason" }
 F.description = {
-	ja = "新しい産業が出る場所の好み（バニラの重み）を変えます。人手の要る加工の工場は町の近くを好み（公害の大きい重工業は、町から少し離れますが、これまでほどではありません）、農場・牧場・伐採場・鉱山などの原料の産業は、町からこれまでほど遠くには離れず（町のすぐそばは避けたまま）、同じ種類の産業の近くに集まりやすくなります。場所を選ぶのはこれまでどおりバニラで、その好みを傾けるだけです。新しいゲームを始めたときの最初の産業の配置にも効きます。",
-	en = "Changes where new industries prefer to appear (vanilla's weights): processing works that need workers prefer to be near towns (heavy industry with much pollution still keeps a little off them, though not as far as before); raw industries (farms, ranches, forests, mines and the like) no longer keep so far from towns (still off their doorsteps) and tend to gather near industries of their own kind. The spot is still chosen by vanilla; only its preferences are tilted. This also applies to the first industries of a new game.",
+	ja = table.concat({
+		"産業が出る場所の傾向を変えます。ゲームを始めるときの配置にも効きます。",
+		"加工の工場は、町の近くに出やすくなります。",
+		"公害の大きい重工業は町から少し離れますが、バニラよりは近くなります。",
+		"原料の産業の多くは、同じ種類の産業の近くに集まりやすくなります。",
+	}, "\n"),
+	en = table.concat({
+		"Changes where industries tend to appear, including at the start of a game.",
+		"Processing industries tend to appear near towns.",
+		"Heavily polluting ones keep a little away from towns, but closer than in vanilla.",
+		"Most raw industries tend to gather near others of their kind.",
+	}, "\n"),
 }
 F.defaultEnabled = true
 

@@ -47,8 +47,8 @@ T.test("xp naming: the settings, the AoM window and the town window section say 
 	local r = T.registry.loadIndex()
 	local pxp
 	for _, f in ipairs(r.list) do if f.id == "prosperity_xp" then pxp = f end end
-	has(pxp.description.ja, "公共交通で旅客が着いたときの町の経験値を増やします", "prosperity_xp ja")
-	has(pxp.description.en, "passengers arriving by public transport give more town experience", "prosperity_xp en")
+	has(pxp.description.ja, "旅客が着いたときの町の経験値が増えます", "prosperity_xp ja")
+	has(pxp.description.en, "the more town experience arriving passengers give", "prosperity_xp en")
 	T.eq(pxp.description.ja:find("掛かりません", 1, true), nil, "no line on cargo delivery")
 	T.eq(pxp.description.en:find("not scaled", 1, true), nil, "no line on cargo delivery (en)")
 	local tip = G.STRING_PREFIX .. "prosperity_xp__s__card_xp_tip"

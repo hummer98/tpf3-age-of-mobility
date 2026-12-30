@@ -72,6 +72,35 @@ T.test("records: only go up", function()
 	T.eq(c.speed.y, nil, "no date read")
 end)
 
+T.test("the top speed's two stations: only on that record, both or none, replaced whole with it", function()
+	local function ends(e) return tostring(e.from) .. ">" .. tostring(e.to) end
+	local who = { model = "a.mdl", name = "A", line = "L", from = "P", to = "Q" }
+	local c = company.clean(nil)
+	company.raise(c, "speed", 90, who, on(1920))
+	T.eq(ends(c.speed), "P>Q")
+	T.eq(ends(company.clean(company.clean(c)).speed), "P>Q", "saved and loaded")
+	company.raise(c, "speed", 80, { from = "X", to = "Y" }, on(1921))
+	T.eq(ends(c.speed), "P>Q", "no record, no change")
+	company.raise(c, "speed", 91, { line = "M", from = "R", to = "S" }, on(1922))
+	T.eq(ends(c.speed), "R>S"); T.eq(c.speed.name, nil)
+	company.raise(c, "speed", 92, WHO, on(1923))
+	T.eq(ends(c.speed), "nil>nil", "not read: the ones before are not kept")
+	-- never on the others, which are made of the same fields
+	company.raise(c, "service", 70, who, on(1920))
+	company.follow(c, 1, 120, who, on(1950), 1)
+	T.eq(ends(c.service), "nil>nil"); T.eq(ends(c.runs["1"]), "nil>nil")
+	company.finish(c, { 1 })
+	T.eq(ends(c.marks.speed100), "nil>nil")
+	company.rate(c, { month = 3, tiers = { express = { kmh = 60, from = "P", to = "Q" } }, top = { kmh = 95, from = "P", to = "Q" } })
+	T.eq(c.service.kmh, 95); T.eq(ends(c.service), "nil>nil"); T.eq(ends(c.marks.express), "nil>nil")
+	-- a save without them, or with broken ones: the record as it was
+	for i, x in ipairs({ {}, { from = "P" }, { to = "Q" }, { from = "", to = "Q" }, { from = "P", to = 5 }, { from = {}, to = true }, { from = T.mock.userdata({}), to = "Q" } }) do
+		local got = company.clean({ speed = { kmh = 100, y = 1930, line = "L", from = x.from, to = x.to }, service = { kmh = 5, from = "P", to = "Q" } })
+		T.eq(ends(got.speed), "nil>nil", "broken " .. i); T.eq(got.speed.kmh, 100); T.eq(got.speed.line, "L")
+		T.eq(ends(got.service), "nil>nil")
+	end
+end)
+
 T.test("speeds: six kinds, each once; a run from 100 to 287 gives the 200 only, the 100 passed over on the same day", function()
 	local c = company.clean(nil)
 	for i, v in ipairs({ 100, 200, 287 }) do company.follow(c, 1, v, WHO, on(1981, 5, i), i) end
@@ -653,6 +682,120 @@ T.test("20 candidates or fewer are all read at every update", function()
 	T.eq(w.reads, 200)
 end)
 
+-- a line of these station groups; the train on it on its way to stop index
+-- (from 0), its last departures at each stop
+local function onLine(w, id, line, groups, index, departures)
+	local stops = {}
+	for i, g in ipairs(groups) do
+		stops[i] = { stationGroup = g }
+		w.add(g, "STATION_GROUP", {})
+	end
+	w.add(line, "LINE", { stops = T.mock.userdata(stops) })
+	local tv = addTrain(w, id, { 2 }, { line = line })
+	tv.stopIndex, tv.lineStopDepartures = index, T.mock.userdata(departures)
+	return tv
+end
+
+T.test("a record's two stations: the stop just left and the next one, round the end of the line too; the names of then", function()
+	for _, c in ipairs({
+		{ 1, { 900, 500, 700 }, "e601>e602" }, { 2, { 100, 500, 0 }, "e602>e603" },
+		{ 0, { 100, 500, 700 }, "e603>e601", "the first stop: from the last" },
+		-- the first lap: the stops ahead not left yet
+		{ 1, { 100, 0, 0 }, "e601>e602" },
+	}) do
+		local w = world()
+		local tv = onLine(w, 10, 500, { 601, 602, 603 }, c[1], c[2])
+		local step = workers(w, 2)
+		run(w, 10, step, 100)
+		local s = saved(w).speed
+		T.eq(tostring(s.from) .. ">" .. tostring(s.to), c[3], c[4]); T.eq(s.line, "e500")
+		T.eq(saved(w).runs["10"].from, nil); T.eq(saved(w).runs["10"].to, nil)
+		-- stopped, sold, the line and its stations gone, saved and loaded
+		w.speeds[10] = 0; step(2)
+		T.eq(saved(w).marks.speed100.from, nil)
+		sell(w, 10)
+		for _, e in ipairs({ 500, 601, 602, 603 }) do w.components[e], w.entities[e] = nil, nil end
+		step(60)
+		local w2 = world()
+		w2.state.data = w.state:get()
+		workers(w2, 2)(60)
+		s = saved(w2).speed
+		T.eq(tostring(s.from) .. ">" .. tostring(s.to), c[3])
+	end
+	-- two stops at one station, one after the other: shown as they are
+	local w = world()
+	onLine(w, 10, 500, { 601, 601 }, 1, { 100, 0 })
+	run(w, 10, workers(w, 1), 100)
+	T.eq(saved(w).speed.from, "e601"); T.eq(saved(w).speed.to, "e601")
+end)
+
+T.test("a record without its two stations when they cannot be told, and none of an older record's left", function()
+	local G = { 601, 602, 603 }
+	local cases = {
+		["on no line"] = function(w, tv) tv.line = -1 end,
+		["the line gone"] = function(w) w.components[500], w.entities[500] = nil, nil end,
+		["one stop"] = function(w, tv) w.add(500, "LINE", { stops = T.mock.userdata({ { stationGroup = 601 } }) }); tv.stopIndex, tv.lineStopDepartures = 0, { 5 } end,
+		["no stops"] = function(w) w.add(500, "LINE", {}) end,
+		["index over the end"] = function(w, tv) tv.stopIndex = 3 end,
+		["index under 0"] = function(w, tv) tv.stopIndex = -1 end,
+		["index no whole number"] = function(w, tv) tv.stopIndex = 0.5 end,
+		["no index"] = function(w, tv) tv.stopIndex = nil end,
+		["an odd index"] = function(w, tv) tv.stopIndex = T.mock.userdata({}) end,
+		["no departures"] = function(w, tv) tv.lineStopDepartures = nil end,
+		["just out of the depot"] = function(w, tv) tv.lineStopDepartures = { 0, 0, 0 } end,
+		["the stop before not left"] = function(w, tv) tv.lineStopDepartures = { 0, 0, 700 } end,
+		["a stop skipped, an old departure there"] = function(w, tv) tv.lineStopDepartures = { 200, 100, 700 } end,
+		["fewer departures than stops"] = function(w, tv) tv.lineStopDepartures = { 700, 100 } end,
+		["more departures than stops"] = function(w, tv) tv.lineStopDepartures = { 700, 100, 200, 0 } end,
+		["a departure unreadable"] = function(w, tv) tv.lineStopDepartures = { 700, "x", 100 } end,
+		["no station group"] = function(w, tv) w.add(500, "LINE", { stops = { { stationGroup = 601 }, { stationGroup = -1 }, {} } }) end,
+		["a station gone"] = function(w) w.components[602], w.entities[602] = nil, nil end,
+		["a name unreadable"] = function(w)
+			local name = api.engine.util.getEntityName
+			api.engine.util.getEntityName = function(e) if e == 602 then error("no") end return name(e) end
+		end,
+		["an empty name"] = function(w)
+			local name = api.engine.util.getEntityName
+			api.engine.util.getEntityName = function(e) return e == 601 and "" or name(e) end
+		end,
+	}
+	for what, change in pairs(cases) do
+		local w = world()
+		local tv = onLine(w, 10, 500, G, 1, { 700, 100, 200 })
+		local step = workers(w, 1)
+		w.speeds[10] = near(50); step(2)
+		T.eq(saved(w).speed.from, "e601", what .. ": told before"); T.eq(saved(w).speed.to, "e602")
+		change(w, tv)
+		w.speeds[10] = near(90); step(2)
+		local s = saved(w).speed
+		T.eq(s.kmh, 90, what); T.eq(s.from, nil, what); T.eq(s.to, nil, what)
+	end
+end)
+
+T.test("the stops are read only when the record goes up", function()
+	local w = world()
+	onLine(w, 10, 500, { 601, 602 }, 1, { 700, 100 })
+	local asked, get = 0, api.engine.getComponent
+	-- (a line's name asks for the component too, on a run kept: the stops
+	-- and the stations' names are what is counted)
+	w.components[500].LINE = setmetatable({}, { __index = function(_, k) if k == "stops" then asked = asked + 1 return { { stationGroup = 601 }, { stationGroup = 602 } } end end })
+	api.engine.getComponent = function(e, t) if t == "STATION_GROUP" then asked = asked + 1 end return get(e, t) end
+	local step = workers(w, 1)
+	w.speeds[10] = near(90); step()
+	T.eq(asked, 3, "the stops once, two stations"); T.eq(saved(w).speed.to, "e602")
+	asked = 0
+	-- the same speed, slower, stopped, on its way again
+	step(20)
+	for _, v in ipairs({ 80, 0, 60, 90 }) do w.speeds[10] = near(v); step(10) end
+	T.eq(asked, 0)
+	-- a run kept without a record: another train holds that
+	addTrain(w, 11, { 2 }); w.speeds[11] = near(200); step(51)
+	T.eq(saved(w).speed.kmh, 200)
+	asked = 0
+	w.speeds[10] = near(150); step(5)
+	T.eq(saved(w).runs["10"].kmh, 150); T.eq(asked, 0)
+end)
+
 T.test("buses, trams, ships and aircraft move nothing, nor another company's train", function()
 	local w = world()
 	for i, carrier in ipairs({ ROAD, 2, 3, 4 }) do addTrain(w, i, { 2 }, { carrier = carrier }); w.speeds[i] = near(250) end
@@ -761,7 +904,7 @@ end)
 
 T.test("readout: records, milestones, runs and the reading's figures out of the saved state, nothing written", function()
 	local w = world()
-	addTrain(w, 10, { 1 }); addTrain(w, 11, { 2 })
+	addTrain(w, 10, { 1 }); onLine(w, 11, 500, { 601, 602 }, 1, { 700, 100 })
 	local step = workers(w, 1)
 	run(w, 10, step, 100); w.speeds[10] = 0; step()
 	w.speeds[11] = near(210); step()
@@ -771,6 +914,7 @@ T.test("readout: records, milestones, runs and the reading's figures out of the 
 	local sets = w.state.sets
 	local r = readout.readout()
 	T.eq(r.why, nil); T.eq(r.speed.kmh, 210); T.eq(r.marks.speed100.kmh, 100); T.eq(r.runs["11"].kmh, 210)
+	T.eq(r.speed.from, "e601"); T.eq(r.speed.to, "e602")
 	T.eq(table.concat(r.editions, ","), "speed100"); T.eq(r.look.limit, 20); T.eq(r.look.trains, 2)
 	T.eq(w.state.sets, sets); T.eq(#w.sent, 0)
 	-- unreadable: said why, nothing raised

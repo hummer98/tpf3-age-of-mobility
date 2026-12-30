@@ -58,6 +58,20 @@ function M.nameOf(entity)
 	return ok and n or tostring(entity)
 end
 
+-- a cargo (resource name or id) as { name, icon } as base's windows show
+-- it (cargoTypeRep: its name in the game's language, its icon); nil when
+-- it cannot be read
+function M.cargoInfo(c)
+	local ok, info = pcall(function()
+		local rep = api.res.cargoTypeRep
+		local id = type(c) == "number" and c or rep.find(c)
+		if id == nil or id < 0 then return nil end
+		local t = rep.get(id)
+		return t and { name = t.name, icon = t.icon } or nil
+	end)
+	return ok and info or nil
+end
+
 -- game time in ms, nil when the world cannot be read yet
 function M.gameTime()
 	local ok, world = pcall(api.engine.util.getWorld)

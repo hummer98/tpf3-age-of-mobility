@@ -22,8 +22,14 @@ local F = {}
 F.id = "prospecting_off"
 F.name = { ja = "バニラの資源調査を無効化", en = "No vanilla prospecting" }
 F.description = {
-	ja = "バニラの資源調査（会社のランクの報酬。資源ごとに1回きりで、6か月のうちに見つかるかどうかは運次第）を、建設メニューと会社のランクの報酬の一覧から外します。「産業の閉鎖と誘致」がオンなら、建設メニューのパーク（トロフィー）の「資源調査」タブで、原料の産業を誘致できます（ほかの誘致と同じく、費用と次の誘致の条件があります）。「産業の閉鎖と誘致」がオフのときは、バニラが自然に出す原料の産業だけになります。この機能をオフにすると、バニラと同じになります（資源調査のタブにバニラの項目も並びます）。",
-	en = "Takes vanilla's prospecting (a company rank reward: once per resource, and the industry may or may not be found within 6 months) out of the build menu and the company rank rewards. With \"Closing and attracting industries\" on, raw industries are attracted from the \"Prospecting\" tab of the build menu's perks (the trophy), like any other attraction: for money and with the next attraction's condition. With that feature off, only the raw industries vanilla places by itself appear. With this feature off, it is as in vanilla (vanilla's items are listed in the Prospecting tab as well).",
+	ja = table.concat({
+		"バニラの資源調査を、建設メニューと会社のランクの報酬から外します。",
+		"「産業の閉鎖と誘致」がオンなら、原料の産業は誘致で増やせます。",
+	}, "\n"),
+	en = table.concat({
+		"Removes vanilla's prospecting from the build menu and the company rank rewards.",
+		"With \"Closing and attracting industries\" on, you can attract raw industries instead.",
+	}, "\n"),
 }
 F.defaultEnabled = true
 

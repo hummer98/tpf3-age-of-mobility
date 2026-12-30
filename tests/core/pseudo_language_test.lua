@@ -44,12 +44,12 @@ local function mark(s)
 	return table.concat(parts) .. wide(s:sub(at))
 end
 
--- the translation file of lang with every text of the catalogue it needs
+-- the translation file of lang with every text of the catalogue
 local function marked(lang)
 	local out = {}
 	for _, k in ipairs(order) do
 		local c = byKey[k]
-		if not c.langs or c.langs[lang] then out[k] = { text = mark(c.en), src = l10n.hash(c.en) } end
+		out[k] = { text = mark(c.en), src = l10n.hash(c.en) }
 	end
 	return out
 end
@@ -592,9 +592,9 @@ T.test("text.pick without a key, and a language compared by name: only the place
 			end
 		end
 		if code:find('lang [=~]= "ja"') then
-			-- the bullet's head and the amounts' scale: marks and units, and
-			-- the other languages have their own (text.bullet, stats.unitsOf)
-			T.truthy(file == "core/text.lua" or file == "features/aom_window/stats.lua", "a language compared by name: " .. line)
+			-- the bullet's head: a mark, and the other languages have their
+			-- own (text.bullet)
+			T.truthy(file == "core/text.lua", "a language compared by name: " .. line)
 		end
 	end
 	p:close()

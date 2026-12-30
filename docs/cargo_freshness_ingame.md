@@ -20,7 +20,7 @@
 - 単位が違ったら: `cargo_freshness/model.lua` の `remaining` の呼び方（`cargo_freshness.lua` の handle）を直す。サンプルの行の数字を添えて報告する。
 - バニラの財務の「配達時間」のグラフ（期限）と `adjusted` が同じ数字か。
 
-## 2. 月の行（月1回、生鮮貨物が届いた月だけ）
+## 2. 月の行（月1回、生鮮貨物が届いた月と、前の月の遅れた分が書かれた月だけ）
 `[AgeOfMobility] cargo_freshness: perishable items K > 0: month N: items I (to towns A, elsewhere B) | perishable to towns F: in demand D, over O (no demand Z), rewarded past the cap Q (cap reads C), demand unread U, rewarded R | elsewhere G, surcharged H | left late/0-25/25-50/50-75/75-100%: a/b/c/d/e, no share X | fare x1.234 avg, +M money | xp raw P, sent S to n towns | reads/item r, flushes f, late items L | town/cargo items of demand: <町>/<品名> 120 of 80 (supply 80) rewarded 12m 80, ...`
 
 - `left ...` の5つ: 期限切れ、残り 0〜25%、25〜50%、50〜75%、75〜100% の個数。近場の町に運んでいれば右の方に寄る。全部 `late` か全部 `75-100%` なら、1. の単位を疑う。
@@ -30,12 +30,14 @@
 - `rewarded past the cap Q`: 複数のワーカーが同じ数秒のうちに同じ町・品目へ届けて、上限を超えてご褒美を付けた個数（ワーカーはほかのワーカーの分を、最後に読んだ時点で書かれていた分までしか知らない。超える量は、ほかのワーカーのまだ書いていない分で、おおむね 1 ワーカーあたり 200 個まで（読みが最大 2 秒古い分を除く））。`in demand` に比べて数%以内なら許容。大きいなら報告する（`cap reads C` は、上限の近くで読み直した回数。ワーカーごとに2秒に1回まで。重さは perf の `event:OnCalcTicketPrice` で見る）。
 - `demand unread U` が 0 でないなら、`getCargoSupplyAndLimit` が読めていない（その個数は上限なしで扱った）。
 - `reads/item` は1個あたりのエンジンの読み取り。町への配送は約1（SIM_CARGO）、それ以外も約1。2を大きく超えるなら報告する。
-- `late items L` は、月が閉じた後に届いたワーカーの分（経験値は次の月に払う。ご褒美の付いた個数は、閉じた月の分として直近12か月の数に足す）。
+- `late items L` は、この月の行の生鮮貨物（`F` ＋ `G`）のうち、前の月までに届いた個数（内数。`F` ＋ `G` に足すと二重になる）。ワーカーが数えた分を状態に書いたのが、届いた月が閉じた後だったもの。その分の数字（個数・運賃・経験値など）は、届いた月でなく書かれた月の行に入る。遅れの割合は `L ÷ (F ＋ G)`。
+  - 経験値は書かれた月の分と一緒に払う。ご褒美の付いた個数は、届いた月の分として直近12か月の数に足す。
+  - `rewarded past the cap Q` と末尾の `<町>/<品名> 個数` には、遅れた分は入らない（書かれた月の上限の判定を変えないため）。末尾の `rewarded 12m K` には入る。
 - 重さ: AoM の perf の記録（perf_meter）で、`cargo_freshness` の `event:OnCalcTicketPrice` の時間を見る。city_flat_fare（旅客の運賃）と同じくらいなら問題ない。
 
 ## 3. ご褒美の上限（直近12か月、D-20261129-16）
 - 需要（getCargoSupplyAndLimit の [2]）は年の個数だった（12 か月の配達の合計が需要の 1.0〜1.6 倍）。上限は、町・品目ごとに、直近12か月（今月を含む）に**ご褒美が付いた個数**（割増か経験値が付いたもの）で数える。期限切れ（×1.0）と、上限を超えた分は数えない。
-- 月の行の読み方: `in demand D` はその月に上限の内と判定した個数（期限切れと、需要が読めなかった町・品目の個数も入る）、`rewarded R` はその月にご褒美が付いた個数（12 か月の数に入る分）、末尾の `<町>/<品名> 個数 of 需要 (supply 供給) rewarded 12m K` の `個数` はその月に届いた全部、`K` はその月までの直近12か月のご褒美の個数（上限と比べる数）。ロードごとのサンプルの行の `rewarded 12m K` は、その1個を判定する前の数。
+- 月の行の読み方: `in demand D` はその月に上限の内と判定した個数（期限切れと、需要が読めなかった町・品目の個数も入る）、`rewarded R` はその月にご褒美が付いた個数（12 か月の数に入る分）、末尾の `<町>/<品名> 個数 of 需要 (supply 供給) rewarded 12m K` の `個数` はその月に届いた全部、`K` はその月までの直近12か月のご褒美の個数（上限と比べる数）。`D` と `R` には前の月の遅れた分が入り、末尾の `個数` には入らない（2. の `late items L`）。ロードごとのサンプルの行の `rewarded 12m K` は、その1個を判定する前の数。
 - 確認すること: 1つの町・品目に、需要より多くを 1〜2 か月で届けると、`rewarded 12m` が需要（×設定の倍率）で止まり、その後の月は `rewarded 0`・`over` だけになる。届け始めた月から 12 か月たつと、また `rewarded` が出る。期限切ればかりを届けた月の後でも、新鮮な貨物にはご褒美が付く（`rewarded 12m` が増えていない）。
 
 ### 決める前の測り方の記録（需要が月の個数か年の個数か）

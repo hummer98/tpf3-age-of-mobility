@@ -143,6 +143,8 @@ class FlowTest(unittest.TestCase):
         for rel in release.GENERATED:
             write(os.path.join(self.root, rel), "gen\n")
         write(os.path.join(self.root, "mod.json"), '{"modId": "m_x"}\n')
+        write(os.path.join(self.root, release.DEVELOPMENT_FILE),
+              "-- true or false\nreturn false\n")
         self.git("init", "-q", "-b", "master")
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "start")
@@ -347,6 +349,22 @@ class FlowTest(unittest.TestCase):
         self.git("commit", "-q", "-m", "after")
         with self.assertRaisesRegex(release.ReleaseError, "HEAD is not at"):
             self.rel().github_only()
+
+    def test_github_only_stops_on_a_development_build(self):
+        self.add_remote()
+        path = os.path.join(self.root, release.DEVELOPMENT_FILE)
+        for text in ("-- return false\nreturn true\n", "return nil\n", None):
+            if text is None:
+                os.remove(path)
+            else:
+                write(path, text)
+            self.git("commit", "-q", "-a", "-m", "development")
+            self.git("tag", "-f", "-a", "v0.9.0", "-m", "x")
+            for dry_run in (True, False):
+                with self.assertRaisesRegex(release.ReleaseError,
+                                            "development build"):
+                    self.rel().github_only(dry_run=dry_run)
+            self.assertEqual((self.built, self.cmds), ([], []))
 
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

@@ -98,13 +98,16 @@ T.test("U6 settings: on by default, the amount 0.25 / 0.5 (default) / 1 km = F 9
 	T.truthy(type(p.tooltip) == "table" and p.tooltip.ja and p.tooltip.en, "tooltip")
 end)
 
--- the approved texts (D-20261216-05, 2026-12-16; 「足す」 written 「追加」
+-- the approved texts (the description D-20261229-01; the rest
+-- D-20261216-05, 2026-12-16; 「足す」 written 「追加」
 -- by D-20261208-05),
 -- and the texts the base charge made wrong: the fresh surcharge's row and
 -- the upkeep's "2 km" fare, which leaves the base charge out
 T.test("texts: the description, the tooltip, the economy tab's row and list, the fresh row, vanilla's fare in the upkeep", function()
-	T.eq(f.description.ja, "貨物の運賃に、1個ごとの基本料金を追加します。運賃は「基本料金 ＋ 距離に比例するバニラの運賃」になります。基本料金は、貨物が届け先（町でも産業でも）に着いたときに付き、品目によらず同じ額です（初期設定は1900年の額で1,900、バニラの運賃のおよそ 0.5 km 分。物価指数が掛かります）。倉庫で積み替えても1個につき1回です。")
-	T.eq(f.description.en, "Adds a base charge per item to cargo fares, so a fare is the base charge plus vanilla's distance price. The charge is added when the item reaches its destination, a town or an industry, and is the same for every cargo type (by default 1,900 in 1900 money, about vanilla's fare for 0.5 km; the price index applies). Cargo that goes through a warehouse still gets it only once.")
+	T.eq(f.description.ja, "貨物の運賃に、1個ごとの基本料金を追加します。\n品目や距離によらず同じ額で、届け先に着いたときに受け取ります。\n初期設定では、バニラの運賃のおよそ 0.5 km 分です。\n詳しくは、AoM ウィンドウの「経済」タブで見られます。")
+	T.eq(f.description.en, "Adds a base charge for each item to cargo fares.\nIt is the same for every cargo and distance, and is paid on arrival.\nBy default it is worth about 0.5 km of vanilla's fare.\nSee the \"Economy\" tab of the AoM window for details.")
+	-- the default the text names
+	T.eq(f.params[1].values[f.params[1].default].en, "0.5 km")
 	local p = f.params[1]
 	T.eq(p.tooltip.ja, "貨物1個の基本料金です。0.5 km は1900年の額で1,900（バニラの貨物の運賃のおよそ 0.5 km 分）で、0.25 km・1 km はその半分・2倍です。物価指数が掛かります。")
 	T.eq(p.tooltip.en, "The base charge per item of cargo: 0.5 km is 1,900 in 1900 money (about vanilla's cargo fare for 0.5 km); 0.25 km and 1 km are half and twice that. The price index applies.")

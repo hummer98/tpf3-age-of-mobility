@@ -133,9 +133,38 @@ function M.lineName(line)
 	return str(try(function() return api.engine.util.getEntityName(line) end))
 end
 
+-- a station group's name; nil without one
+local function stationName(group)
+	if not finite(group) or group < 0 or engine.getComp(group, api.type.ComponentType.STATION_GROUP) == nil then return nil end
+	return str(try(function() return api.engine.util.getEntityName(group) end))
+end
+
+-- The names of the two stations a train on its way is between: the stop it
+-- goes to (stopIndex, from 0: it moves on as the train leaves a stop) and
+-- the one before it in the line. nil when that is not sure: the train must
+-- have left the stop before last of all (lineStopDepartures: each stop's
+-- last departure, 0 for none), else it is fresh out of a depot, passed over
+-- a stop or was sent elsewhere.
+local function endsOf(tv)
+	local stops = engine.vec(field(engine.getComp(field(tv, "line"), api.type.ComponentType.LINE), "stops"))
+	local left = engine.vec(field(tv, "lineStopDepartures"))
+	local n, at = engine.maxn(stops), tonumber(field(tv, "stopIndex"))
+	if n < 2 or engine.maxn(left) ~= n or not finite(at) or at < 0 or at >= n or at % 1 ~= 0 then return nil end
+	local before = at > 0 and at or n
+	local last = tonumber(left[before])
+	if not finite(last) or last <= 0 then return nil end
+	for i = 1, n do
+		local t = tonumber(left[i])
+		if i ~= before and not (finite(t) and t < last) then return nil end
+	end
+	local from, to = stationName(field(stops[before], "stationGroup")), stationName(field(stops[at + 1], "stationGroup"))
+	if not from or not to then return nil end
+	return from, to
+end
+
 -- One train: { own (the player's), running (on its way, not standing at a
--- station nor in a depot), top (m/s, nil unknown), look() (lookOf), line };
--- nil when it is gone
+-- station nor in a depot), top (m/s, nil unknown), look() (lookOf), line,
+-- ends() (endsOf) }; nil when it is gone
 function M.train(id)
 	local CT = api.type.ComponentType
 	local tv = engine.getComp(id, CT.TRANSPORT_VEHICLE)
@@ -148,6 +177,7 @@ function M.train(id)
 		top = topOf(tv, parts),
 		look = function() return lookOf(tv, parts) end,
 		line = field(tv, "line"),
+		ends = function() return endsOf(tv) end,
 	}
 end
 

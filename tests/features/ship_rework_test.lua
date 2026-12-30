@@ -833,18 +833,17 @@ T.test("parts: cargo leaves a ship without a cargo row alone, other construction
 	T.eq(w.applyModifiers("loadConstruction", "::/x.con", con), con)
 end)
 
--- the settings description names the yard with the table's year and goods
--- factor (filled from table.lua, so a playtest change keeps it true), and
+-- the settings description names the yard with the table's year (filled
+-- from table.lua, so a playtest change keeps it true), and
 -- no longer calls the numbers provisional (the release's wording)
-T.test("description: the yard's year and factor come from the table", function()
+T.test("description: the yard's year comes from the table", function()
 	for _, lang in ipairs({ "ja", "en" }) do
 		local d = f.description[lang]
 		T.eq(d:find("{", 1, true), nil, lang .. ": a placeholder left")
 		T.truthy(d:find(tostring(tbl.YARD.yearFrom), 1, true), lang .. ": year")
-		T.truthy(d:find(tostring(tbl.YARD.loadSpeedModifier), 1, true), lang .. ": factor")
 		T.eq(d:find("仮", 1, true), nil, lang .. ": 仮")
 		T.eq(d:lower():find("provisional", 1, true), nil, lang .. ": provisional")
 	end
-	T.truthy(f.description.ja:find("1966年からは、港にコンテナヤード（大型船だけ。商品貨物の積み下ろしが8倍速く", 1, true))
-	T.truthy(f.description.en:find("From 1966 a container yard can be added to a port (large ships only; goods cargo loads and unloads 8 times as fast", 1, true))
+	T.truthy(f.description.ja:find("1966年からは、大型船用のコンテナヤードを港に建てられます。", 1, true))
+	T.truthy(f.description.en:find("From 1966, a container yard for large ships can be added to a port.", 1, true))
 end)

@@ -324,11 +324,12 @@ T.test("registry: other languages may be in a text table; empty or not a string 
 end)
 
 -- a hidden feature is never on (registry.options, D-20261126-21), so its
--- run-time texts are not asked of the translators; one not hidden is
+-- run-time texts are not asked of the translators; one not hidden is, and
+-- so is one still being made: it runs in a development build
 T.test("checkLocales: a hidden feature's run-time texts are left out of the catalogue (--stale, --json)", function()
-	local function fs(hidden)
+	local function fs(hidden, developing)
 		return { { id = "notes", name = { ja = "メモ", en = "Notes" }, description = { ja = "説明", en = "About" },
-			defaultEnabled = false, hidden = hidden, runtimeStrings = { line = { ja = "行", en = "Line" } } } }
+			defaultEnabled = false, hidden = hidden, developing = developing, runtimeStrings = { line = { ja = "行", en = "Line" } } } }
 	end
 	local key = T.registry.runtimeKey("notes", "line")
 	local byKey, order = G.checkLocales(fs(true), {})
@@ -336,6 +337,10 @@ T.test("checkLocales: a hidden feature's run-time texts are left out of the cata
 	for _, k in ipairs(order) do T.truthy(k ~= key, "hidden: not in the order") end
 	byKey = G.checkLocales(fs(nil), {})
 	T.eq(byKey[key] and byKey[key].kind, "runtime", "shown: a run-time text")
+	byKey = G.checkLocales(fs(true, true), {})
+	T.eq(byKey[key] and byKey[key].kind, "runtime", "still being made: a run-time text")
+	-- (in a released build too, or its translations would be keys nobody has)
+	T.released(function() T.truthy(G.checkLocales(fs(true, true), {})[key]) end)
 	-- the real index: transit_subsidy is hidden, so none of its keys
 	local r = T.registry.loadIndex()
 	local _, realOrder = G.checkLocales(r.list, {})
@@ -786,25 +791,4 @@ T.test("check: Russian and Polish nouns after a number: a wrong form, a word aft
 	T.eq(slips("pl", "{1} linii", "{1} is new"), 0, "a name, not a count")
 	local e, w = checkOne("ru", "Ещё {1} города", "{1} more towns")
 	T.eq(e, 0); T.eq(w, 1)
-end)
-
-T.test("a text for some languages only (langs) is not asked of the others", function()
-	local fs = { { id = "notes", name = { ja = "注記", en = "Notes" }, description = { ja = "説明", en = "Explains things" },
-		runtimeStrings = { unit = { ja = "万", en = "ten thousand", langs = { ko = true } } } } }
-	local byKey, order = catalogOf(fs)
-	local k = T.registry.runtimeKey("notes", "unit")
-	local function has(lang, t)
-		for _, x in ipairs(L.todo(byKey, order, lang, t or {})) do if x.key == k then return true end end
-		return false
-	end
-	T.eq(has("ko"), true); T.eq(has("de"), false)
-	local r = L.check(byKey, order, "de", { [k] = entry("zehntausend", "ten thousand") })
-	T.eq(#r.errors, 0); T.truthy(r.warnings[1]:find("not shown in de", 1, true))
-	-- the statistics' units: every language gets one scale or the other
-	local real = G.checkLocales(T.registry.loadIndex().list, {})
-	local function key(n) return T.registry.runtimeKey("aom_window", "money_" .. n) end
-	for _, lang in ipairs(L.targets()) do
-		T.truthy(real[key("e8")].langs[lang] ~= real[key("b")].langs[lang], lang)
-		T.eq(real[key("plain")].langs, nil)
-	end
 end)

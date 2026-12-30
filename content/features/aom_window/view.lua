@@ -5,6 +5,7 @@
 -- era tab with its decade buttons) and the era popup (M.popup: one
 -- decade's introduction, its own window, opened by a new decade or a
 -- decade button).
+local petition = require "hummer_age_of_mobility::/features/heritage_train/petition.lua"
 local tabs = require "hummer_age_of_mobility::/features/aom_window/tabs.lua"
 local about = require "hummer_age_of_mobility::/features/aom_window/about.lua"
 local priceIndex = require "hummer_age_of_mobility::/core/price_index.lua"
@@ -33,7 +34,7 @@ M.EV_SHOW = "aom_window.show"     -- GUI script -> react: open the popup on a de
                                   -- { event = key, test = true }: that event by hand (dev_tests on), nothing marked;
                                   -- { hint = key }: a rule hint (hints.lua), last of all;
                                   -- { hint = key, test = true }: that hint by hand (dev_tests on), nothing marked;
-                                  -- { tab, page, from, open }: a test view (window.script.lua testView), sent by hand only,
+                                  -- { tab, page, from, open, record }: a test view (window.script.lua testView), sent by hand only,
                                   -- taken only with the development test tools on (dev_tests)
 M.EV_HINTS = "aom_window.hints"   -- the welcome page's check -> game script: { on } (the rule hints' switch)
 -- test events sent by hand (dev_tests on), relayed by the AoM button to the
@@ -1300,6 +1301,16 @@ function top.growth(input, ui, blocks)
 	valuesView.towns(input, ui, blocks)
 end
 
+-- the heritage train's choice, or its display, while the player has it to
+-- make, nothing else of it; under it the big events, a card each
+function top.era(input, _ui, blocks)
+	local r = petition.row(input.heritage, input.lang)
+	if r then blocks[#blocks + 1] = { kind = "notice", text = r.text, button = r.button } end
+	for _, e in ipairs(input.expo or {}) do
+		blocks[#blocks + 1] = { kind = "notice", text = e.text, lines = e.lines, warn = e.warn, button = e.button, choose = e.choose }
+	end
+end
+
 function M.ruleTab(input, ui, tab, present, nowHeading)
 	local blocks = {}
 	local key = "tab_" .. tab.key
@@ -1673,6 +1684,8 @@ end
 --   texts, region   era_and_region's modules
 --   again        the buttons that open a window again: { events, extras },
 --                each a list of { key, label } (events.buttons, extras.buttons)
+--   heritage     heritage_train's slice while that feature is on
+--   expo         the big events' rows while that feature is on (expo/papers.lua rows)
 --   welcome      true while the welcome page is due (marked seen on close)
 --   version, build  core.VERSION / core.BUILD (the About page's version line)
 --   stats        the statistics tab's figures (stats_live.snapshot; nil

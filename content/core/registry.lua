@@ -5,6 +5,10 @@ local M = {}
 
 M.MOD_ID = "hummer_age_of_mobility"
 
+-- whether what is still being made runs (a field only for the tests, which
+-- look at both builds)
+M.DEVELOPMENT = require "hummer_age_of_mobility::/core/development.lua"
+
 -- no "__": option params are keyed "<feature>__<key>", and a "__" inside an
 -- id or key could make two different pairs produce the same param key
 M.NAME_PATTERN = "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
@@ -54,8 +58,15 @@ local FIELDS = {
 	alwaysModifiers = "table",
 	-- hidden = true: kept in the mod, off, and not offered in the settings
 	-- (tools/generate.lua writes no param for it and leaves it out of the
-	-- mod's description); it needs defaultEnabled = false
+	-- mod's description); it needs defaultEnabled = false, but for one
+	-- still being made
 	hidden = "boolean",
+	-- developing = true: a hidden feature still being made. It is on in a
+	-- development build (core/development.lua), without a setting; in a
+	-- published one it is off as any hidden one. Taken out together with
+	-- hidden once the feature is to be published; its defaultEnabled is the
+	-- one it will have then, and is not read before (M.options)
+	developing = "boolean",
 }
 local GAME_FIELDS = {
 	events = "table", stateVersion = "number", init = "function", migrate = "function",
@@ -112,8 +123,11 @@ function M.validate(f, name)
 		errors[#errors + 1] = where .. ".description: { ja = ..., en = ... } expected"
 	end
 	-- a hidden switch on by default could never be turned off
-	if f.hidden == true and f.defaultEnabled ~= false then
+	if f.hidden == true and f.developing ~= true and f.defaultEnabled ~= false then
 		errors[#errors + 1] = where .. ".hidden: needs defaultEnabled = false"
+	end
+	if f.developing == true and f.hidden ~= true then
+		errors[#errors + 1] = where .. ".developing: needs hidden = true"
 	end
 	local seen = {}
 	for i, p in ipairs(type(f.params) == "table" and f.params or {}) do
@@ -258,10 +272,17 @@ function M.switchDefault(f)
 	return f.defaultEnabled == false and 1 or 2
 end
 
+-- Whether a feature is kept from the player whatever the settings: hidden,
+-- and not one still being made in a development build
+function M.withheld(f)
+	return f.hidden == true and not (f.developing == true and M.DEVELOPMENT == true)
+end
+
 -- raw: this mod's params as the game hands them ({key = 1-based index},
 -- numbers or numeric strings). A missing or out-of-range index falls back
 -- to the declared default, so a setting added in an update reads as its
--- default in a save made before it. A hidden feature is always off.
+-- default in a save made before it. A hidden feature is always off, but
+-- for one still being made (developing) in a development build: always on.
 -- Returns { [id] = { enabled = bool, <key> = value, ... } } for every feature.
 function M.options(features, raw)
 	raw = type(raw) == "table" and raw or {}
@@ -274,7 +295,7 @@ function M.options(features, raw)
 		-- a hidden feature has no setting to show the player, so a value
 		-- the game hands over (an older save's, another tool's) must not
 		-- switch it on unseen (D-20261126-21)
-		if f.hidden == true then enabled = false end
+		if f.hidden == true then enabled = not M.withheld(f) end
 		o.enabled = enabled
 		for _, p in ipairs(f.params or {}) do
 			local i = tonumber(raw[M.paramKey(f.id, p.key)])

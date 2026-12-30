@@ -19,7 +19,8 @@ derived from it by tools/generate.lua). A release:
    `gh release create vX.Y.Z` with the changelog section as the notes and
    the zip attached. Without a remote, or with --local-only, it stops after
    the zip and says what it did not do; `--github-only` later does step 5
-   for the tag at HEAD (pushing the tag only).
+   for the tag at HEAD (pushing the tag only). That one runs no tests, but
+   stops on a development build (content/core/development.lua).
 
 Cut on master only (--branch to change): a work branch's name would go to
 the public remote. Run it in a checkout the game does not load: it
@@ -49,6 +50,7 @@ import package  # noqa: E402
 
 ROOT = package.ROOT
 VERSION_FILE = "content/core/version.lua"
+DEVELOPMENT_FILE = "content/core/development.lua"
 CHANGELOG = "CHANGELOG.md"
 # what tools/generate.lua writes (its M.GENERATED)
 GENERATED = ["mod.json", "strings.json", "content/core/build.lua",
@@ -202,6 +204,21 @@ def new_version(root, spec):
         raise ReleaseError("%s is not above the newest tag v%s"
                            % (new, fmt(tags[-1])))
     return current, new
+
+
+def check_released(root):
+    """Raises ReleaseError unless the tree is a build to publish: what is
+    still being made would run in a player's game. tests/run.lua --release
+    asks the same; this is for where no tests are run."""
+    try:
+        with open(os.path.join(root, DEVELOPMENT_FILE), encoding="utf-8") as f:
+            lines = [l.strip() for l in f]
+    except OSError as e:
+        raise ReleaseError("not known whether this is a development build: "
+                           "%s" % e)
+    if [l for l in lines if l and not l.startswith("--")] != ["return false"]:
+        raise ReleaseError("a development build: %s does not return false "
+                           "(docs/release.md)" % DEVELOPMENT_FILE)
 
 
 def default_checks(root):
@@ -429,6 +446,7 @@ class Release:
         if r.stdout.strip() != head:
             raise ReleaseError("HEAD is not at %s: check out the tagged "
                                "commit's branch state first" % tag)
+        check_released(self.root)
         with open(os.path.join(self.root, CHANGELOG), encoding="utf-8") as f:
             notes = section(f.read(), version)
         if not notes:
