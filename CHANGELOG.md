@@ -11,6 +11,19 @@ copies of the same version taken between releases.
 
 ## [Unreleased]
 
+### Fixed
+- Strawberries: from 1910 until the strawberry farm appears, the game could
+  stop for half a second or more once a month, while a place for the farm
+  was looked for near up to three towns at once. It now looks near one town
+  a month and goes on to the next town the month after, so each stop is
+  shorter (0.2 to 0.4 seconds in our tests). Only when no town far enough
+  away has a place for the farm does it still look near up to three towns
+  at once.
+- Strawberries: on some maps the farm could never appear, because the same
+  three towns were tried every month. Every town far enough away now gets a
+  turn. The farm may appear a few months later than before, or near a town
+  farther away.
+
 ## [0.12.0] - 2026-12-27
 
 ### Added

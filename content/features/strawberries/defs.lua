@@ -282,6 +282,28 @@ function M.farmTowns(towns, demand, minMetres)
 	return out
 end
 
+-- The town to look near this month, one a month (D-20261230-01: a spawn
+-- proposal costs 0.2 to 0.4 s, three in one update stopped the game).
+-- list: the towns in the order to try (farmTowns); tried: the ids looked
+-- near so far in this round, one entry a look. The town looked near least
+-- often, the first of those, so a map of one or two towns gives them
+-- another turn (vanilla picks its spot anew each time). nil when every
+-- town had its turn and the round has minLooks looks: the farthest spot
+-- is next (and at once with no town in list). Read from the ids, so a
+-- town new, gone or passed over by another does not start the round again.
+function M.nextFarmTown(list, tried, minLooks)
+	tried = tried or {}
+	local count = {}
+	for _, id in ipairs(tried) do count[id] = (count[id] or 0) + 1 end
+	local best, least = nil, nil
+	for _, t in ipairs(list or {}) do
+		local n = count[t.id] or 0
+		if least == nil or n < least then best, least = t, n end
+	end
+	if least ~= nil and least > 0 and #tried >= minLooks then return nil end
+	return best
+end
+
 -- Towns to try when no spot is min_km away (a small map, D-20261118-19:
 -- the farthest spot there is, outside the demanding towns' areas): every
 -- town not in wants with a position and a measurable distance, farthest

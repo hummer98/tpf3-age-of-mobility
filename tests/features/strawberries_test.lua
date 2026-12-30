@@ -379,6 +379,7 @@ local function game(opts)
 	town(51, opts.town51x or 10000, 0)
 	town(52, 20000, 0)
 	w.spot = opts.spot or { 15000, 500 }
+	w.asked, w.firstMonth = {}, math.floor(w.gameTime / 100)
 	-- people capacities per town (the size): 52 the biggest by default
 	w.sizes = opts.sizes or { [50] = { 100, 50, 50 }, [51] = { 50, 10, 10 }, [52] = { 300, 100, 100 } }
 	api.engine.system.townBuildingSystem.getTown2personCapacitiesMap = function()
@@ -402,6 +403,8 @@ local function game(opts)
 	api.engine.util.proposal = {
 		makeIndustrySpawnProposal = function(tag, t)
 			w.spawnAsked = { tag, t }
+			-- every call with the game month it came in (draws)
+			w.asked[#w.asked + 1] = { town = t, month = math.floor(w.gameTime / 100) }
 			if w.spawnFails then return nil end
 			-- w.spots[town]: a spot of its own per town, else w.spot
 			local sp = w.spots and w.spots[t] or w.spot
@@ -883,6 +886,18 @@ local function month(w)
 	w.tick()
 end
 
+-- the towns vanilla was asked for a spot near, by the month (1: the first
+-- after the start): "1:51 2:52,53"
+local function draws(w)
+	local out, last = {}, nil
+	for _, d in ipairs(w.asked) do
+		if d.month == last then out[#out] = out[#out] .. "," .. d.town
+		else out[#out + 1] = (d.month - w.firstMonth) .. ":" .. d.town end
+		last = d.month
+	end
+	return table.concat(out, " ")
+end
+
 T.test("monthly: nothing before 1910; in 1910 the farm first (near the next town), then the biggest town's demand", function()
 	local w = game({ spot = { 11000, 0 } })
 	w.year = 1909
@@ -1193,6 +1208,17 @@ T.test("min_km: 4 km by default; 3 / 4 / 5 / 6 km; an older save's index 2 reads
 	T.truthy(f.description.ja:find("初期設定4km", 1, true) and f.description.en:find("4 km by default", 1, true))
 end)
 
+T.test("defs: nextFarmTown: each town once, nearest first, then the farthest spot (and odd input)", function()
+	local list = { { id = 3 }, { id = 1 }, { id = 2 } }
+	T.eq(defs.nextFarmTown(list, {}, 3).id, 3); T.eq(defs.nextFarmTown(list, nil, 3).id, 3)
+	T.eq(defs.nextFarmTown(list, { 3, 2 }, 3).id, 1, "passed over so far")
+	T.eq(defs.nextFarmTown(list, { 3, 1, 2 }, 3), nil)
+	T.eq(defs.nextFarmTown(list, { 3, 1, 9 }, 3).id, 2, "3 looks, but not at every town")
+	T.eq(defs.nextFarmTown({ { id = 1 }, { id = 2 } }, { 1, 2 }, 3).id, 1, "a second turn")
+	T.eq(defs.nextFarmTown({ { id = 1 }, { id = 2 } }, { 1, 2, 1 }, 3), nil, "in the middle of it")
+	T.eq(defs.nextFarmTown({}, {}, 3), nil); T.eq(defs.nextFarmTown(nil, nil, 3), nil)
+end)
+
 T.test("defs: farmMetres, nearestDemand, keepFor, fallbackTowns, farthest (and odd input)", function()
 	T.eq(defs.farmMetres({ keep = 2500 }, 4000), 2500, "placed with less: keeps that")
 	T.eq(defs.farmMetres({ keep = 4000 }, 3000), 3000, "the setting lowered: the setting")
@@ -1370,41 +1396,321 @@ T.test("small map: a farm seen only after the wait still gets the chosen town's 
 	T.eq(w.logsWith("notice born: demand e50"), 1)
 end)
 
-T.test("towns past 4 km whose spots fall short: the farthest spot only after 3 months of it", function()
+T.test("towns past 4 km whose spots fall short: the farthest spot only after 3 looks", function()
 	-- town 51 at 4.5 km and 52 at 20 km; both spots 3.9 km from town 50
 	local w = game({ town51x = 4500, sizes = { [50] = { 900 }, [51] = { 1 }, [52] = { 1 } } })
 	w.spots = { [51] = { 3900, 0 }, [52] = { 3900, 1 } }
 	w.year = 1910
-	month(w); month(w)
-	T.eq(#w.builds, 0, "two unlucky months: tried again")
-	T.eq(slice(w).auto.short, 2)
-	T.eq(w.logsWith("the farthest of"), 0)
-	-- a missing spot breaks the run
+	month(w)
+	-- a missing spot counts as a look too: the next month goes on
 	w.spawnFails = true
 	month(w)
-	T.eq(slice(w).auto.short, nil)
 	w.spawnFails = false
-	month(w); month(w)
-	T.eq(#w.builds, 0)
+	T.eq(w.logsWith("vanilla found no spot"), 1)
 	month(w)
-	T.eq(#w.builds, 1, "the third month in a row")
+	T.eq(#w.builds, 0, "three unlucky months: tried again")
+	T.eq(w.logsWith("the farthest of"), 0)
+	month(w)
+	T.eq(#w.builds, 1, "the month after the third")
+	T.eq(draws(w), "1:51 2:52 3:51 4:52,51")
 	T.eq(w.logsWith("the farthest of 2 spot(s)"), 1)
 	w.tick()
-	T.eq(slice(w).auto.short, nil, "cleared once the farm stands")
+	T.eq(slice(w).auto.look, nil, "cleared")
 	T.eq(w.kinds("needs")[1].town, 50)
 end)
 
-T.test("towns past 4 km, more than can be tried in a month: never the farthest spot", function()
-	local w = game({ town51x = 4500, sizes = { [50] = { 900 }, [51] = { 1 }, [52] = { 1 } } })
-	w.add(53, "TOWN", { cargoNeeds = T.mock.userdata({ T.mock.userdata({}), T.mock.userdata({}), T.mock.userdata({}) }) })
-	w.components[53].BOUNDING_VOLUME = { bbox = { min = { x = -4700, y = -100 }, max = { x = -4500, y = 100 } } }
-	w.add(54, "TOWN", { cargoNeeds = T.mock.userdata({ T.mock.userdata({}), T.mock.userdata({}), T.mock.userdata({}) }) })
-	w.components[54].BOUNDING_VOLUME = { bbox = { min = { x = -100, y = 4700 }, max = { x = 100, y = 4900 } } }
-	w.spot = { 3900, 0 }
+-- a map of n towns (51, 52, ... nearest first) at least 4 km from the
+-- biggest, town 50; every spot falls short of 4 km (3.9 km, not in town
+-- 50's area) unless w.spots gives a town its own
+local FAR = { { 4500, 0 }, { 0, 5000 }, { -5500, 0 }, { 0, -6000 }, { 6500, 0 } }
+local function putTown(w, id, x, y)
+	if not w.entities[id] then
+		w.add(id, "TOWN", { cargoNeeds = T.mock.userdata({ T.mock.userdata({}), T.mock.userdata({}), T.mock.userdata({}) }) })
+	end
+	w.components[id].BOUNDING_VOLUME = { bbox = { min = { x = x - 100, y = y - 100 }, max = { x = x + 100, y = y + 100 } } }
+end
+local function setDemand(w, id, on)
+	w.components[id].TOWN.cargoNeeds = T.mock.userdata({ T.mock.userdata({}), T.mock.userdata(on and { T.mock.userdata({ CARGO_ID, 1 }) } or {}), T.mock.userdata({}) })
+end
+local function removeEntity(w, id, kind)
+	w.entities[id], w.components[id], w.byType[kind][id] = nil, nil, nil
+end
+local function farMap(n, opts)
+	local w = game({ sizes = { [50] = { 900 } }, spot = { 3900, 0 }, buildWorks = opts and opts.buildWorks })
+	-- a town short of 4 km: never a candidate, but one for the farthest spot
+	putTown(w, 51, 3000, 0); putTown(w, 52, 0, 3000)
+	for i = 1, n do putTown(w, 50 + i, FAR[i][1], FAR[i][2]) end
 	w.year = 1910
-	for _ = 1, 5 do month(w) end
+	return w
+end
+-- a month with looks enough for a sent build to be given up (30 s)
+local function longMonth(w)
+	month(w)
+	for _ = 1, 35 do w.tick() end
+end
+
+T.test("one town a month: one spawn proposal a month however long no farm comes, three for the farthest spot", function()
+	local w = farMap(5)
+	-- every spot in town 50's own area: the farthest look finds none either
+	w.spot = { 100, 0 }
+	for _ = 1, 8 do longMonth(w) end
+	T.eq(draws(w), "1:51 2:52 3:53 4:54 5:55 6:55,54,53 7:51 8:52", "after a farthest look without a spot: from the nearest again")
+	T.eq(#w.builds, 0); T.eq(#w.kinds("needs"), 0)
+end)
+
+T.test("one town a month: refused near four towns, the farm comes near the fifth in the fifth month", function()
+	local w = farMap(5)
+	w.spots = { [55] = { 6400, 200 } }
+	for _ = 1, 4 do longMonth(w) end
 	T.eq(#w.builds, 0)
-	T.eq(w.logsWith("the farthest of"), 0)
+	longMonth(w)
+	T.eq(draws(w), "1:51 2:52 3:53 4:54 5:55")
+	T.eq(#w.builds, 1); T.eq(w.builds[1].p.constructionsToAdd[1].transf[13], 6400)
+	T.eq(slice(w).auto.near, 55); T.eq(slice(w).auto.look, nil)
+	T.eq(w.kinds("needs")[1].town, 50)
+	longMonth(w)
+	T.eq(#w.asked, 5, "the farm stands: no more looking")
+end)
+
+T.test("one town a month: all refused: the farthest spot once every town had its turn, after 3 looks at least", function()
+	for n, want in pairs({
+		[0] = "1:51,52", [1] = "1:51 2:51 3:51 4:51,52", [2] = "1:51 2:52 3:51 4:52,51",
+		[3] = "1:51 2:52 3:53 4:53,52,51", [5] = "1:51 2:52 3:53 4:54 5:55 6:55,54,53",
+	}) do
+		local w = farMap(n)
+		if n == 0 then w.spot = { 2900, 0 } end
+		for _ = 1, 8 do longMonth(w) end
+		T.eq(draws(w), want, n .. " towns")
+		T.eq(#w.builds, 1, n .. " towns")
+		T.eq(w.kinds("needs")[1].town, 50)
+	end
+end)
+
+T.test("one town a month: goes on after a save and a load; an older save's count of short months is dropped", function()
+	local w = farMap(5)
+	w.state.data = { f = { strawberries = { auto = { short = 2, pending = 50 } } }, v = { strawberries = 1 } }
+	local function copy(v)
+		if type(v) ~= "table" then return v end
+		local out = {}
+		for k, x in pairs(v) do out[k] = copy(x) end
+		return out
+	end
+	for _ = 1, 5 do
+		longMonth(w)
+		T.eq(slice(w).auto.short, nil)
+		local data = copy(w.state.data)
+		w.state = T.mock.engineState()
+		w.state.data = data
+	end
+	T.eq(draws(w), "1:51 2:52 3:53 4:54 5:55")
+end)
+
+T.test("a save of 0.12.0 goes on: farm looked for, farm on its way, farm standing, nothing saved yet", function()
+	-- the slices as 0.12.0 wrote them: auto.short, no auto.look
+	local function saved(w, s)
+		if s then s.autoMonth = w.firstMonth end
+		w.state.data = { core = { on = { strawberries = true } }, f = { strawberries = s }, v = { strawberries = s and 1 or nil } }
+	end
+	-- no farm yet: one town a month from the nearest, for the town chosen
+	-- in the round (0.12.0 chose it anew each month: the biggest now)
+	for name, s in pairs({
+		["short months counted"] = { auto = { pending = 50, short = 2 } },
+		["nothing counted"] = { auto = { pending = 50 } },
+		["another town chosen before"] = { auto = { pending = 53, short = 1 } },
+		["before 1910"] = {},
+		["no slice"] = false,
+	}) do
+		local w = farMap(5)
+		w.spots = { [53] = { -5400, 200 } }
+		saved(w, s or nil)
+		for _ = 1, 3 do longMonth(w) end
+		T.eq(draws(w), "1:51 2:52 3:53", name)
+		T.eq(#w.builds, 1, name); T.eq(w.kinds("needs")[1].town, 50, name)
+		T.eq(slice(w).auto.short, nil, name); T.eq(slice(w).auto.look, nil, name)
+		T.eq(w.logsWith("notice born"), 1, name)
+		T.eq(w.logsWith("failed"), 0, name)
+	end
+	-- saved between the build and its farm, which stands or never does
+	for _, stands in ipairs({ true, false }) do
+		local w = farMap(5)
+		saved(w, { auto = { pending = 50, short = 1 }, busy = { k = "place", e = 55, before = {}, at = now,
+			x = 6400, y = 200, auto = true, notice = "born", pending = 50 } })
+		if stands then
+			w.add(5000, "INDUSTRY", { construction = 5001 })
+			w.add(5001, "CONSTRUCTION", { fileName = FARM, transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 6400, 200, 0, 1 } })
+		end
+		for _ = 1, 35 do w.tick() end
+		T.eq(slice(w).busy, nil)
+		longMonth(w); longMonth(w)
+		if stands then
+			T.eq(#w.asked, 0); T.eq(slice(w).auto.farm, 5000); T.eq(slice(w).auto.short, nil)
+			T.eq(w.kinds("needs")[1].town, 50); T.eq(w.logsWith("notice born"), 1)
+		else
+			T.eq(draws(w), "1:51 2:52")
+		end
+		T.eq(w.logsWith("failed"), 0)
+	end
+	-- the farm stands: nothing happens; closed, it is looked for again
+	local w = farMap(5)
+	setDemand(w, 50, true)
+	w.add(5000, "INDUSTRY", { construction = 5001 })
+	w.add(5001, "CONSTRUCTION", { fileName = FARM, transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 6400, 200, 0, 1 } })
+	saved(w, { auto = { announced = true, farm = 5000, farmM = 4000, near = 55, town = 50 } })
+	longMonth(w); longMonth(w)
+	T.eq(#w.asked, 0); T.eq(#w.sent, 0)
+	T.eq(slice(w).auto.farm, 5000); T.eq(slice(w).auto.farmM, 4000); T.eq(slice(w).auto.town, 50)
+	removeEntity(w, 5000, "INDUSTRY")
+	w.spots = { [52] = { 200, 5000 } }
+	longMonth(w); longMonth(w)
+	T.eq(draws(w), "3:51 4:52")
+	T.eq(#w.builds, 1); T.eq(w.logsWith("notice moved"), 1)
+	T.eq(w.logsWith("failed"), 0)
+end)
+
+T.test("one town a month: another demanding town or distance starts from the nearest again", function()
+	-- the setting raised to 5 km: 51 is no candidate any more
+	local w = farMap(5)
+	longMonth(w); longMonth(w); longMonth(w)
+	w.modParams.strawberries__min_km = 3
+	longMonth(w); longMonth(w)
+	T.eq(draws(w), "1:51 2:52 3:53 4:52 5:53")
+	-- vanilla gives town 55 the demand: measured from there, 51 is only 2 km
+	-- away and no candidate; the nearest are 50 (6.5 km), then 52 (8.2 km)
+	w = farMap(5)
+	longMonth(w); longMonth(w)
+	setDemand(w, 55, true)
+	longMonth(w); longMonth(w)
+	T.eq(draws(w), "1:51 2:52 3:50 4:52")
+	-- and it goes again: the town is chosen anew, by size as it is now
+	setDemand(w, 55, false)
+	w.sizes = { [50] = { 1 }, [54] = { 900 } }
+	month(w)
+	T.eq(slice(w).auto.pending, 54, "not the town waiting since before")
+end)
+
+T.test("one town a month: two demanding towns, told apart by who they are and not by their order", function()
+	local w = farMap(5)
+	setDemand(w, 50, true); setDemand(w, 55, true)
+	longMonth(w)
+	local look = slice(w).auto.look
+	T.eq(table.concat(look.wants, ","), "50,55")
+	longMonth(w)
+	T.eq(#slice(w).auto.look.tried, 2, "the same round")
+	setDemand(w, 55, false)
+	longMonth(w)
+	T.eq(#slice(w).auto.look.tried, 1, "one of them gone: from the start")
+	-- one more in the middle of a round: from the start too (52, as 51 is
+	-- only 2 km from town 55)
+	w = farMap(5)
+	setDemand(w, 50, true)
+	longMonth(w); longMonth(w)
+	setDemand(w, 55, true)
+	longMonth(w)
+	T.eq(draws(w), "1:51 2:52 3:52")
+end)
+
+T.test("one town a month: towns changing places, gone or new do not start it again", function()
+	local w = farMap(5)
+	longMonth(w); longMonth(w)
+	-- 51 and 53 change places, 54 goes, and a new town comes nearest
+	putTown(w, 51, -5500, 0); putTown(w, 53, 4500, 0)
+	removeEntity(w, 54, "TOWN")
+	longMonth(w)
+	putTown(w, 60, 4100, 300)
+	longMonth(w); longMonth(w)
+	T.eq(draws(w), "1:51 2:52 3:53 4:60 5:55")
+end)
+
+T.test("one town a month: the town chosen for the demand stays through the round, unless it is gone", function()
+	local w = farMap(3)
+	w.spots = { [53] = { -5400, 200 } }
+	longMonth(w)
+	w.sizes = { [50] = { 800 }, [52] = { 900 } }
+	longMonth(w)
+	w.sizes = { [50] = { 900 }, [52] = { 800 } }
+	longMonth(w)
+	T.eq(draws(w), "1:51 2:52 3:53")
+	w = farMap(3)
+	w.spots = { [53] = { -5400, 200 } }
+	longMonth(w)
+	w.sizes = { [50] = { 800 }, [52] = { 900 } }
+	longMonth(w); longMonth(w)
+	T.eq(draws(w), "1:51 2:52 3:53")
+	T.eq(w.kinds("needs")[1].town, 50, "the town chosen first, not the biggest now")
+	-- the chosen town gone: another is chosen, from the start
+	w = farMap(3)
+	longMonth(w)
+	removeEntity(w, 50, "TOWN")
+	w.sizes = { [52] = { 900 } }
+	month(w)
+	T.eq(slice(w).auto.pending, 52)
+	T.eq(table.concat(slice(w).auto.look.wants, ","), "52"); T.eq(#slice(w).auto.look.tried, 1)
+end)
+
+T.test("one town a month: a build sent but no farm, or not sent at all: the next town next month", function()
+	local w = farMap(5, { buildWorks = false })
+	w.spots = { [51] = { 4500, 100 } }
+	longMonth(w)
+	T.eq(#w.builds, 1); T.eq(w.logsWith("no new farm after"), 1)
+	longMonth(w)
+	T.eq(draws(w), "1:51 2:52")
+	w = farMap(5)
+	w.spots = { [51] = { 4500, 100 } }
+	api.cmd.makeWorldBuildProposalCmd = function() error("not now") end
+	longMonth(w); longMonth(w)
+	T.eq(w.logsWith("build not sent"), 1)
+	T.eq(draws(w), "1:51 2:52")
+end)
+
+T.test("one town a month: the farthest spot's build sent but no farm: from the nearest town again", function()
+	local w = farMap(3, { buildWorks = false })
+	for _ = 1, 4 do longMonth(w) end
+	T.eq(#w.builds, 1); T.eq(w.logsWith("the farthest of 3 spot(s)"), 1)
+	T.eq(slice(w).auto.look, nil)
+	T.eq(slice(w).auto.pending, 50, "kept: the farm may still come")
+	longMonth(w); longMonth(w)
+	T.eq(draws(w), "1:51 2:52 3:53 4:53,52,51 5:51 6:52")
+end)
+
+T.test("one town a month: the same for a farm that closed, past the town it stood near", function()
+	local w = farMap(5)
+	w.spots = { [52] = { 200, 5000 } }
+	longMonth(w); longMonth(w)
+	local farm = slice(w).auto.farm
+	T.truthy(farm); T.eq(slice(w).auto.near, 52)
+	removeEntity(w, farm, "INDUSTRY")
+	w.spots = { [54] = { 200, -6000 } }
+	for _ = 1, 3 do longMonth(w) end
+	T.eq(draws(w), "1:51 2:52 3:51 4:53 5:54")
+	T.eq(#w.builds, 2); T.eq(w.logsWith("notice moved"), 1)
+end)
+
+T.test("one town a month: a farm placed by hand meanwhile ends the round", function()
+	for _, how in ipairs({ "seen as it is built", "seen by the monthly look" }) do
+		local w = farMap(5)
+		longMonth(w); longMonth(w)
+		T.eq(#slice(w).auto.look.tried, 2)
+		local farm
+		if how == "seen as it is built" then
+			w.spots = { [55] = { 6400, 200 } }
+			w.event(card.EV_PLACE, { town = 55 })
+			w.tick()
+			farm = w.nextId - 2
+		else
+			farm = 5000
+			w.add(farm, "INDUSTRY", { construction = 5001 })
+			w.add(5001, "CONSTRUCTION", { fileName = FARM, transf = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 6400, 200, 0, 1 } })
+			longMonth(w)
+		end
+		T.eq(slice(w).auto.look, nil, how)
+		if how == "seen by the monthly look" then T.eq(w.kinds("needs")[1].town, 50) end
+		-- closed: from the nearest town
+		removeEntity(w, farm, "INDUSTRY")
+		w.spots = nil
+		local n = #w.asked
+		longMonth(w)
+		T.eq(#w.asked, n + 1); T.eq(w.asked[n + 1].town, 51, how)
+	end
 end)
 
 T.test("setting raised: a farm placed with 4 km keeps its demand", function()
@@ -1429,6 +1735,15 @@ T.test("onDisable keeps the monthly look's record", function()
 	w.tick()
 	T.eq(slice(w).auto.announced, true)
 	T.eq(slice(w).queue, nil)
+	-- switched off while the farm is looked for: only the round goes
+	w = farMap(5)
+	longMonth(w); longMonth(w)
+	w.modParams.strawberries = 1
+	w.tick()
+	T.eq(slice(w).auto.look, nil); T.eq(slice(w).auto.pending, 50)
+	w.modParams.strawberries = nil
+	longMonth(w)
+	T.eq(draws(w), "1:51 2:52 3:51")
 end)
 
 T.test("notice: res label key, texts in both languages, unknown params nothing", function()

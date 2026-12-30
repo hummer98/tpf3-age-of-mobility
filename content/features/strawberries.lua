@@ -20,7 +20,9 @@
 --     4 km from that demanding town's centre (the farthest possible on a
 --     small map; vanilla's spawn spot checked by defs.check), and once it stands that town gets the demand (farm first: a
 --     demand with no producer sets vanilla looking for one, see
---     afterFarm); one notice tells both. What cannot be done waits for the
+--     afterFarm); one notice tells both. One town is looked near a month,
+--     the next one out the month after (D-20261230-01: each look costs
+--     0.2 to 0.4 s). What cannot be done waits for the
 --     next month: no farm, no demand.
 --   - a demand that breaks the rules (vanilla's own pick, or a town grown
 --     into the farm's reach) is taken off again, with a log line;
@@ -610,6 +612,9 @@ local function checkPlace(ctx, s, b, now)
 	ctx.log.info(string.format("place: farm built near %s (town %s): industry %s at %s, farms now %d",
 		engine.nameOf(b.e), tostring(b.e), tostring(new), x and string.format("x %.0f y %.0f", x, y) or "unknown position", #all))
 	s.busy = nil
+	-- a farm stands, by whatever hand: looking for the next one, should
+	-- this one close, starts from the nearest town
+	if type(s.auto) == "table" then s.auto.look = nil end
 	if b.auto then
 		s.auto = type(s.auto) == "table" and s.auto or {}
 		local a = s.auto
@@ -619,7 +624,6 @@ local function checkPlace(ctx, s, b, now)
 		local towns, demand = townsAndDemand(cargoId())
 		local wants = defs.pairOf({ pending = b.pending, town = a.town }, demand)
 		a.farmM = x and defs.keepFor({ x = x, y = y }, towns, wants, minOf(ctx), closestTown(x, y)) or nil
-		a.short = nil
 		local moved = b.notice == "moved"
 		if moved then
 			notify(ctx, { kind = "moved", near = engine.nameOf(b.e) })
@@ -638,7 +642,8 @@ end
 -- game script: the monthly look (D-20261117-09)
 ------------------------------------------------------------------------
 
--- towns tried for the farm in one month at most (one spawn proposal each)
+-- towns the farthest spot is chosen from (one spawn proposal each, all in
+-- one update: once built it is over)
 local FARM_TRIES = 3
 
 local function year()
@@ -811,10 +816,25 @@ local function notLastTown(list, a, kind)
 	return list
 end
 
--- months in a row every town past min_km gave only spots short of it
+-- monthly looks at least (one town each, every town past min_km once)
 -- before the farthest spot is taken: vanilla's spot near a town is picked
 -- anew each time, and one unlucky month must not put the farm out of reach
 local SHORT_MONTHS = 3
+
+-- the round of looks in progress (a.look) when it is about these demanding
+-- towns (wants, { [id] = true }) and this distance, else nil: what was
+-- refused under others says nothing about these
+local function roundFor(a, wants, minM)
+	local look = a.look
+	if type(look) ~= "table" or look.m ~= minM or type(look.wants) ~= "table" then return nil end
+	local n = 0
+	for _ in pairs(wants) do n = n + 1 end
+	if n ~= #look.wants then return nil end
+	for _, t in ipairs(look.wants) do
+		if not wants[t] then return nil end
+	end
+	return look
+end
 
 -- The small map's farm (autoStep): vanilla's spots near the towns
 -- farthest from the demanding towns (FARM_TRIES of them; the town the
@@ -864,6 +884,8 @@ local function autoStep(ctx, s)
 	end
 	s.auto = type(s.auto) == "table" and s.auto or {}
 	local a = s.auto
+	-- older saves' count of months with only spots short of min_km
+	a.short = nil
 	local minM = minOf(ctx)
 	local towns, demand = townsAndDemand(id)
 	local sizes = townSizes()
@@ -888,6 +910,7 @@ local function autoStep(ctx, s)
 		end
 	end
 	if #spots > 0 then
+		a.look = nil
 		afterFarm(ctx, s, spots, towns, demand, minM, a.pending)
 		return
 	end
@@ -897,15 +920,26 @@ local function autoStep(ctx, s)
 	-- farm closed, or vanilla's own pick) keeps it.
 	local plan = {}
 	if next(demand) == nil then
-		local pick = defs.pickDemandTown(towns, spots, minM)
+		-- the town chosen when the round began stays (while it is on the
+		-- map): two towns changing places as the biggest would start the
+		-- round again each time, and no farm would come
+		local pick, kept = nil, false
+		if a.pending ~= nil and roundFor(a, { [a.pending] = true }, minM) then
+			for _, t in ipairs(towns) do
+				if t.id == a.pending then pick, kept = t, true end
+			end
+		end
+		pick = pick or defs.pickDemandTown(towns, spots, minM)
 		if not pick then
 			ctx.log.info("monthly look: no town may take the demand now (the farm's rules), next month again")
 			return
 		end
 		a.pending = pick.id
 		plan[pick.id] = true
-		ctx.log.info(string.format("monthly look: %s (town %s) chosen for the demand (the biggest allowed, size %d), year %d; the farm first",
-			engine.nameOf(pick.id), tostring(pick.id), tonumber(pick.size) or 0, y))
+		if not kept then
+			ctx.log.info(string.format("monthly look: %s (town %s) chosen for the demand (the biggest allowed, size %d), year %d; the farm first",
+				engine.nameOf(pick.id), tostring(pick.id), tonumber(pick.size) or 0, y))
+		end
 	end
 	local wants = {}
 	for t in pairs(demand) do wants[t] = true end
@@ -913,28 +947,37 @@ local function autoStep(ctx, s)
 	local kind = announced(a) and "moved" or "born"
 	local list = notLastTown(defs.farmTowns(towns, wants, minM), a, kind)
 	local adjust = { add = plan, remove = taken }
-	local short = 0
-	for i, t in ipairs(list) do
-		if i > FARM_TRIES then break end
+	local look = roundFor(a, wants, minM)
+	if look == nil then
+		look = { wants = {}, m = minM, tried = {} }
+		for t in pairs(wants) do look.wants[#look.wants + 1] = t end
+		table.sort(look.wants)
+	end
+	local t = defs.nextFarmTown(list, look.tried, SHORT_MONTHS)
+	if t then
+		-- recorded before the build is sent: a farm that never stands up
+		-- is a look at this town too, the next month goes on
+		look.tried[#look.tried + 1] = t.id
+		a.look = look
 		local before = farms()
 		local ok, x, yy = buildFarm(ctx, t.id, #before, DEFAULT_MODE, adjust)
 		if ok then
 			s.busy = { k = "place", e = t.id, before = before, at = os.time(), x = x, y = yy, auto = true, notice = kind, pending = a.pending }
 			return
 		end
-		if yy == "too_close" then short = short + 1 end
 		ctx.log.info(string.format("monthly look: farm near %s (town %s): %s", engine.nameOf(t.id), tostring(t.id), tostring(x)))
 	end
 	-- no spot min_km away ("on a very small map it cannot be helped",
-	-- D-20261118-19): no town that far, or every town past it tried (all
-	-- of them, FARM_TRIES at most) and short of it SHORT_MONTHS months in
-	-- a row. Then the farthest spot there is, outside the demanding towns'
-	-- areas (a spot past min_km first, when one comes up); else no farm
-	-- would ever come, and no demand either. A spot vanilla did not give
-	-- (no_spawn) waits for next month: the towns past min_km may give one.
-	local exhausted = #list > 0 and #list <= FARM_TRIES and short == #list
-	a.short = exhausted and (tonumber(a.short) or 0) + 1 or nil
-	if (#list == 0 or (a.short or 0) >= SHORT_MONTHS) and placeFarthest(ctx, s, a, towns, wants, adjust, kind, minM) then return end
+	-- D-20261118-19): no town that far, or every one of them looked near
+	-- (SHORT_MONTHS looks at least) in the months before. Then the farthest
+	-- spot there is, outside the demanding towns' areas (a spot past min_km
+	-- first, when one comes up); else no farm would ever come, and no
+	-- demand either. Whatever comes of it, the round is over: with no farm
+	-- next month starts from the nearest town.
+	if not t then
+		a.look = nil
+		if placeFarthest(ctx, s, a, towns, wants, adjust, kind, minM) then return end
+	end
 	-- why nothing was tried: every other town's distance to the nearest
 	-- demanding town (a small map may have none past min_km)
 	local why = ""
@@ -1034,8 +1077,10 @@ F.gameScript = {
 	-- stands), farm, near, announced (the first notice went: a farm placed
 	-- after it is "moved"; farmEver in saves of the prototype), farmM (the
 	-- distance the standing farm keeps, D-20261118-19; absent in older
-	-- saves: taken in at the first look), short (months in a row with only
-	-- spots short of min_km) }
+	-- saves: taken in at the first look), look (the round of monthly looks
+	-- while there is no farm: { wants (the demanding towns' ids it is
+	-- about), m (the distance kept, metres), tried (the towns looked near,
+	-- one id a month) }; older saves have short instead, dropped) }
 	stateVersion = 1,
 	init = function(_ctx)
 		return {}
@@ -1061,9 +1106,12 @@ F.gameScript = {
 	-- what waits is dropped; the cargo, the farms and the demands stay
 	onDisable = function(ctx)
 		-- auto is kept: switched on again, the farm and its notice are not
-		-- told a second time
+		-- told a second time; the round of looks is not, the towns may be
+		-- others by then
 		local s = ctx.state:get()
-		ctx.state:set({ auto = type(s.auto) == "table" and s.auto or nil })
+		local a = type(s.auto) == "table" and s.auto or nil
+		if a then a.look = nil end
+		ctx.state:set({ auto = a })
 		lastLook = nil
 	end,
 }
