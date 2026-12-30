@@ -1,6 +1,6 @@
 {
 	"modId": "hummer_age_of_mobility",
-	"revision": 1200,
+	"revision": 1201,
 	"severityAdd": "None",
 	"severityRemove": "Critical",
 	"visible": true,
