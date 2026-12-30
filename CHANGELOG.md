@@ -11,6 +11,8 @@ copies of the same version taken between releases.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-31
+
 ### Added
 - The AoM window's "Statistics" tab: the top speed in the company records
   now names the two stations the train was between when it reached it, as in
